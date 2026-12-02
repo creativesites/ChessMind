@@ -1,0 +1,182 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>ChessMind — Game review</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&amp;family=JetBrains+Mono:wght@500&amp;display=swap" rel="stylesheet">
+<style>
+body{margin:0;background:#0F1012}
+a{color:#D6AE62;text-decoration:none}a:hover{color:#E6C485}
+button{font-family:inherit;cursor:pointer}
+</style>
+</helmet>
+<div style="width: 390px; height: 844px; box-sizing: border-box; background: #0F1012; color: #EDE8DD; font-family: Inter, system-ui, sans-serif; display: flex; flex-direction: column; overflow: hidden; padding-top: 12px">
+
+  <header style="height: 48px; display: flex; align-items: center; justify-content: space-between; padding: 0 8px">
+    <a href="Main.dc.html" aria-label="Back" style="width: 44px; height: 44px; display: flex; align-items: center; justify-content: center">
+      <svg aria-hidden="true" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#A3A29C" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m15 18-6-6 6-6"/></svg>
+    </a>
+    <span style="font-size: 15px; font-weight: 600">Game review</span>
+    <button type="button" aria-label="Replay all moves" style="width: 44px; height: 44px; display: flex; align-items: center; justify-content: center; background: none; border: 0">
+      <svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#A3A29C" stroke-width="1.8" stroke-linecap="round"><path d="M8 6h12M8 12h12M8 18h12"/><circle cx="4" cy="6" r="1"/><circle cx="4" cy="12" r="1"/><circle cx="4" cy="18" r="1"/></svg>
+    </button>
+  </header>
+
+  <section aria-label="Summary" style="display: flex; flex-direction: column; gap: 6px; padding: 0 20px">
+    <span style="font-size: 12px; color: #A3A29C"><span style="color: #E89A80; font-weight: 600">Loss</span> · vs Tomasz Král <span style="font-family: 'JetBrains Mono', monospace">1200</span> · Tactician · 34 moves</span>
+    <p style="margin: 0; font-size: 15px; line-height: 1.45; color: #EDE8DD">You came out of the opening better. On move 18 a fork would have won the queen; from move 23 the attack took over.</p>
+  </section>
+
+  <section aria-label="How the game went" style="display: flex; flex-direction: column; gap: 6px; padding: 16px 20px 0 20px">
+    <div style="position: relative; height: 22px">
+      <sc-for list="{{pins}}" as="pin" hint-placeholder-count="4">
+        <span style="{{pin.style}}">{{pin.n}}</span>
+      </sc-for>
+    </div>
+    <div style="display: flex; gap: 2px; height: 8px">
+      <span style="flex: 10 1 0; border-radius: 4px 0 0 4px; background: #3A3D42"></span>
+      <span style="flex: 12 1 0; background: #2F7A57"></span>
+      <span style="flex: 6 1 0; background: #B0563F"></span>
+      <span style="flex: 6 1 0; border-radius: 0 4px 4px 0; background: #8C3F2E"></span>
+    </div>
+    <div style="display: flex; gap: 2px; font-size: 11px; color: #8A8983">
+      <span style="flex: 10 1 0">Opening · <span style="color: #C9C5BB">Equal</span></span>
+      <span style="flex: 18 1 0; text-align: center">Middlegame · <span style="color: #7FC4A0">Better</span> → <span style="color: #E89A80">Worse</span></span>
+      <span style="flex: 6 1 0; text-align: right">End</span>
+    </div>
+  </section>
+
+  <div role="tablist" aria-label="Compare moves" style="display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 4px; margin: 16px 24px 10px 24px; padding: 4px; border-radius: 12px; background: #17191C">
+    <button type="button" role="tab" aria-selected="{{playedSel}}" onClick="{{pickPlayed}}" style="{{playedTab}}">You played c4</button>
+    <button type="button" role="tab" aria-selected="{{betterSel}}" onClick="{{pickBetter}}" style="{{betterTab}}">Better: Ne7+</button>
+  </div>
+
+  <div role="img" aria-label="{{boardLabel}}" style="position: relative; width: 342px; height: 342px; margin: 0 24px; border-radius: 6px; overflow: hidden; flex-shrink: 0">
+    <div style="display: grid; grid-template-columns: repeat(8, minmax(0, 1fr)); width: 342px; height: 342px">
+      <sc-for list="{{squares}}" as="sq" hint-placeholder-count="64">
+        <div style="{{sq.style}}">
+          <sc-if value="{{sq.fileLabel}}" hint-placeholder-val="{{ false }}">
+            <span style="position: absolute; right: 3px; bottom: 1px; font-size: 9px; font-weight: 600; color: {{sq.coordColor}}">{{sq.fileLabel}}</span>
+          </sc-if>
+          <sc-if value="{{sq.rankLabel}}" hint-placeholder-val="{{ false }}">
+            <span style="position: absolute; left: 3px; top: 2px; font-size: 9px; font-weight: 600; color: {{sq.coordColor}}">{{sq.rankLabel}}</span>
+          </sc-if>
+          <sc-if value="{{sq.piece}}" hint-placeholder-val="{{ false }}">
+            <img src="{{sq.piece}}" alt="" style="position: absolute; inset: 0; width: 100%; height: 100%">
+          </sc-if>
+        </div>
+      </sc-for>
+    </div>
+    <sc-if value="{{isBetter}}" hint-placeholder-val="{{ true }}">
+      <svg aria-hidden="true" viewBox="0 0 8 8" style="position: absolute; inset: 0; width: 342px; height: 342px; pointer-events: none">
+        <defs><marker id="rg" viewBox="0 0 10 10" refX="5" refY="5" markerWidth="3" markerHeight="3" orient="auto"><path d="M0 0 10 5 0 10z" fill="#2E8A5F"/></marker></defs>
+        <line x1="3.63" y1="3.23" x2="4.30" y2="1.89" stroke="#2E8A5F" stroke-width="0.14" stroke-linecap="round" marker-end="url(#rg)"/>
+        <g stroke="#2E8A5F" stroke-width="0.06" stroke-dasharray="0.12 0.1" stroke-linecap="round" opacity="0.9">
+          <line x1="4.81" y1="1.34" x2="6.19" y2="0.66"/>
+          <line x1="4.19" y1="1.66" x2="2.81" y2="2.34"/>
+        </g>
+      </svg>
+    </sc-if>
+    <sc-if value="{{isPlayed}}" hint-placeholder-val="{{ false }}">
+      <svg aria-hidden="true" viewBox="0 0 8 8" style="position: absolute; inset: 0; width: 342px; height: 342px; pointer-events: none">
+        <defs><marker id="rc" viewBox="0 0 10 10" refX="5" refY="5" markerWidth="3" markerHeight="3" orient="auto"><path d="M0 0 10 5 0 10z" fill="#C9603F"/></marker></defs>
+        <line x1="2.5" y1="6.25" x2="2.5" y2="4.8" stroke="#C9603F" stroke-width="0.14" stroke-linecap="round" marker-end="url(#rc)"/>
+      </svg>
+    </sc-if>
+  </div>
+
+  <section aria-label="Key moment" style="margin: 14px 12px 0 12px; padding: 14px 16px; border-radius: 18px; background: #17191C; border: 1px solid #26292E; display: flex; flex-direction: column; gap: 8px">
+    <div style="display: flex; align-items: center; justify-content: space-between">
+      <span style="font-size: 11px; font-weight: 600; letter-spacing: 0.08em; text-transform: uppercase; color: #D6AE62">Missed chance · Move 18</span>
+      <span style="font-size: 12px; color: #8A8983">2 of 4</span>
+    </div>
+    <sc-if value="{{isBetter}}" hint-placeholder-val="{{ true }}">
+      <p style="margin: 0; font-size: 14px; line-height: 1.5; color: #EDE8DD">Ne7+ attacks the king and the queen at once, which is a <a href="#" style="color: #7FC4A0; text-decoration: underline; text-underline-offset: 3px">fork</a>. Once the king steps aside, Nxc6 wins the queen.</p>
+      <span style="font-size: 12px; color: #A3A29C">Position after Ne7+: <span style="color: #7FC4A0; font-weight: 600">Winning</span></span>
+    </sc-if>
+    <sc-if value="{{isPlayed}}" hint-placeholder-val="{{ false }}">
+      <p style="margin: 0; font-size: 14px; line-height: 1.5; color: #EDE8DD">c4 protects your knight, which is sensible. But you had a check available, and checks come first: look at every check before playing a quiet move.</p>
+      <span style="font-size: 12px; color: #A3A29C">Position after c4: <span style="color: #C9C5BB; font-weight: 600">Still better</span></span>
+    </sc-if>
+    <div style="display: flex; gap: 8px; margin-top: 4px">
+      <button type="button" style="display: flex; align-items: center; gap: 6px; height: 40px; padding: 0 12px; border-radius: 10px; border: 1px solid #26292E; background: transparent; color: #C9C5BB; font-size: 13px; font-weight: 500">
+        <svg aria-hidden="true" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="#C9C5BB" stroke-width="1.8" stroke-linejoin="round"><path d="M6 3h12v18l-6-4.5L6 21z"/></svg>Revisit later
+      </button>
+      <button type="button" style="flex-grow: 1; height: 40px; border-radius: 10px; border: 0; background: #D6AE62; color: #17130A; font-size: 13px; font-weight: 600">Next moment · Move 23</button>
+    </div>
+  </section>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":390,"height":844}}'>
+class Component extends DCLogic {
+  constructor(props) { super(props); this.state = { view: 'better' }; }
+  renderVals() {
+    const B = '/_blob/';
+    const P = {
+      wP: B + 'bf6a3db7a1d1b52bd4b4be279026c99f', wB: B + 'e52d0778250a64b1cf87aa9b820a9a0e', wN: B + 'e2b40437f9cd0d45aef270366da4350f',
+      wR: B + 'bf87c6845a65d068dbd01c1e6b85c12a', wQ: B + '992d43c2b8f4d631a4bdc570240c4118', wK: B + 'd37cb6aa6366877234bff9097a20f8e5',
+      bP: B + 'c5d930c82f61b03c206f71e6bcc0328f', bB: B + 'd1ae564e73876a40a975f41fe56b8edd', bN: B + '16e11261efeb55fb4ec62c31c239eabd',
+      bR: B + '2ad4bc96c694d9b46e3ca596ec69ae24', bQ: B + 'ac08c012ebd689da14d536364a9161c8', bK: B + '9dcc70146d4dd3a75f5e310c225b6d23'
+    };
+    const better = this.state.view === 'better';
+    const fen = 'r4rk1/pp3ppp/2qpb3/3Np3/4P3/1B6/PPP2PPP/R2Q1RK1';
+    const board = {};
+    fen.split('/').forEach((row, ri) => {
+      let f = 0;
+      for (const ch of row) {
+        if (/\d/.test(ch)) { f += Number(ch); continue; }
+        board['abcdefgh'[f] + (8 - ri)] = (ch === ch.toUpperCase() ? 'w' : 'b') + ch.toUpperCase();
+        f++;
+      }
+    });
+    const last = { c8: 1, e6: 1 };
+    const targets = better ? { g8: 1, c6: 1 } : {};
+    const squares = [];
+    for (let r = 8; r >= 1; r--) {
+      for (let f = 0; f < 8; f++) {
+        const id = 'abcdefgh'[f] + r;
+        const dark = (f + r) % 2 === 1;
+        let bg = dark ? '#6B8873' : '#EAE3D2';
+        if (last[id]) bg = dark ? '#A3A866' : '#E3D492';
+        const ring = targets[id] ? 'inset 0 0 0 3px #2E8A5F' : 'none';
+        squares.push({
+          style: 'position: relative; aspect-ratio: 1; background: ' + bg + '; box-shadow: ' + ring,
+          piece: board[id] ? P[board[id]] : '',
+          coordColor: dark ? '#EAE3D2' : '#6B8873',
+          fileLabel: r === 1 ? 'abcdefgh'[f] : '',
+          rankLabel: f === 0 ? String(r) : ''
+        });
+      }
+    }
+    const pinDefs = [
+      { n: 1, move: 9, bg: '#2F7A57', fg: '#EAF6EF' },
+      { n: 2, move: 18, bg: '#D6AE62', fg: '#17130A' },
+      { n: 3, move: 23, bg: '#B0563F', fg: '#FBEDE8' },
+      { n: 4, move: 29, bg: '#B0563F', fg: '#FBEDE8' }
+    ];
+    const pins = pinDefs.map((p) => ({
+      n: p.n,
+      style: 'position: absolute; top: 0; left: calc(' + (p.move / 34 * 100).toFixed(1) + '% - 11px); width: 22px; height: 22px; border-radius: 999px; display: flex; align-items: center; justify-content: center; font-size: 11px; font-weight: 700; background: ' + p.bg + '; color: ' + p.fg + (p.n === 2 ? '; box-shadow: 0 0 0 2px #0F1012, 0 0 0 4px #D6AE62' : '')
+    }));
+    const tabOn = 'height: 36px; border-radius: 9px; border: 0; background: #2A2D33; color: #EDE8DD; font-size: 13px; font-weight: 600';
+    const tabOff = 'height: 36px; border-radius: 9px; border: 0; background: transparent; color: #A3A29C; font-size: 13px; font-weight: 500';
+    return {
+      squares, pins,
+      isBetter: better, isPlayed: !better,
+      betterSel: better ? 'true' : 'false', playedSel: better ? 'false' : 'true',
+      betterTab: better ? tabOn : tabOff, playedTab: better ? tabOff : tabOn,
+      boardLabel: better ? 'Move 18: the knight on d5 can check from e7, attacking the king on g8 and the queen on c6' : 'Move 18: you played c2 to c4',
+      pickBetter: () => this.setState({ view: 'better' }),
+      pickPlayed: () => this.setState({ view: 'played' })
+    };
+  }
+}
+</script>
+</body>
+</html>

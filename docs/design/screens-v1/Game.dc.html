@@ -1,0 +1,212 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>ChessMind — Live game</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&amp;family=JetBrains+Mono:wght@500&amp;display=swap" rel="stylesheet">
+<style>
+body{margin:0;background:#0F1012}
+a{color:#D6AE62;text-decoration:none}a:hover{color:#E6C485}
+button{font-family:inherit;cursor:pointer}
+</style>
+</helmet>
+<div style="width: 390px; height: 844px; box-sizing: border-box; background: #0F1012; color: #EDE8DD; font-family: Inter, system-ui, sans-serif; display: flex; flex-direction: column; overflow: hidden; padding-top: 12px">
+
+  <header style="height: 48px; display: flex; align-items: center; justify-content: space-between; padding: 0 8px">
+    <a href="Main.dc.html" aria-label="Minimise game" style="width: 44px; height: 44px; display: flex; align-items: center; justify-content: center">
+      <svg aria-hidden="true" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#A3A29C" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m6 9 6 6 6-6"/></svg>
+    </a>
+    <span style="display: flex; align-items: center; gap: 8px; height: 30px; padding: 0 12px; border-radius: 999px; background: #17191C; border: 1px solid #26292E; font-size: 12px; font-weight: 500; color: #C9C5BB">
+      <svg aria-hidden="true" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="#5BB98B" stroke-width="2.2" stroke-linejoin="round"><path d="M12 2.5 14.2 9.8 21.5 12 14.2 14.2 12 21.5 9.8 14.2 2.5 12 9.8 9.8z"/></svg>
+      Coached · Guided
+    </span>
+    <button type="button" aria-label="Game menu" style="width: 44px; height: 44px; display: flex; align-items: center; justify-content: center; background: none; border: 0">
+      <svg aria-hidden="true" width="22" height="22" viewBox="0 0 24 24" fill="#A3A29C"><circle cx="12" cy="5" r="1.7"/><circle cx="12" cy="12" r="1.7"/><circle cx="12" cy="19" r="1.7"/></svg>
+    </button>
+  </header>
+
+  <div aria-label="Moves" style="height: 30px; display: flex; align-items: center; justify-content: flex-end; gap: 12px; padding: 0 16px; font-family: 'JetBrains Mono', monospace; font-size: 12px; color: #8A8983; white-space: nowrap; overflow: hidden">
+    <span>4.c3 Nf6</span><span>5.d3 O-O</span>
+    <span style="color: #C9C5BB">6.O-O <span style="padding: 2px 6px; border-radius: 6px; background: #26292E; color: #EDE8DD">d6</span></span>
+    <span style="color: {{pendingColor}}">{{pending}}</span>
+  </div>
+
+  <section aria-label="Opponent" style="height: 56px; display: flex; align-items: center; gap: 12px; padding: 0 16px">
+    <span style="width: 36px; height: 36px; border-radius: 10px; background: #2B1F1C; border: 1px solid #5A3A31; display: flex; align-items: center; justify-content: center; font-weight: 600; color: #E89A80; flex-shrink: 0">M</span>
+    <div style="display: flex; flex-direction: column; gap: 2px; flex-grow: 1; min-width: 0">
+      <span style="font-size: 14px; font-weight: 600">Marco Reyes</span>
+      <span style="font-size: 12px; color: #A3A29C"><span style="font-family: 'JetBrains Mono', monospace; color: #C9C5BB">1250</span> · <span style="color: #E89A80">Aggressor</span></span>
+    </div>
+    <span style="font-family: 'JetBrains Mono', monospace; font-size: 17px; padding: 6px 10px; border-radius: 8px; background: #17191C; color: #8A8983">14:21</span>
+  </section>
+
+  <div role="img" aria-label="{{boardLabel}}" style="position: relative; width: 390px; height: 390px; flex-shrink: 0">
+    <div style="display: grid; grid-template-columns: repeat(8, minmax(0, 1fr)); width: 390px; height: 390px">
+      <sc-for list="{{squares}}" as="sq" hint-placeholder-count="64">
+        <div style="{{sq.style}}">
+          <sc-if value="{{sq.fileLabel}}" hint-placeholder-val="{{ false }}">
+            <span style="position: absolute; right: 3px; bottom: 1px; font-size: 9px; font-weight: 600; color: {{sq.coordColor}}">{{sq.fileLabel}}</span>
+          </sc-if>
+          <sc-if value="{{sq.rankLabel}}" hint-placeholder-val="{{ false }}">
+            <span style="position: absolute; left: 3px; top: 2px; font-size: 9px; font-weight: 600; color: {{sq.coordColor}}">{{sq.rankLabel}}</span>
+          </sc-if>
+          <sc-if value="{{sq.piece}}" hint-placeholder-val="{{ false }}">
+            <img src="{{sq.piece}}" alt="" style="position: absolute; inset: 0; width: 100%; height: 100%; opacity: {{sq.opacity}}">
+          </sc-if>
+        </div>
+      </sc-for>
+    </div>
+    <sc-if value="{{showArrows}}" hint-placeholder-val="{{ false }}">
+      <svg aria-hidden="true" viewBox="0 0 8 8" style="position: absolute; inset: 0; width: 390px; height: 390px; pointer-events: none">
+        <defs>
+          <marker id="hc" viewBox="0 0 10 10" refX="5" refY="5" markerWidth="3" markerHeight="3" orient="auto"><path d="M0 0 10 5 0 10z" fill="#D9694C"/></marker>
+          <marker id="hg" viewBox="0 0 10 10" refX="5" refY="5" markerWidth="3" markerHeight="3" orient="auto"><path d="M0 0 10 5 0 10z" fill="#3E9C70"/></marker>
+        </defs>
+        <g stroke="#D9694C" stroke-width="0.13" stroke-linecap="round" opacity="0.92">
+          <line x1="4.33" y1="3.67" x2="3.86" y2="4.14" marker-end="url(#hc)"/>
+          <line x1="2.67" y1="3.67" x2="3.14" y2="4.14" marker-end="url(#hc)"/>
+          <line x1="2.63" y1="2.77" x2="3.30" y2="4.11" marker-end="url(#hc)"/>
+        </g>
+        <line x1="2.67" y1="5.33" x2="3.14" y2="4.86" stroke="#3E9C70" stroke-width="0.13" stroke-linecap="round" marker-end="url(#hg)"/>
+      </svg>
+    </sc-if>
+  </div>
+
+  <section aria-label="You" style="height: 56px; display: flex; align-items: center; gap: 12px; padding: 0 16px">
+    <span style="width: 36px; height: 36px; border-radius: 10px; background: #2A2D33; display: flex; align-items: center; justify-content: center; font-weight: 600; flex-shrink: 0">D</span>
+    <div style="display: flex; flex-direction: column; gap: 2px; flex-grow: 1">
+      <span style="font-size: 14px; font-weight: 600">You</span>
+      <span style="font-size: 12px; color: #A3A29C"><span style="font-family: 'JetBrains Mono', monospace; color: #C9C5BB">1184</span> · White</span>
+    </div>
+    <span style="font-family: 'JetBrains Mono', monospace; font-size: 17px; padding: 6px 10px; border-radius: 8px; background: #2A2416; border: 1px solid #6A5527; color: #F3EBD9">13:52</span>
+  </section>
+
+  <section aria-label="Coach" aria-live="polite" style="flex-grow: 1; margin: 0 12px; padding: 14px 16px; border-radius: 18px; background: #131F19; border: 1px solid #23402F; display: flex; flex-direction: column; gap: 10px; overflow: hidden">
+    <div style="display: flex; align-items: center; gap: 8px">
+      <svg aria-hidden="true" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="#5BB98B" stroke-width="2.2" stroke-linejoin="round"><path d="M12 2.5 14.2 9.8 21.5 12 14.2 14.2 12 21.5 9.8 14.2 2.5 12 9.8 9.8z"/></svg>
+      <span style="font-size: 11px; font-weight: 600; letter-spacing: 0.08em; text-transform: uppercase; color: #5BB98B">{{coachLabel}}</span>
+    </div>
+
+    <sc-if value="{{isHeld}}" hint-placeholder-val="{{ true }}">
+      <p style="margin: 0; font-size: 15px; line-height: 1.45; color: #EDE8DD">Before you commit to <b style="font-family: 'JetBrains Mono', monospace; font-weight: 500">Nd4</b>: how many Black pieces attack d4, and how many of yours defend it?</p>
+      <div style="display: flex; gap: 8px; margin-top: 2px">
+        <button type="button" onClick="{{reconsider}}" style="flex-grow: 1; height: 44px; border-radius: 12px; border: 0; background: #D6AE62; color: #17130A; font-size: 14px; font-weight: 600">Reconsider</button>
+        <button type="button" onClick="{{showMe}}" style="flex-grow: 1; height: 44px; border-radius: 12px; border: 1px solid #2F5A43; background: transparent; color: #CFE9DA; font-size: 14px; font-weight: 600">Show me</button>
+        <button type="button" style="height: 44px; padding: 0 6px; background: none; border: 0; color: #8A8983; font-size: 13px">Play anyway</button>
+      </div>
+    </sc-if>
+
+    <sc-if value="{{isShown}}" hint-placeholder-val="{{ false }}">
+      <p style="margin: 0; font-size: 14px; line-height: 1.5; color: #EDE8DD">Three attackers (e5 pawn, c5 bishop, c6 knight), one defender (c3). After …exd4 cxd4 Bxd4 you’ve lost a knight for a pawn.</p>
+      <div style="display: flex; gap: 8px; margin-top: 2px">
+        <button type="button" onClick="{{reconsider}}" style="flex-grow: 1; height: 44px; border-radius: 12px; border: 0; background: #D6AE62; color: #17130A; font-size: 14px; font-weight: 600">Reconsider</button>
+        <button type="button" style="height: 44px; padding: 0 14px; border-radius: 12px; border: 1px solid #2F5A43; background: transparent; color: #CFE9DA; font-size: 13px; font-weight: 500">Counting attackers ↗</button>
+      </div>
+    </sc-if>
+
+    <sc-if value="{{isBack}}" hint-placeholder-val="{{ false }}">
+      <p style="margin: 0; font-size: 15px; line-height: 1.45; color: #EDE8DD">Good call. Your knight on b1 and bishop on c1 haven’t moved yet. Which one wants to join the game?</p>
+      <div style="display: flex; gap: 8px; margin-top: 2px">
+        <button type="button" onClick="{{collapse}}" style="flex-grow: 1; height: 44px; border-radius: 12px; border: 1px solid #2F5A43; background: transparent; color: #CFE9DA; font-size: 14px; font-weight: 600">Got it</button>
+        <button type="button" onClick="{{replay}}" style="height: 44px; padding: 0 14px; border-radius: 12px; border: 0; background: transparent; color: #8A8983; font-size: 13px">Replay demo</button>
+      </div>
+    </sc-if>
+
+    <sc-if value="{{isIdle}}" hint-placeholder-val="{{ false }}">
+      <p style="margin: 0; font-size: 14px; line-height: 1.45; color: #A3A29C">Quiet until something matters. Tap <b style="color: #CFE9DA; font-weight: 500">Hint</b> if you want a nudge.</p>
+      <button type="button" onClick="{{replay}}" style="align-self: flex-start; height: 36px; padding: 0; background: none; border: 0; color: #5BB98B; font-size: 13px; font-weight: 500">Replay demo</button>
+    </sc-if>
+  </section>
+
+  <nav aria-label="Game actions" style="height: 64px; display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); padding: 4px 8px 8px 8px">
+    <button type="button" style="display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px; background: none; border: 0; color: #A3A29C; font-size: 11px">
+      <svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#A3A29C" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M9 14 4 9l5-5"/><path d="M4 9h11a5 5 0 0 1 0 10h-3"/></svg>Takeback
+    </button>
+    <button type="button" style="display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px; background: none; border: 0; color: #A3A29C; font-size: 11px">
+      <svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#5BB98B" stroke-width="1.8" stroke-linejoin="round"><path d="M12 2.5 14.2 9.8 21.5 12 14.2 14.2 12 21.5 9.8 14.2 2.5 12 9.8 9.8z"/></svg>Hint
+    </button>
+    <button type="button" style="display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px; background: none; border: 0; color: #A3A29C; font-size: 11px">
+      <svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#A3A29C" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M7 4v16M7 20l-3-3M7 20l3-3M17 20V4M17 4l-3 3M17 4l3 3"/></svg>Flip
+    </button>
+    <button type="button" style="display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px; background: none; border: 0; color: #A3A29C; font-size: 11px">
+      <svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#A3A29C" stroke-width="1.8" stroke-linecap="round"><path d="M5 12h.01M12 12h.01M19 12h.01" stroke-width="3"/></svg>More
+    </button>
+  </nav>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":390,"height":844}}'>
+class Component extends DCLogic {
+  constructor(props) { super(props); this.state = { phase: 'held' }; }
+  renderVals() {
+    const B = '/_blob/';
+    const P = {
+      wP: B + 'bf6a3db7a1d1b52bd4b4be279026c99f', wB: B + 'e52d0778250a64b1cf87aa9b820a9a0e', wN: B + 'e2b40437f9cd0d45aef270366da4350f',
+      wR: B + 'bf87c6845a65d068dbd01c1e6b85c12a', wQ: B + '992d43c2b8f4d631a4bdc570240c4118', wK: B + 'd37cb6aa6366877234bff9097a20f8e5',
+      bP: B + 'c5d930c82f61b03c206f71e6bcc0328f', bB: B + 'd1ae564e73876a40a975f41fe56b8edd', bN: B + '16e11261efeb55fb4ec62c31c239eabd',
+      bR: B + '2ad4bc96c694d9b46e3ca596ec69ae24', bQ: B + 'ac08c012ebd689da14d536364a9161c8', bK: B + '9dcc70146d4dd3a75f5e310c225b6d23'
+    };
+    const phase = this.state.phase;
+    const held = phase === 'held' || phase === 'shown';
+    const fen = 'r1bq1rk1/ppp2ppp/2np1n2/2b1p3/2B1P3/2PP1N2/PP3PPP/RNBQ1RK1';
+    const board = {};
+    fen.split('/').forEach((row, ri) => {
+      let f = 0;
+      for (const ch of row) {
+        if (/\d/.test(ch)) { f += Number(ch); continue; }
+        const color = ch === ch.toUpperCase() ? 'w' : 'b';
+        board['abcdefgh'[f] + (8 - ri)] = color + ch.toUpperCase();
+        f++;
+      }
+    });
+    const ghost = {};
+    if (held) { delete board.f3; board.d4 = 'wN'; ghost.f3 = 'wN'; }
+    const last = { d7: 1, d6: 1 };
+    const attackers = phase === 'shown' ? { e5: 1, c5: 1, c6: 1 } : {};
+    const defenders = phase === 'shown' ? { c3: 1 } : {};
+    const squares = [];
+    for (let r = 8; r >= 1; r--) {
+      for (let f = 0; f < 8; f++) {
+        const id = 'abcdefgh'[f] + r;
+        const dark = (f + r) % 2 === 1;
+        let bg = dark ? '#6B8873' : '#EAE3D2';
+        if (last[id]) bg = dark ? '#A3A866' : '#E3D492';
+        if (held && id === 'd4') bg = dark ? '#C4826B' : '#EDBDA9';
+        let ring = 'none';
+        if (attackers[id]) ring = 'inset 0 0 0 3px #D9694C';
+        if (defenders[id]) ring = 'inset 0 0 0 3px #3E9C70';
+        if (held && id === 'f3') ring = 'inset 0 0 0 2px rgba(23,19,10,0.25)';
+        const piece = board[id] ? P[board[id]] : (ghost[id] ? P[ghost[id]] : '');
+        squares.push({
+          style: 'position: relative; aspect-ratio: 1; background: ' + bg + '; box-shadow: ' + ring,
+          piece,
+          opacity: ghost[id] ? 0.28 : 1,
+          coordColor: dark ? '#EAE3D2' : '#6B8873',
+          fileLabel: r === 1 ? 'abcdefgh'[f] : '',
+          rankLabel: f === 0 ? String(r) : ''
+        });
+      }
+    }
+    return {
+      squares,
+      showArrows: phase === 'shown',
+      isHeld: phase === 'held', isShown: phase === 'shown', isBack: phase === 'back', isIdle: phase === 'idle',
+      coachLabel: phase === 'idle' ? 'Coach · watching' : (held ? 'Coach · move held' : 'Coach'),
+      pending: held ? '7.Nd4?' : '7.…',
+      pendingColor: held ? '#E89A80' : '#8A8983',
+      boardLabel: held ? 'Board: your knight is held on d4, attacked three times and defended once' : 'Board: your move, move 7',
+      showMe: () => this.setState({ phase: 'shown' }),
+      reconsider: () => this.setState({ phase: 'back' }),
+      collapse: () => this.setState({ phase: 'idle' }),
+      replay: () => this.setState({ phase: 'held' })
+    };
+  }
+}
+</script>
+</body>
+</html>
