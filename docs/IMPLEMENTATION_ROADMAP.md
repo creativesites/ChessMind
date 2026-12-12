@@ -1,0 +1,146 @@
+# ChessMind — Implementation Roadmap
+
+Status: **Phase 1 planning draft, for review.**
+
+## Status vocabulary (used in every milestone report)
+
+| Status | Meaning |
+|---|---|
+| **Designed** | Specified in docs/prototype; no code |
+| **Implemented** | Code exists and builds; may be behind a flag |
+| **Tested** | Automated tests cover it and pass in CI |
+| **Integrated** | Works end-to-end with real backend services in `staging` |
+| **Production-ready** | Meets SLOs, security review done, monitored, documented, released or releasable |
+
+A milestone is done only when its exit criteria are met. "Implemented" alone never counts as done.
+
+## Principles for sequencing
+
+1. **A playable vertical slice early.** Onboarding → play a coached game vs AI → review should work before building wide.
+2. **Spikes before commitments** on the riskiest unknowns: the Filament board, on-device Stockfish and live-move latency.
+3. **The server is authoritative from day one** for anything that touches ratings.
+4. **Defer the optional:** AI providers 3–5, engine-assist detection and payments.
+
+## Milestones
+
+### M0 — Phase 1 planning *(this deliverable)*
+Product overview, UI reference, architecture, data model, GCP, AI providers, engine, multiplayer, security, roadmap, risks.
+**Exit:** reviewed and approved; open questions answered or defaults accepted.
+
+### M1 — Engineering foundation *(first step after approval)*
+- Gradle multi-module skeleton (ARCHITECTURE.md §3.2) with `build-logic` convention plugins, version catalog, detekt/ktlint and dependency verification.
+- `core:designsystem`: tokens, fonts, GlassCard, buttons, Segmented, Toggle, BottomSheet, Dock and CoachOrb, with screenshot tests against prototype states.
+- `core:chess`: adopt or build the move generator, FEN/SAN/PGN, draw rules, attack/defender facts, perft and corpus tests. Published to the backend build.
+- `feature:auth` + `core:auth`: email sign-up/in, Google sign-in, verification email, password reset and sign-out. Deletion is wired to an API stub. Auth-gated navigation graph.
+- Firebase/GCP `dev` and `staging` projects via Terraform. Firestore + RTDB rules with emulator tests. App Check in debug-provider mode.
+- `chessmind-api` skeleton on Cloud Run: Ktor, ID-token and App Check middleware, idempotency, structured logging, `/v1/me` (create profile on first call), and health checks.
+- CI: PR checks for Android and backend, an emulator test job, and Cloud Build deploy to `dev`.
+
+**Exit:** a fresh install can create an account, verify email, sign in with Google, and land on an empty Home. Rules tests and perft run in CI. The API is deployed to `dev`.
+
+### M2 — Spikes and board foundations
+- **Filament spike:** an 8×8 board with glTF placeholder pieces, Compose overlays, auto-fit camera, pick and backgrounding, on 3 reference devices. Includes a frame-time report.
+- **Stockfish on device spike:** arm64 build, process launch from `nativeLibraryDir`, UCI wrapper, and timing for a 150 ms check.
+- **Board2D** complete behind the `BoardRenderer` interface.
+- 3D asset pipeline started (artist brief from UI_REFERENCE §5).
+- Legal review of Stockfish/piece-set licensing started (R-1, R-12).
+
+**Exit:** spike reports with go/no-go for the 3D approach and the device engine; Board2D is Tested.
+
+### M3 — Boards production
+- Board3D on Filament with the final materials, lights, beams, wisp, hold/hover, flip and intro. Quality tiers and a device benchmark.
+- Board themes, coordinates and the legal-move setting. Mid-game 2D/3D switching.
+- Accessibility semantics on both boards.
+
+**Exit:** both renderers pass shared behaviour tests and screenshot parity with the prototype, and meet the frame-time budget on reference devices.
+
+### M4 — Play vs AI (coached), the vertical slice
+- Onboarding O1–O6, Home, Play · AI opponents, the pre-game sheet, versus, and the Match screen with `LocalAiSession`.
+- Bot policy **C** (Stockfish MultiPV softmax) with five bot configs.
+- Held move at all 3 levels (CHESS_ENGINE §9) with templated coach text, Show me, Reconsider and Play anyway. Hints, takebacks, game over and local history.
+- Server game record on finish (`POST /v1/games` for coached games). Offline pack download. Offline play and import sync.
+
+**Exit:** a new user completes onboarding and a full coached game against each bot on a mid-range device, online and offline. The games appear in history after sync.
+
+### M5 — Review, coaching and AI gateway
+- `chessmind-engine` service; `game-finished` pipeline; review analysis; moment selection; the advantage ribbon; Played vs Better; concept sheets.
+- AI gateway with the **Gemini and Claude** adapters, router, fallback manager, cache, quotas, validator and golden tests. "Explain more".
+- Coach tab: skills, insights, weekly focus, skill detail. Think it through drills. Progress (AI pool) and the new-player empty states.
+
+**Exit:** the review is ready within 20 s p95. The fallback behaviour is proven by fault-injection tests (5xx/429 → fallback; 400/401 → no fallback). Explanations pass the golden set.
+
+### M6 — Ratings, rated AI and online core
+- **Latency spike first** (R-7). Then:
+  - Glicko-2 rating service and pools, rated AI games with server-side bot moves.
+  - The RTDB live pipeline, matchmaking, challenges, presence and server clocks with flag tasks.
+  - Play · Online screens and the online match UI (coaching locked).
+
+**Exit:** two devices on different networks complete rated games with correct clocks and ratings, with p95 move round trip under 400 ms.
+
+### M7 — Multiplayer hardening and notifications
+- Reconnection, disconnect claims (Q-P2), aborts, draw/repetition claims, rematch, blocks, abandonment limits. FCM for challenges, your-move and results. Load test; chaos tests.
+
+**Exit:** the load test target from MULTIPLAYER §10 is met; no open sev-1 or sev-2 bugs in the multiplayer suite.
+
+### M8 — Human-like opponents and learning
+- Human-move model (option A or B) on server and device.
+- The calibration framework and first published calibration reports.
+- Opponent memory layers with bounds, and "What X has noticed".
+- Adaptive difficulty in coached games (Q-P3). Drift monitoring.
+
+**Exit:** each bot's calibration report passes. A blind playtest rates bots as more human-like than option C.
+
+### M9 — Launch readiness
+- Entitlement service (free tier, server-resolved features). Account deletion on the web. Data export.
+- Compliance checklist (SECURITY_AND_PRIVACY §9). Pen test. Performance and battery pass. Play Store listing. Staged rollout.
+
+**Exit:** all launch items are Production-ready; go/no-go review.
+
+### Later (not scheduled)
+OpenAI, Grok and DeepSeek adapters enabled (after Q-P6); engine-assist detection; blitz pool; tournaments; payments via the entitlement service.
+
+## Dependency view
+
+```
+M0 → M1 → M2 → M3 ─┐
+            └──────→ M4 → M5 → M6 → M7 → M9
+                                   └→ M8 ─┘
+```
+
+M3 and M4 overlap: M4 can start on Board2D while Board3D finishes.
+
+## Current status (end of Phase 1)
+
+| Area | Designed | Implemented | Tested | Integrated | Production-ready |
+|---|---|---|---|---|---|
+| UX + visual design (all screens) | ✅ | — | — | — | — |
+| Interactive prototype (`docs/design/prototype-v3`) | ✅ | ✅ (prototype only) | Manual | — | n/a |
+| Android app | ✅ | — | — | — | — |
+| Backend (api, engine) | ✅ | — | — | — | — |
+| Data model + rules | ✅ | — | — | — | — |
+| AI provider gateway | ✅ | — | — | — | — |
+| Engine / bots / calibration | ✅ | — | — | — | — |
+| Multiplayer | ✅ | — | — | — | — |
+| Security & privacy | ✅ | — | — | — | — |
+
+## Decisions needed before M1 starts
+
+These need an answer, or explicit acceptance of the recommended default:
+
+| Question | Needed for |
+|---|---|
+| Q-G1 | Region |
+| Q-P8 | minSdk and device tier |
+| Q-S1 | Age policy (affects sign-up) |
+| Q-P1 | Email verification gate |
+| AD-2 | Kotlin backend (vs TypeScript), as it shapes the repository layout |
+
+Repository layout proposal:
+
+```
+/android        Gradle project (app, core/*, feature/*, build-logic)
+/backend        Ktor services (api, engine) — includes /shared/chess via Gradle included build
+/shared/chess   core:chess (Kotlin/JVM), consumed by android and backend
+/infra          Terraform, Firebase rules, CI config
+/docs           these documents + design
+```
