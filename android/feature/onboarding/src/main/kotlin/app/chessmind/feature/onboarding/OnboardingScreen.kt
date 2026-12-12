@@ -35,7 +35,6 @@ import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.res.painterResource
@@ -157,12 +156,12 @@ private fun ColumnScope.Title(text: String, lead: String) {
 private fun Welcome(onBegin: () -> Unit, onSignIn: () -> Unit) {
     Column(Modifier.fillMaxSize()) {
         Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
+            // The render's edges are faded into transparency, so it sits on the spotlight without a frame.
             Image(
                 painterResource(CmImages.boardPreview3d), contentDescription = null,
-                contentScale = ContentScale.Crop,
-                modifier = Modifier.fillMaxSize().padding(horizontal = 10.dp).clip(RoundedCornerShape(28.dp)),
+                contentScale = ContentScale.Fit,
+                modifier = Modifier.fillMaxSize().padding(horizontal = 6.dp),
             )
-            Box(Modifier.fillMaxSize().background(Brush.verticalGradient(0.55f to Color.Transparent, 1f to CmColors.Ink)))
         }
         Column(Modifier.padding(horizontal = 22.dp, vertical = 14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
             Text("ChessMind", style = CmType.display(60), modifier = Modifier.semantics { heading() })
