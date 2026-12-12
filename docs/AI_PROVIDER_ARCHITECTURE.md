@@ -130,3 +130,23 @@ Default policy per task: `primary = GEMINI`, `fallbacks = [CLAUDE]`. OpenAI, Gro
 - Onboarding and Settings state that richer explanations use cloud AI providers, and list what is sent (Q-P7).
 - If cloud explanations are off, "Explain more" shows the longer template text.
 - If all providers fail, the player sees the template with no error dialog. Error screen E2 is used only when no explanation can be shown at all.
+
+## 10. Interim: direct test key (debug builds only)
+
+Until the AI gateway is deployed, the project owner chose to let **debug builds** call Gemini directly with a test key,
+an explicit, temporary exception to §7 for testing on their own device.
+
+- The key lives in the git-ignored `android/local.properties` as `chessmind.geminiKey=…` (or `-Pchessmind.geminiKey`).
+  It is compiled into **debug** builds only (`core:ai` `BuildConfig.GEMINI_TEST_KEY`); release builds get an empty
+  value and have no AI until the gateway exists. It is sent only in the `x-goog-api-key` header to
+  `generativelanguage.googleapis.com`, never in a URL, log or error message.
+- Anyone with a debug APK can extract the key. Use a key restricted to the Gemini API with a low quota, and rotate it
+  once the gateway is live.
+- Routing (`GeminiAiCoach`): in-game "Explain more" uses **Gemini 4 Hydrogen** (thinking level low), with **Gemini 3.5
+  Flash-Lite** started alongside after 2.5 s (a hedged request; first valid answer wins). The post-game "Coach's take"
+  uses **Gemini 4 Neon** (thinking level medium), then Hydrogen, then Flash-Lite.
+- Grounding: requests carry a FEN, the side, the coaching level, plain facts from Stockfish and the board, and the
+  list of moves the answer may mention. `AnswerValidator` rejects any answer that names another move, strips markdown
+  and caps the length; a rejected answer counts as a failure and the next model is asked.
+- Measured from the development container (Dec 2026): Flash-Lite ≈0.7 s; Hydrogen 8–70 s (varies with demand, and it
+  sometimes answers 503); Neon returned 429 (no quota on the test key's plan).

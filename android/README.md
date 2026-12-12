@@ -58,4 +58,9 @@ only when the file exists.
   isn't connected.
 - **Without it, release build:** account actions report that the build isn't connected; nothing is stored.
 
+**AI coach in test builds:** put a Gemini key in `local.properties` as `chessmind.geminiKey=…` (git-ignored). Debug
+builds then show "Explain more" in coach panels and a "Coach's take" after the game. Release builds never carry a key
+(docs/AI_PROVIDER_ARCHITECTURE.md §10). To try the real API from a JVM test: `GEMINI_LIVE_KEY=… ./gradlew
+:core:ai:testDebugUnitTest --tests '*GeminiLiveTest*'`.
+
 No API keys or service credentials ever go into this project (docs/SECURITY_AND_PRIVACY.md §4).

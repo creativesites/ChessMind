@@ -37,6 +37,7 @@ class MatchViewModelTest {
     private val games = FakeGameRepository()
     private val prefs = FakeUserPreferencesRepository(UserPreferences(onboardingComplete = true, seedRating = 1180))
     private val auth = FakeAuthRepository()
+    private val ai = app.chessmind.testing.FakeAiCoach()
 
     private fun TestScope.vm(vararg args: Pair<String, Any?>): MatchViewModel {
         val env = object : MatchEnvironment {
@@ -46,7 +47,7 @@ class MatchViewModelTest {
             override fun newId() = "game-1"
         }
         val defaults = mapOf<String, Any?>("opponentId" to "marco", "baseMinutes" to 0, "incrementSeconds" to 0, "side" to "WHITE")
-        return MatchViewModel(SavedStateHandle(defaults + args), engine, games, prefs, auth, env)
+        return MatchViewModel(SavedStateHandle(defaults + args), engine, games, prefs, auth, env, ai)
     }
 
     private fun TestScope.startPlaying(vm: MatchViewModel) {

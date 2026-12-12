@@ -124,6 +124,7 @@ M3 and M4 overlap: M4 can start on Board2D while Board3D finishes.
 | Coached match vs AI: pre-game sheet, versus intro, clocks with increment, takeback, staged hint, draw offer/claim, resign, game over, resume | ✅ | ✅ | ✅ view-model tests + renders | — | — |
 | Games tab (local records, filters, resume, replay) | ✅ | ✅ | ✅ repository tests + renders | — (Firestore sync with backend) | — |
 | Think Before You Move: held moves at 3 levels (Show me beams and attack/defend label, Reconsider, Play anyway, "That cost you" takeback offer), Think it through at critical moments (Scan, Candidates, Check, Commit), game-over lesson | ✅ | ✅ | ✅ detector unit tests, flow view-model tests + renders | — | — (thresholds untuned on real games) |
+| AI coach (test builds): "Explain more" on coach panels and the post-game "Coach's take", Gemini 4 Hydrogen / 3.5 Flash-Lite (hedged) and Gemini 4 Neon, grounded facts + answer validator | ✅ | ✅ (debug builds, direct test key) | ✅ fake-server tests + opt-in live test | — (gateway not deployed) | — |
 | Review, rated games, Board3D | ✅ | — | — | — | — |
 | Backend `chessmind-api` skeleton (ID token, App Check, idempotency, logging, `/v1/me`) | ✅ | ✅ | ✅ | — (not deployed) | — |
 | Firestore + RTDB + Storage rules | ✅ | ✅ | ✅ emulator tests | — | — |

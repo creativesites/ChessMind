@@ -455,15 +455,36 @@ private fun CoachPanelView(panel: CoachPanel, onAct: (CoachAct) -> Unit, modifie
         panel.step?.let { StepPills(it) }
         Text(coachText(panel.text), style = CmType.Body.copy(fontSize = 15.5.sp, lineHeight = 23.sp, color = Color(0xFFF2EEE6)))
         panel.rows.forEach { CandidateRowView(it) }
+        when {
+            panel.aiBusy -> AiThinking()
+            panel.aiText != null -> Text(
+                coachText(panel.aiText),
+                style = CmType.Body.copy(fontSize = 14.5.sp, lineHeight = 21.sp, color = CmColors.EmeraldText),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(14.dp))
+                    .background(CmColors.Emerald.copy(alpha = 0.06f))
+                    .padding(horizontal = 12.dp, vertical = 10.dp),
+            )
+            panel.canExplain -> Text(
+                "Explain more",
+                style = CmType.Strong.copy(fontSize = 13.5.sp, color = CmColors.Emerald),
+                modifier = Modifier
+                    .clip(RoundedCornerShape(10.dp))
+                    .clickable(role = Role.Button) { onAct(CoachAct.EXPLAIN) }
+                    .padding(vertical = 4.dp),
+            )
+        }
         if (panel.habit) {
             Text(
                 "✓ Scan · ✓ Candidates · ✓ Check",
                 style = CmType.Strong.copy(fontSize = 13.sp, color = CmColors.EmeraldText),
             )
         }
-        if (panel.actions.isNotEmpty()) {
+        val buttons = panel.actions.filter { it.act != CoachAct.EXPLAIN }
+        if (buttons.isNotEmpty()) {
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-                panel.actions.forEach { b ->
+                buttons.forEach { b ->
                     val m = Modifier.weight(if (b.quiet) 0.85f else 1f)
                     when {
                         b.quiet -> TextAction(b.label, { onAct(b.act) }, m)
@@ -472,10 +493,17 @@ private fun CoachPanelView(panel: CoachPanel, onAct: (CoachAct) -> Unit, modifie
                     }
                 }
             }
-        } else {
+        } else if (panel.actions.isEmpty()) {
             Text("Checking…", style = CmType.Small.copy(color = CmColors.Dim))
         }
     }
+}
+
+@Composable
+private fun AiThinking() {
+    val t = rememberInfiniteTransition(label = "ai")
+    val a by t.animateFloat(0.35f, 1f, infiniteRepeatable(tween(700), RepeatMode.Reverse), label = "pulse")
+    Text("The coach is putting it into words…", style = CmType.Small.copy(color = CmColors.EmeraldText), modifier = Modifier.alpha(a))
 }
 
 @Composable
@@ -796,6 +824,19 @@ private fun GameOver(
                     Text("One thing from this game", style = CmType.Strong.copy(fontSize = 13.sp, color = CmColors.EmeraldText))
                 }
                 Text(s.lesson, style = CmType.Body.copy(fontSize = 15.sp, lineHeight = 22.sp))
+            }
+            if (s.reflecting || s.reflection != null) {
+                GlassCard(Modifier.fillMaxWidth(), padding = androidx.compose.foundation.layout.PaddingValues(16.dp)) {
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                        CoachOrb(20.dp, animate = s.reflecting)
+                        Text("Coach’s take", style = CmType.Strong.copy(fontSize = 13.sp, color = CmColors.EmeraldText))
+                    }
+                    if (s.reflection != null) {
+                        Text(coachText(s.reflection), style = CmType.Body.copy(fontSize = 15.sp, lineHeight = 22.sp))
+                    } else {
+                        AiThinking()
+                    }
+                }
             }
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 Stat("Moves", moveNo.toString(), Modifier.weight(1f))

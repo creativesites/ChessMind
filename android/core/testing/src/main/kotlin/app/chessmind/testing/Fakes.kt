@@ -139,3 +139,22 @@ class FakeEngineGateway : app.chessmind.engine.EngineGateway {
 
     override suspend fun newGame() {}
 }
+
+/** Scripted AI coach: records requests and answers from [answer] (or fails when it returns null). */
+class FakeAiCoach(override val available: Boolean = true) : app.chessmind.ai.AiCoach {
+    val explained = mutableListOf<app.chessmind.ai.ExplainRequest>()
+    val reflected = mutableListOf<app.chessmind.ai.ReflectRequest>()
+    var answer: (String) -> String? = { "A clear explanation." }
+
+    override suspend fun explain(request: app.chessmind.ai.ExplainRequest): app.chessmind.common.AppResult<String> {
+        explained += request
+        return answer(request.question)?.let { app.chessmind.common.AppResult.Ok(it) }
+            ?: app.chessmind.common.AppResult.Err(app.chessmind.common.AppError.Network)
+    }
+
+    override suspend fun reflect(request: app.chessmind.ai.ReflectRequest): app.chessmind.common.AppResult<String> {
+        reflected += request
+        return answer("reflect")?.let { app.chessmind.common.AppResult.Ok(it) }
+            ?: app.chessmind.common.AppResult.Err(app.chessmind.common.AppError.Network)
+    }
+}

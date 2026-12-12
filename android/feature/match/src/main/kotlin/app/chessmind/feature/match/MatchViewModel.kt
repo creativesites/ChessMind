@@ -3,7 +3,11 @@ package app.chessmind.feature.match
 import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import app.chessmind.ai.AiCoach
+import app.chessmind.ai.ExplainRequest
+import app.chessmind.ai.ReflectRequest
 import app.chessmind.auth.AuthRepository
+import app.chessmind.common.AppResult
 import app.chessmind.chess.Game
 import app.chessmind.chess.GameResult
 import app.chessmind.chess.GameStatus
@@ -58,7 +62,7 @@ data class ClockUi(val whiteMs: Long, val blackMs: Long, val running: Side?) {
 }
 
 /** What a coach panel button does. */
-enum class CoachAct { REVEAL, DISMISS, RECONSIDER, SHOW_ME, PLAY_ANYWAY, TAKE_BACK, PLAY_ON, THINK, NOT_NOW, NEXT, CHECK, PLAY_PICK, START_OVER }
+enum class CoachAct { EXPLAIN, REVEAL, DISMISS, RECONSIDER, SHOW_ME, PLAY_ANYWAY, TAKE_BACK, PLAY_ON, THINK, NOT_NOW, NEXT, CHECK, PLAY_PICK, START_OVER }
 
 data class CoachButton(val act: CoachAct, val label: String, val primary: Boolean = false, val quiet: Boolean = false)
 
@@ -82,7 +86,12 @@ data class CoachPanel(
     val habit: Boolean = false,
     /** Stays up through the opponent's reply (e.g. "That cost you" arrives after it). */
     val sticky: Boolean = false,
-)
+    /** The AI coach's longer explanation, once asked for ("Explain more"). */
+    val aiText: String? = null,
+    val aiBusy: Boolean = false,
+) {
+    val canExplain: Boolean get() = actions.any { it.act == CoachAct.EXPLAIN }
+}
 
 /** Coach drawings on the board: beams, square marks and the attack/defend label. */
 data class CoachOverlay(
@@ -135,6 +144,9 @@ data class MatchUiState(
     val reconsidered: Int = 0,
     val playedAnyway: Int = 0,
     val thinkThroughs: Int = 0,
+    /** The AI coach's post-game reflection ("Coach's take"), when this build has AI. */
+    val reflection: String? = null,
+    val reflecting: Boolean = false,
     val engineProblem: String? = null,
     val message: Message? = null,
     val prefs: UserPreferences = UserPreferences(),
@@ -165,6 +177,7 @@ class MatchViewModel @Inject constructor(
     private val preferences: UserPreferencesRepository,
     private val auth: AuthRepository,
     private val env: MatchEnvironment,
+    private val ai: AiCoach,
 ) : ViewModel() {
 
     private val route = MatchRoute(
@@ -195,6 +208,12 @@ class MatchViewModel @Inject constructor(
     private var riskyHold: Hold? = null
     private var thinkOffers = 0
     private var lastThinkOfferPly = -100
+    /** The panel "Explain more" belongs to, and what the AI coach is told about it. */
+    private var explainable: Pair<CoachPanel, ExplainRequest>? = null
+    private var aiJob: Job? = null
+    /** What the coach saw this game, in plain facts, for the post-game reflection. */
+    private val coachLog = mutableListOf<String>()
+    private val coachLogMoves = mutableSetOf<String>()
     private var clockJob: Job? = null
     private var lastTick = 0L
     private var lastDrawOfferPly = -100
@@ -259,6 +278,9 @@ class MatchViewModel @Inject constructor(
         riskyHold = null
         thinkOffers = 0
         lastThinkOfferPly = -100
+        explainable = null
+        coachLog.clear()
+        coachLogMoves.clear()
         viewModelScope.launch { start(resume = null) }
     }
 
@@ -270,6 +292,7 @@ class MatchViewModel @Inject constructor(
         botJob?.cancel()
         hintJob?.cancel()
         coachJob?.cancel()
+        aiJob?.cancel()
         clockJob?.cancel()
     }
 
@@ -331,11 +354,15 @@ class MatchViewModel @Inject constructor(
         val level = _state.value.coachLevel
         // Direct coaching shows the attackers and defenders straight away; Guided waits for "Show me".
         val shown = level == CoachLevel.DIRECT
+        val san = San.of(game.position, hold.move)
+        log(game, "the coach held $san: ${AiFacts.held(game.position, hold, level).facts.first()}", hold.move)
         _state.update {
             it.copy(
-                held = HeldMove(hold, San.of(game.position, hold.move), shown),
+                held = HeldMove(hold, san, shown),
                 heldMoves = it.heldMoves + 1,
-                coach = CoachCopy.heldPanel(game.position, hold, level, shown),
+                coach = CoachCopy.heldPanel(game.position, hold, level, shown).let { p ->
+                    if (shown) explainable(p, AiFacts.held(game.position, hold, level)) else p
+                },
                 overlay = if (shown) CoachCopy.heldOverlay(game.position, hold) else CoachOverlay(),
             )
         }
@@ -349,7 +376,10 @@ class MatchViewModel @Inject constructor(
         _state.update {
             it.copy(
                 held = h.copy(shown = true),
-                coach = CoachCopy.heldPanel(s.game.position, h.hold, s.coachLevel, shown = true),
+                coach = explainable(
+                    CoachCopy.heldPanel(s.game.position, h.hold, s.coachLevel, shown = true),
+                    AiFacts.held(s.game.position, h.hold, s.coachLevel),
+                ),
                 overlay = CoachCopy.heldOverlay(s.game.position, h.hold),
             )
         }
@@ -359,6 +389,7 @@ class MatchViewModel @Inject constructor(
         val s = _state.value
         val h = s.held ?: return
         lastTick = env.elapsedMs()
+        logMore("The player reconsidered and chose another move.")
         _state.update {
             it.copy(
                 held = null,
@@ -374,6 +405,7 @@ class MatchViewModel @Inject constructor(
         val h = _state.value.held ?: return
         lastTick = env.elapsedMs()
         riskyHold = h.hold
+        logMore("The player played it anyway.")
         _state.update { it.copy(held = null, overlay = CoachOverlay(), coach = null, playedAnyway = it.playedAnyway + 1) }
         commit(h.hold.move)
     }
@@ -499,10 +531,13 @@ class MatchViewModel @Inject constructor(
             if (_state.value.game !== game || _state.value.think?.step != ThinkStep.CHECK) return@launch
             val pick = results.filter { it.third.ok }.minByOrNull { it.second }?.first
             val rows = results.map { it.third }
+            val threatFact = t.threat?.let { th ->
+                "The opponent threatened to win the ${CoachCopy.name(th.piece)} on ${Squares.name(th.target)}."
+            }
             _state.update {
                 it.copy(
                     think = t.copy(step = ThinkStep.CHECK, okPick = pick),
-                    coach = CoachCopy.checked(pos, rows, pick),
+                    coach = explainable(CoachCopy.checked(pos, rows, pick), AiFacts.checked(pos, rows, threatFact, it.coachLevel)),
                     overlay = CoachCopy.checkOverlay(results.map { r -> r.first to r.third.ok }),
                 )
             }
@@ -512,6 +547,10 @@ class MatchViewModel @Inject constructor(
     private fun playPick(t: ThinkThrough) {
         val pick = t.okPick ?: return
         lastTick = env.elapsedMs()
+        val g = _state.value.game
+        val pickSan = San.of(g.position, pick)
+        val scanned = t.threat?.let { "spotted the threat to the ${CoachCopy.name(it.piece)} on ${Squares.name(it.target)}" } ?: "scanned for threats"
+        log(g, "at a critical moment the player used Think it through: $scanned, compared ${t.picks.size} candidate moves, and played $pickSan, which held up.", pick)
         _state.update { it.copy(think = null, overlay = CoachOverlay(), coach = null, thinkThroughs = it.thinkThroughs + 1) }
         applyMove(pick)
         _state.update { it.copy(coach = CoachCopy.habit(threatFound = t.threat != null)) }
@@ -528,6 +567,7 @@ class MatchViewModel @Inject constructor(
     fun onCoach(act: CoachAct) {
         val t = _state.value.think
         when (act) {
+            CoachAct.EXPLAIN -> explainMore()
             CoachAct.REVEAL -> revealHint()
             CoachAct.DISMISS, CoachAct.PLAY_ON -> dismissCoach()
             CoachAct.RECONSIDER -> reconsider()
@@ -625,7 +665,12 @@ class MatchViewModel @Inject constructor(
             riskyHold?.let { risky ->
                 riskyHold = null
                 val cost = CoachCopy.thatCostYou(opponent.firstName, position, choice.move, risky, _state.value.playerSide)
-                if (cost != null && _state.value.outcome == null) _state.update { it.copy(coach = cost) }
+                if (cost != null) logMore("${opponent.firstName} punished it with ${San.of(position, choice.move)}.", San.of(position, choice.move))
+                if (cost != null && _state.value.outcome == null) {
+                    val heldFrom = before.undo(1).position
+                    val explained = explainable(cost, AiFacts.held(heldFrom, risky, _state.value.coachLevel, playedAnyway = choice.move))
+                    _state.update { it.copy(coach = explained) }
+                }
             }
             if (_state.value.outcome == null) onPlayersTurn()
         }
@@ -704,9 +749,74 @@ class MatchViewModel @Inject constructor(
             )
         }
         persist()
+        reflect(result, termination, forPlayer)
         viewModelScope.launch {
             delay(OVER_DELAY_MS)
             _state.update { it.copy(phase = MatchPhase.OVER) }
+        }
+    }
+
+    // ---- The AI coach -------------------------------------------------------------------------------------------------
+
+    /** Adds "Explain more" to [panel] when this build has an AI coach. */
+    private fun explainable(panel: CoachPanel, request: ExplainRequest): CoachPanel {
+        if (!ai.available) return panel
+        val p = panel.copy(actions = panel.actions + CoachButton(CoachAct.EXPLAIN, "Explain more", quiet = true))
+        explainable = p to request
+        return p
+    }
+
+    private fun explainMore() {
+        val (panel, request) = explainable ?: return
+        if (_state.value.coach != panel) return
+        val busy = panel.copy(aiBusy = true, actions = panel.actions.filter { it.act != CoachAct.EXPLAIN })
+        _state.update { it.copy(coach = busy) }
+        aiJob?.cancel()
+        aiJob = viewModelScope.launch {
+            val answer = ai.explain(request)
+            if (_state.value.coach != busy) return@launch
+            when (answer) {
+                is AppResult.Ok -> _state.update { it.copy(coach = busy.copy(aiBusy = false, aiText = answer.value)) }
+                is AppResult.Err -> {
+                    _state.update { it.copy(coach = panel) } // offer it again
+                    say("The coach couldn’t explain more right now.")
+                }
+            }
+        }
+    }
+
+    private fun log(game: Game, event: String, move: Move?) {
+        coachLog += "Move ${game.position.fullmoveNumber}: $event"
+        move?.let { coachLogMoves += San.of(game.position, it) }
+    }
+
+    private fun logMore(text: String, san: String? = null) {
+        if (coachLog.isEmpty()) return
+        coachLog[coachLog.lastIndex] = coachLog.last() + " " + text
+        san?.let { coachLogMoves += it }
+    }
+
+    /** The post-game reflection: a thinking model writes it from the coaching log; the lesson card is the fallback. */
+    private fun reflect(result: GameResult, termination: Termination, forPlayer: Outcome) {
+        val s = _state.value
+        if (!ai.available || s.game.plyCount < MIN_PLIES_TO_REFLECT) return
+        val side = if (s.playerSide == Side.WHITE) "White" else "Black"
+        val outcome = when (forPlayer) {
+            Outcome.WIN -> "the player won by ${termination.phrase}"
+            Outcome.LOSS -> "the player lost by ${termination.phrase}"
+            Outcome.DRAW -> "a draw by ${termination.phrase}"
+        } + " after ${(s.game.plyCount + 1) / 2} moves (${result.pgn})"
+        val events = buildList {
+            addAll(coachLog)
+            if (s.hints > 0) add("The player asked for ${s.hints} hint${if (s.hints == 1) "" else "s"}.")
+            if (s.takebacks > 0) add("The player took back ${s.takebacks} time${if (s.takebacks == 1) "" else "s"}.")
+        }
+        val request = ReflectRequest(side, s.coachLevel.label, outcome, events, coachLogMoves.toSet())
+        _state.update { it.copy(reflecting = true) }
+        aiJob?.cancel()
+        aiJob = viewModelScope.launch {
+            val answer = ai.reflect(request)
+            _state.update { it.copy(reflecting = false, reflection = (answer as? AppResult.Ok)?.value) }
         }
     }
 
@@ -832,7 +942,8 @@ class MatchViewModel @Inject constructor(
             m.promotion != null -> "It promotes."
             else -> "It improves your position."
         }
-        _state.update { it.copy(coach = CoachPanel("Hint", "**${San.of(pos, m)}**. $why"), hintRevealed = true) }
+        val panel = explainable(CoachPanel("Hint", "**${San.of(pos, m)}**. $why"), AiFacts.hint(pos, m, s.coachLevel))
+        _state.update { it.copy(coach = panel, hintRevealed = true) }
     }
 
     fun dismissCoach() {
@@ -905,5 +1016,6 @@ class MatchViewModel @Inject constructor(
         const val THINK_OK_CP = 70
         const val MAX_THINK_OFFERS = 3
         const val THINK_SPACING_PLIES = 10
+        const val MIN_PLIES_TO_REFLECT = 10
     }
 }

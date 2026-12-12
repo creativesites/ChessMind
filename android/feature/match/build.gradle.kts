@@ -10,4 +10,5 @@ dependencies {
     implementation(project(":core:board"))
     implementation(project(":core:engine"))
     implementation(project(":core:data"))
+    implementation(project(":core:ai"))
 }

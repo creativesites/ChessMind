@@ -36,6 +36,7 @@ class CoachingFlowTest {
     private val engine = FakeEngineGateway()
     private val games = FakeGameRepository()
     private val prefs = FakeUserPreferencesRepository(UserPreferences(onboardingComplete = true, seedRating = 1180))
+    private var ai = app.chessmind.testing.FakeAiCoach()
 
     /** Engine answers by position; anything not listed gets the fake's default (level, first legal moves). */
     private val table = mutableMapOf<String, List<Candidate>>()
@@ -62,7 +63,7 @@ class CoachingFlowTest {
             override fun newId() = "unused"
         }
         val args = mapOf<String, Any?>("opponentId" to "marco", "baseMinutes" to 0, "incrementSeconds" to 0, "side" to "WHITE", "resumeId" to "g")
-        return MatchViewModel(SavedStateHandle(args), engine, games, prefs, FakeAuthRepository(), env).also { runCurrent() }
+        return MatchViewModel(SavedStateHandle(args), engine, games, prefs, FakeAuthRepository(), env, ai).also { runCurrent() }
     }
 
     private val MatchUiState.panel: CoachPanel get() = coach!!
@@ -156,7 +157,7 @@ class CoachingFlowTest {
         assertTrue(s.held!!.shown)
         assertTrue(s.panel.text, s.panel.text.startsWith("**Nd4** loses your knight: [c]pawn e5, knight c6 and bishop c5[/c] attack d4"))
         assertTrue(s.panel.text.endsWith("Stronger is **Re1**."))
-        assertEquals(listOf(CoachAct.RECONSIDER, CoachAct.PLAY_ANYWAY), s.panel.actions.map { it.act })
+        assertEquals(listOf(CoachAct.RECONSIDER, CoachAct.PLAY_ANYWAY, CoachAct.EXPLAIN), s.panel.actions.map { it.act })
         assertNotNull(s.overlay.callout)
 
         val subtle = vm(italianFen, "SUBTLE")
@@ -265,5 +266,70 @@ class CoachingFlowTest {
         vm.onCoach(CoachAct.NOT_NOW)
         assertNull(vm.state.value.coach)
         assertTrue(vm.state.value.boardMovable)
+    }
+
+    @Test
+    fun `Explain more asks the AI coach with engine facts only, after Show me`() = runTest(main.dispatcher) {
+        italianLines()
+        ai.answer = { "**Nd4** walks into **exd4**." }
+        val vm = vm(italianFen, "GUIDED")
+        play(vm, "Nd4")
+        assertTrue("no explanation before the player has looked", !vm.state.value.panel.canExplain)
+        vm.onCoach(CoachAct.SHOW_ME)
+        assertTrue(vm.state.value.panel.canExplain)
+        vm.onCoach(CoachAct.EXPLAIN)
+        assertTrue(vm.state.value.panel.aiBusy)
+        runCurrent()
+        assertEquals("**Nd4** walks into **exd4**.", vm.state.value.panel.aiText)
+        assertTrue(!vm.state.value.panel.canExplain)
+        val r = ai.explained.single()
+        assertEquals(italianFen, r.fen)
+        assertEquals(setOf("Nd4", "exd4", "Re1"), r.moves)
+        assertEquals("After Nd4, Black's best reply is exd4 and White loses the knight on d4.", r.facts[0])
+        assertEquals("d4 is attacked by Black's pawn on e5, knight on c6, bishop on c5.", r.facts[1])
+        assertEquals("A stronger move is Re1.", r.facts.last())
+        assertNotNull(vm.state.value.held) // still waiting for the player's decision
+    }
+
+    @Test
+    fun `when the AI coach fails the panel comes back with the offer, and no AI means no offer`() = runTest(main.dispatcher) {
+        italianLines()
+        ai.answer = { null }
+        val vm = vm(italianFen, "DIRECT")
+        play(vm, "Nd4")
+        vm.onCoach(CoachAct.EXPLAIN)
+        runCurrent()
+        assertTrue(vm.state.value.panel.canExplain)
+        assertNull(vm.state.value.panel.aiText)
+        assertEquals("The coach couldn’t explain more right now.", vm.state.value.message!!.text)
+
+        ai = app.chessmind.testing.FakeAiCoach(available = false)
+        val plain = vm(italianFen, "DIRECT")
+        play(plain, "Nd4")
+        assertTrue(!plain.state.value.panel.canExplain)
+    }
+
+    @Test
+    fun `the game-over reflection is written from what the coach saw`() = runTest(main.dispatcher) {
+        italianLines()
+        ai.answer = { "You stopped to check Nd4. Keep counting attackers." }
+        val vm = vm(italianFen, "GUIDED")
+        play(vm, "Nd4")
+        vm.onCoach(CoachAct.RECONSIDER)
+        play(vm, "Re1")
+        repeat(5) {
+            advanceTimeBy(8_000)
+            runCurrent()
+            if (vm.state.value.isPlayersTurn) play(vm, San.of(vm.state.value.game.position, vm.state.value.game.position.legalMoves().first()).let { s -> s })
+        }
+        vm.resign()
+        runCurrent()
+        val r = ai.reflected.single()
+        assertTrue(r.events.first(), r.events.first().startsWith("Move 7: the coach held Nd4: After Nd4, Black's best reply is exd4"))
+        assertTrue(r.events.first().endsWith("The player reconsidered and chose another move."))
+        assertTrue(r.result.startsWith("the player lost by resignation"))
+        assertEquals(setOf("Nd4"), r.moves)
+        assertEquals("You stopped to check Nd4. Keep counting attackers.", vm.state.value.reflection)
+        assertTrue(!vm.state.value.reflecting)
     }
 }

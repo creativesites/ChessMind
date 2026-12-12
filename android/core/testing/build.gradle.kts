@@ -10,6 +10,7 @@ dependencies {
     api(project(":core:datastore"))
     api(project(":core:data"))
     api(project(":core:engine"))
+    api(project(":core:ai"))
     api(libs.junit)
     api(libs.kotlinx.coroutines.test)
 }

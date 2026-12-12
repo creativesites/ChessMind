@@ -198,6 +198,32 @@ class ScreenRenderTest {
         )
     }
 
+    @Test fun g3Explained() {
+        val s = heldState(CoachLevel.GUIDED, shown = true)
+        match(
+            "g3_explained",
+            s.copy(
+                coach = s.coach!!.copy(
+                    actions = s.coach!!.actions,
+                    aiText = "Moving **Nd4** drops your knight because d4 is attacked three times by Black’s pawn, knight and " +
+                        "bishop, while you only defend it once. Next time, count how many times the destination square is " +
+                        "attacked and defended before you move.",
+                ),
+            ),
+        )
+    }
+    @Test fun g7CoachsTake() {
+        val mate = Game.fromSanMoves("e4 e5 Bc4 Nc6 Qh5 Nf6 Qxf7#".split(" "))
+        match(
+            "g7_coachs_take",
+            matchState(mate, MatchPhase.OVER).copy(
+                outcome = MatchOutcome(GameResult.WHITE_WINS, Termination.CHECKMATE, GameRecord.Outcome.WIN),
+                hints = 0, heldMoves = 1, reconsidered = 1,
+                reflection = "You showed a great habit on move 7: when **Nd4** was held, you stopped and reconsidered. " +
+                    "Next game, keep counting attackers and defenders before you let go of a piece.",
+            ),
+        )
+    }
     @Test fun g2HeldGuided() = match("g2_held_guided", heldState(CoachLevel.GUIDED, shown = false))
     @Test fun g3ShowMe() = match("g3_show_me", heldState(CoachLevel.GUIDED, shown = true))
     @Test fun g2HeldDirect() = match("g2_held_direct", heldState(CoachLevel.DIRECT, shown = true))
