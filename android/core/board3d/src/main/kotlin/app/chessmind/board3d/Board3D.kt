@@ -68,6 +68,8 @@ import app.chessmind.board.Board2D
 import app.chessmind.board.BoardArrow
 import app.chessmind.board.BoardCallout
 import app.chessmind.board.BoardDescriber
+import app.chessmind.board.BoardSounds
+import app.chessmind.board.LocalBoardSounds
 import app.chessmind.board.CalloutChip
 import app.chessmind.board.GhostMove
 import app.chessmind.board.MarkKind
@@ -169,6 +171,10 @@ fun Board3D(
     val currentOnMove by rememberUpdatedState(onMove)
     val currentLastMove by rememberUpdatedState(lastMove)
     val currentGhost by rememberUpdatedState(ghost)
+    val currentPosition by rememberUpdatedState(position)
+    val sounds = LocalBoardSounds.current
+    /** The last move whose landing was heard, so a move sounds once however it arrived. */
+    var sounded by remember { mutableStateOf<Move?>(null) }
 
     // The previous position, so a move that just happened can be animated (and a takeback isn't replayed as a move).
     val previous = remember { mutableStateOf<Position?>(null) }
@@ -198,6 +204,10 @@ fun Board3D(
             slide.snapTo(0f)
             slide.animateTo(1f, tween(HOP_MS, easing = EaseInOutCubic))
             if (playedMove != carried) {
+                if (sounded != playedMove) {
+                    sounded = playedMove
+                    before?.let { sounds.play(BoardSounds.soundOf(it, playedMove)) }
+                }
                 settle.snapTo(0f)
                 settle.animateTo(1f, tween(SETTLE_SQUASH_MS))
             }
@@ -259,6 +269,11 @@ fun Board3D(
                     lift(0f, 1f, SETTLE_MS)
                     scope.launch {
                         delay(SETTLE_MS.toLong())
+                        val m = held.move
+                        if (sounded != m) {
+                            sounded = m
+                            held.before?.let { sounds.play(BoardSounds.soundOf(it, m)) }
+                        }
                         if (hand === held) hand = null
                     }
                 }
@@ -272,7 +287,7 @@ fun Board3D(
 
         /** Carries the piece in hand to [to]: a hop from its square for a tap, a short glide down from the finger. */
         fun land(held: Hand, move: Move?, to: Int, ms: Int, from: Offset = handPoint()) {
-            val landed = held.copy(move = move, to = to)
+            val landed = held.copy(move = move, to = to, before = currentPosition)
             val tapped = !dragging
             hand = landed
             dragging = false
@@ -461,6 +476,8 @@ fun Board3D(
                     hand?.let { held -> hand = held.copy(move = move) }
                     carried = move
                     haptics.performHapticFeedback(HapticFeedbackType.SegmentTick)
+                    sounded = move
+                    sounds.play(BoardSounds.soundOf(position, move))
                     currentOnMove?.invoke(move)
                 },
                 onDismiss = {
@@ -475,7 +492,15 @@ fun Board3D(
 
 /** The piece the board is carrying. [to] is where it was put down; [move] once the move is final. */
 @Immutable
-internal data class Hand(val from: Int, val piece: Piece, val move: Move? = null, val to: Int? = null, val ghost: Boolean = false)
+internal data class Hand(
+    val from: Int,
+    val piece: Piece,
+    val move: Move? = null,
+    val to: Int? = null,
+    val ghost: Boolean = false,
+    /** The position the move was made in (for its sound). */
+    val before: Position? = null,
+)
 
 /** Everything a frame depends on besides the animation clocks. */
 @Immutable

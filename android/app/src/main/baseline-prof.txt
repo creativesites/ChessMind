@@ -1,0 +1,9 @@
+# Baseline profile (ART compiles these ahead of time at install, so the first games are smooth, not just later ones).
+# Hand-written until a Macrobenchmark-generated profile exists (needs a device): the app's own code paths that run
+# every frame or on every move. Compose ships its own profile, which is merged in automatically.
+HSPLapp/chessmind/board/**;->**(**)**
+HSPLapp/chessmind/feature/match/**;->**(**)**
+HSPLapp/chessmind/designsystem/**;->**(**)**
+HSPLapp/chessmind/chess/**;->**(**)**
+HSPLapp/chessmind/engine/**;->**(**)**
+HSPLapp/chessmind/*;->**(**)**

@@ -60,6 +60,7 @@ internal object PreferencesMapper {
     private val COORDS = booleanPreferencesKey("show_coordinates")
     private val LEGAL = booleanPreferencesKey("show_legal_moves")
     private val CONFIRM = booleanPreferencesKey("confirm_moves")
+    private val SOUNDS = booleanPreferencesKey("move_sounds")
     private val CLOUD = booleanPreferencesKey("cloud_explanations")
 
     private val defaults = UserPreferences()
@@ -74,6 +75,7 @@ internal object PreferencesMapper {
         showCoordinates = p[COORDS] ?: defaults.showCoordinates,
         showLegalMoves = p[LEGAL] ?: defaults.showLegalMoves,
         confirmMoves = p[CONFIRM] ?: defaults.confirmMoves,
+        moveSounds = p[SOUNDS] ?: defaults.moveSounds,
         cloudExplanations = p[CLOUD] ?: defaults.cloudExplanations,
     )
 
@@ -87,6 +89,7 @@ internal object PreferencesMapper {
         p[COORDS] = u.showCoordinates
         p[LEGAL] = u.showLegalMoves
         p[CONFIRM] = u.confirmMoves
+        p[SOUNDS] = u.moveSounds
         p[CLOUD] = u.cloudExplanations
     }
 

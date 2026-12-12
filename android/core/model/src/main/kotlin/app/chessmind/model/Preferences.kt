@@ -28,6 +28,8 @@ data class UserPreferences(
     val showCoordinates: Boolean = true,
     val showLegalMoves: Boolean = true,
     val confirmMoves: Boolean = false,
+    /** Move, capture and check sounds on the board. */
+    val moveSounds: Boolean = true,
     /** Q-P7: richer explanations via cloud AI, on by default with disclosure. */
     val cloudExplanations: Boolean = true,
 )

@@ -83,6 +83,9 @@ import androidx.compose.ui.zIndex
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.chessmind.board.Board2D
+import app.chessmind.data.Termination
+import app.chessmind.board.BoardSound
+import app.chessmind.board.LocalBoardSounds
 import app.chessmind.board.BoardArrow
 import app.chessmind.board.GhostMove
 import app.chessmind.board.MarkKind
@@ -168,6 +171,13 @@ fun MatchContent(
     val density = LocalDensity.current
     var panelHeight by remember { mutableStateOf(0.dp) }
     val reserve by animateDpAsState(if (s.coach != null) panelHeight else 0.dp, label = "panel")
+    // Checkmate and stalemate sound as the last piece lands; other endings (resignation, time, draws) sound here.
+    val sounds = LocalBoardSounds.current
+    val endedAtStart = remember { s.outcome != null }
+    LaunchedEffect(s.outcome?.termination) {
+        val t = s.outcome?.termination ?: return@LaunchedEffect
+        if (!endedAtStart && t != Termination.CHECKMATE && t != Termination.STALEMATE) sounds.play(BoardSound.GameEnd)
+    }
 
     SpotBackground(spot = CmColors.Gold.copy(alpha = 0.10f)) {
         Column(

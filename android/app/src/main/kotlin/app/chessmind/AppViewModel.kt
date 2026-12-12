@@ -8,6 +8,7 @@ import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import javax.inject.Inject
 
@@ -21,6 +22,11 @@ sealed interface AppState {
 
 @HiltViewModel
 class AppViewModel @Inject constructor(auth: AuthRepository, prefs: UserPreferencesRepository) : ViewModel() {
+    /** Read by the board sounds on every play, so the Settings toggle applies at once. */
+    val moveSounds: StateFlow<Boolean> = prefs.preferences.map { it.moveSounds }
+        .stateIn(viewModelScope, SharingStarted.Eagerly, true)
+
+
     val state: StateFlow<AppState> = combine(auth.currentUser, prefs.preferences) { user, p ->
         if (user != null && p.onboardingComplete) AppState.Main else AppState.Onboarding
     }.stateIn(viewModelScope, SharingStarted.Eagerly, AppState.Loading)

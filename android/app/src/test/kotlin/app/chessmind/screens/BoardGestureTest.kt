@@ -18,7 +18,12 @@ import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.unit.dp
+import androidx.compose.runtime.CompositionLocalProvider
 import app.chessmind.board.Board2D
+import app.chessmind.board.Board2DStats
+import app.chessmind.board.BoardSound
+import app.chessmind.board.BoardSounds
+import app.chessmind.board.LocalBoardSounds
 import app.chessmind.chess.Move
 import app.chessmind.chess.Position
 import app.chessmind.chess.Side
@@ -44,12 +49,14 @@ class BoardGestureTest {
     private var position by mutableStateOf(Position.START)
     private var last by mutableStateOf<Move?>(null)
     private val reported = mutableListOf<String>()
+    private val heard = mutableListOf<BoardSound>()
 
     /** [accept] false: the parent records the move but doesn't play it (like a Think it through candidate). */
     private fun board(accept: Boolean = true) {
         compose.setContent {
             ChessMindTheme {
                 Box(Modifier.size(400.dp).testTag("board")) {
+                    CompositionLocalProvider(LocalBoardSounds provides BoardSounds { heard += it }) {
                     Board2D(
                         position = position,
                         lastMove = last,
@@ -62,15 +69,18 @@ class BoardGestureTest {
                             }
                         },
                     )
+                    }
                 }
             }
         }
     }
 
+    /** Centre of a square on the framed board: the grid sits inside a frame of 5% of the board's width. */
     private fun center(square: String, width: Float): Offset {
         val sq = Squares.parse(square)
-        val cell = width / 8
-        return Offset((Squares.file(sq) + 0.5f) * cell, (7 - Squares.rank(sq) + 0.5f) * cell)
+        val margin = width * 0.05f
+        val cell = (width - 2 * margin) / 8
+        return Offset(margin + (Squares.file(sq) + 0.5f) * cell, margin + (7 - Squares.rank(sq) + 0.5f) * cell)
     }
 
     private fun snapshot(name: String) {
@@ -143,5 +153,56 @@ class BoardGestureTest {
         compose.mainClock.advanceTimeBy(500)
         assertEquals(listOf("d2d4", "d2d3"), reported)
         snapshot("board_returned")
+    }
+
+    @Test
+    fun `a piece in motion never recomposes the board`() {
+        board()
+        compose.waitForIdle()
+        compose.mainClock.autoAdvance = false
+        // Dragging: picking the piece up composes once; following the finger doesn't.
+        compose.onNodeWithTag("board").performTouchInput { down(center("e2", width.toFloat())) }
+        compose.mainClock.advanceTimeByFrame()
+        compose.onNodeWithTag("board").performTouchInput { moveTo(center("e3", width.toFloat())) }
+        compose.mainClock.advanceTimeBy(200)
+        val lifted = Board2DStats.compositions
+        repeat(30) { i ->
+            compose.onNodeWithTag("board").performTouchInput { moveTo(center("e3", width.toFloat()) + Offset(i * 3f, -i * 4f)) }
+            compose.mainClock.advanceTimeByFrame()
+        }
+        assertEquals("compositions while dragging", lifted, Board2DStats.compositions)
+        compose.onNodeWithTag("board").performTouchInput { moveTo(center("e4", width.toFloat())); up() }
+        compose.mainClock.advanceTimeBy(600)
+
+        // The opponent's move slides in over ~15 frames with a handful of compositions at most (start and end).
+        val atRest = Board2DStats.compositions
+        position = position.play("e7e5")
+        last = app.chessmind.chess.Move.fromUci("e7e5")
+        repeat(20) { compose.mainClock.advanceTimeByFrame() }
+        val during = Board2DStats.compositions - atRest
+        assertTrue("compositions during a slide: $during", during <= 4)
+    }
+
+    @Test
+    fun `each move sounds once, when it lands`() {
+        position = Position.fromFen("rnbqkbnr/ppp1pppp/8/3p4/4P3/8/PPPP1PPP/RNBQKBNR w KQkq - 0 2")
+        board()
+        compose.mainClock.autoAdvance = false
+        compose.onNodeWithTag("board").performTouchInput {
+            down(center("e4", width.toFloat()))
+            moveTo(center("d5", width.toFloat()))
+            up()
+        }
+        compose.mainClock.advanceTimeByFrame()
+        assertTrue("no sound before the piece lands: $heard", heard.isEmpty())
+        compose.mainClock.advanceTimeBy(600)
+        assertEquals(listOf(BoardSound.Capture), heard)
+        // The opponent recaptures: the sound comes as its queen arrives, not when the move starts.
+        position = position.play("d8d5")
+        last = app.chessmind.chess.Move.fromUci("d8d5")
+        compose.mainClock.advanceTimeByFrame()
+        assertEquals(1, heard.size)
+        compose.mainClock.advanceTimeBy(600)
+        assertEquals(listOf(BoardSound.Capture, BoardSound.Capture), heard)
     }
 }

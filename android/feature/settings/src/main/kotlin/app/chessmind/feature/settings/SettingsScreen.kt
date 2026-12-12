@@ -93,7 +93,7 @@ fun SettingsScreen(onBack: () -> Unit, appVersion: String, viewModel: SettingsVi
                                 if (b == BoardStyle.THREE_D) {
                                     Image(painterResource(CmImages.boardPreview3d), null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
                                 } else {
-                                    Board2D(Position.START, theme = p.boardTheme, showCoordinates = false, modifier = Modifier.fillMaxSize())
+                                    Board2D(Position.START, theme = p.boardTheme, showCoordinates = false, framed = false, modifier = Modifier.fillMaxSize())
                                 }
                             }
                         }
@@ -109,6 +109,7 @@ fun SettingsScreen(onBack: () -> Unit, appVersion: String, viewModel: SettingsVi
                     ToggleItem("Coordinates", null, p.showCoordinates) { v -> viewModel.update { it.copy(showCoordinates = v) } }
                     ToggleItem("Show legal moves", null, p.showLegalMoves) { v -> viewModel.update { it.copy(showLegalMoves = v) } }
                     ToggleItem("Confirm moves", "Tap twice before a move is played", p.confirmMoves) { v -> viewModel.update { it.copy(confirmMoves = v) } }
+                    ToggleItem("Move sounds", null, p.moveSounds) { v -> viewModel.update { it.copy(moveSounds = v) } }
                 }
                 Section("Coaching") {
                     Item("Default coach", "For coached games. Rated and online games stay quiet.") {}
