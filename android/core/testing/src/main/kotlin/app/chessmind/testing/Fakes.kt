@@ -1,0 +1,97 @@
+package app.chessmind.testing
+
+import app.chessmind.auth.AuthBackend
+import app.chessmind.auth.AuthRepository
+import app.chessmind.common.AppError
+import app.chessmind.common.AppResult
+import app.chessmind.common.AuthFailure
+import app.chessmind.datastore.UserPreferencesRepository
+import app.chessmind.model.AuthUser
+import app.chessmind.model.UserPreferences
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.test.TestDispatcher
+import kotlinx.coroutines.test.UnconfinedTestDispatcher
+import kotlinx.coroutines.test.resetMain
+import kotlinx.coroutines.test.setMain
+import org.junit.rules.TestWatcher
+import org.junit.runner.Description
+
+class FakeUserPreferencesRepository(initial: UserPreferences = UserPreferences()) : UserPreferencesRepository {
+    val state = MutableStateFlow(initial)
+    override val preferences = state
+    override suspend fun update(transform: (UserPreferences) -> UserPreferences) { state.value = transform(state.value) }
+    override suspend fun clear() { state.value = UserPreferences() }
+}
+
+class FakeAuthRepository(initial: AuthUser? = null) : AuthRepository {
+    private val user = MutableStateFlow(initial)
+    override val currentUser: StateFlow<AuthUser?> = user
+    override val backend = AuthBackend.FIREBASE
+
+    val accounts = mutableMapOf<String, String>()
+    var nextError: AppError? = null
+    var deleteError: AppError? = null
+    val calls = mutableListOf<String>()
+
+    private fun takeError(): AppError? = nextError.also { nextError = null }
+
+    fun userFor(email: String, verified: Boolean = false, google: Boolean = false) =
+        AuthUser("uid-$email", email, null, verified, google)
+
+    override suspend fun signIn(email: String, password: String): AppResult<AuthUser> {
+        calls += "signIn:$email"
+        takeError()?.let { return AppResult.Err(it) }
+        if (accounts[email] != password) return AppResult.Err(AppError.Auth(AuthFailure.WRONG_CREDENTIALS))
+        return AppResult.Ok(userFor(email).also { user.value = it })
+    }
+
+    override suspend fun createAccount(email: String, password: String): AppResult<AuthUser> {
+        calls += "create:$email"
+        takeError()?.let { return AppResult.Err(it) }
+        if (email in accounts) return AppResult.Err(AppError.Auth(AuthFailure.EMAIL_IN_USE))
+        accounts[email] = password
+        return AppResult.Ok(userFor(email).also { user.value = it })
+    }
+
+    override suspend fun signInWithGoogle(idToken: String): AppResult<AuthUser> {
+        calls += "google"
+        takeError()?.let { return AppResult.Err(it) }
+        return AppResult.Ok(userFor("g@example.com", verified = true, google = true).also { user.value = it })
+    }
+
+    override suspend fun sendPasswordReset(email: String): AppResult<Unit> {
+        calls += "reset:$email"
+        return takeError()?.let { AppResult.Err(it) } ?: AppResult.Ok(Unit)
+    }
+
+    override suspend fun sendEmailVerification(): AppResult<Unit> {
+        calls += "verify"
+        return takeError()?.let { AppResult.Err(it) } ?: AppResult.Ok(Unit)
+    }
+
+    override suspend fun reload(): AppResult<AuthUser?> {
+        calls += "reload"
+        return AppResult.Ok(user.value)
+    }
+
+    fun setUser(u: AuthUser?) { user.value = u }
+
+    override suspend fun signOut() { calls += "signOut"; user.value = null }
+
+    override suspend fun deleteAccount(): AppResult<Unit> {
+        calls += "delete"
+        deleteError?.let { return AppResult.Err(it) }
+        user.value = null
+        return AppResult.Ok(Unit)
+    }
+}
+
+/** Runs `viewModelScope` on a test dispatcher. */
+@OptIn(ExperimentalCoroutinesApi::class)
+class MainDispatcherRule(val dispatcher: TestDispatcher = UnconfinedTestDispatcher()) : TestWatcher() {
+    override fun starting(description: Description) = Dispatchers.setMain(dispatcher)
+    override fun finished(description: Description) = Dispatchers.resetMain()
+}

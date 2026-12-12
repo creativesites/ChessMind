@@ -1,0 +1,3 @@
+<full-backup-content>
+    <exclude domain="sharedpref" path="local_debug_auth.xml" />
+</full-backup-content>

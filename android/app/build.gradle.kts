@@ -1,0 +1,54 @@
+plugins {
+    alias(libs.plugins.chessmind.android.application)
+    alias(libs.plugins.chessmind.android.compose)
+    alias(libs.plugins.chessmind.android.hilt)
+    alias(libs.plugins.kotlin.serialization)
+}
+
+// Firebase config is per-environment and never committed (docs/SECURITY_AND_PRIVACY.md §4). Without it the app runs
+// with local test accounts on debug builds; see core/auth AuthModule.
+if (file("google-services.json").exists()) {
+    apply(plugin = libs.plugins.google.services.get().pluginId)
+}
+
+android {
+    namespace = "app.chessmind"
+    defaultConfig {
+        applicationId = "app.chessmind"
+        versionCode = 1
+        versionName = "0.1.0"
+    }
+    buildFeatures.buildConfig = true
+    buildTypes {
+        release {
+            isMinifyEnabled = true
+            isShrinkResources = true
+            proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
+        }
+    }
+}
+
+dependencies {
+    implementation(project(":core:designsystem"))
+    implementation(project(":core:common"))
+    implementation(project(":core:auth"))
+    implementation(project(":core:datastore"))
+    implementation(project(":feature:onboarding"))
+    implementation(project(":feature:auth"))
+    implementation(project(":feature:home"))
+    implementation(project(":feature:play"))
+    implementation(project(":feature:coach"))
+    implementation(project(":feature:history"))
+    implementation(project(":feature:settings"))
+
+    implementation(libs.androidx.core.ktx)
+    implementation(libs.androidx.core.splashscreen)
+    implementation(libs.androidx.activity.compose)
+    implementation(libs.androidx.lifecycle.runtime.compose)
+    implementation(libs.androidx.lifecycle.viewmodel.compose)
+    implementation(libs.androidx.navigation.compose)
+    implementation(libs.androidx.hilt.navigation.compose)
+    implementation(libs.kotlinx.serialization.json)
+
+    testImplementation(project(":core:testing"))
+}

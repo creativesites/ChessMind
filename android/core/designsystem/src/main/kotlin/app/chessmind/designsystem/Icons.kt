@@ -1,0 +1,36 @@
+package app.chessmind.designsystem
+
+import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.StrokeJoin
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.graphics.vector.addPathNodes
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.unit.dp
+
+/** Line icons from the prototype (24×24, 1.8 stroke). Tinted by the caller. */
+object CmIcons {
+    private fun icon(name: String, vararg paths: String, stroke: Float = 1.8f): ImageVector =
+        ImageVector.Builder(name, 24.dp, 24.dp, 24f, 24f).apply {
+            paths.forEach {
+                addPath(
+                    pathData = addPathNodes(it),
+                    stroke = SolidColor(Color.White),
+                    strokeLineWidth = stroke,
+                    strokeLineCap = StrokeCap.Round,
+                    strokeLineJoin = StrokeJoin.Round,
+                )
+            }
+        }.build()
+
+    val Home = icon("home", "M3 10.5 12 3l9 7.5V20a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z")
+    val Play = icon("play", "M9 21h6M10 17h4l1-6h-6zM9 11c-1.5-1-2-2.6-1.4-4.2C8.3 5 10 4 12 4s3.7 1 4.4 2.8c.6 1.6.1 3.2-1.4 4.2")
+    val Coach = icon("coach", "M12 2.5 14.2 9.8 21.5 12 14.2 14.2 12 21.5 9.8 14.2 2.5 12 9.8 9.8z")
+    val Games = icon("games", "M8 6h12M8 12h12M8 18h12M4 6h.01M4 12h.01M4 18h.01")
+    val Back = icon("back", "m15 18-6-6 6-6")
+    val Forward = icon("forward", "m9 18 6-6-6-6")
+    val Globe = icon("globe", "M12 3a9 9 0 1 0 0 18a9 9 0 1 0 0-18", "M3 12h18", "M12 3c2.5 2.6 3.8 5.6 3.8 9s-1.3 6.4-3.8 9c-2.5-2.6-3.8-5.6-3.8-9S9.5 5.6 12 3")
+    val Settings = icon("settings", "M4 6h10M18 6h2M4 12h4M12 12h8M4 18h12M20 18h0", "M14 6a2 2 0 1 0 4 0a2 2 0 1 0 -4 0", "M8 12a2 2 0 1 0 4 0a2 2 0 1 0 -4 0", "M16 18a2 2 0 1 0 4 0a2 2 0 1 0 -4 0")
+    val Check = icon("check", "M5 12.5 10 17.5 19 7.5", stroke = 2.2f)
+    val Google = icon("google", "M22 12a10 10 0 1 1-10-10", "M12 12h8", stroke = 2.4f)
+}
