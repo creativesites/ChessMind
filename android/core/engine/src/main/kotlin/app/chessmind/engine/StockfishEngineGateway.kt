@@ -2,6 +2,7 @@ package app.chessmind.engine
 
 import android.content.Context
 import app.chessmind.chess.Game
+import app.chessmind.chess.Position
 import app.chessmind.chess.bot.SearchLimits
 import java.io.File
 import kotlinx.coroutines.CoroutineDispatcher
@@ -44,6 +45,15 @@ class StockfishEngineGateway(
         idleJob?.cancel()
         return try {
             engine.analyse(game.startPosition.toFen(), game.moves, limits)
+        } finally {
+            scheduleIdleShutdown()
+        }
+    }
+
+    override suspend fun analyse(position: Position, limits: SearchLimits): EngineAnalysis {
+        idleJob?.cancel()
+        return try {
+            engine.analyse(position.toFen(), emptyList(), limits)
         } finally {
             scheduleIdleShutdown()
         }

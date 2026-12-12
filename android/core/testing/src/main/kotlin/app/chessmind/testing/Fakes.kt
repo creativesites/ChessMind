@@ -126,5 +126,16 @@ class FakeEngineGateway : app.chessmind.engine.EngineGateway {
         return app.chessmind.engine.EngineAnalysis(respond(game), limits.depth)
     }
 
+    /** Answers for lone positions (null-move threat checks). Defaults to "nothing much". */
+    var respondPosition: (app.chessmind.chess.Position) -> List<app.chessmind.chess.bot.Candidate> = { p ->
+        p.legalMoves().take(1).map { app.chessmind.chess.bot.Candidate(it, app.chessmind.chess.uci.UciScore.Cp(0), 1) }
+    }
+
+    override suspend fun analyse(position: app.chessmind.chess.Position, limits: app.chessmind.chess.bot.SearchLimits): app.chessmind.engine.EngineAnalysis {
+        calls++
+        failure?.let { throw it }
+        return app.chessmind.engine.EngineAnalysis(respondPosition(position), limits.depth)
+    }
+
     override suspend fun newGame() {}
 }

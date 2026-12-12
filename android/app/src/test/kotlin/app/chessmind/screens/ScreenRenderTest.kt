@@ -17,7 +17,14 @@ import app.chessmind.feature.history.GamesViewModel
 import app.chessmind.feature.history.ReplayScreen
 import app.chessmind.feature.history.ReplayViewModel
 import app.chessmind.feature.match.ClockUi
+import app.chessmind.feature.match.CoachAct
+import app.chessmind.feature.match.CoachButton
+import app.chessmind.feature.match.CoachCopy
+import app.chessmind.feature.match.CandidateRow
 import app.chessmind.feature.match.CoachPanel
+import app.chessmind.feature.match.HeldMove
+import app.chessmind.feature.match.ThinkStep
+import app.chessmind.feature.match.ThinkThrough
 import app.chessmind.feature.match.MatchContent
 import app.chessmind.feature.match.MatchOutcome
 import app.chessmind.feature.match.MatchPhase
@@ -147,13 +154,16 @@ class ScreenRenderTest {
     @Test fun g4Hint() = match(
         "g4_hint",
         matchState().copy(
-            coach = CoachPanel("Hint", "Your knight could do more. Where would it be happiest?", canReveal = true),
+            coach = CoachPanel(
+                "Hint", "Your knight could do more. Where would it be happiest?",
+                listOf(CoachButton(CoachAct.REVEAL, "Show the move", primary = true), CoachButton(CoachAct.DISMISS, "I’ll find it", quiet = true)),
+            ),
             hintFrom = app.chessmind.chess.Squares.parse("b1"),
         ),
     )
     @Test fun g4HintRevealed() {
         val m = app.chessmind.chess.San.parse(italian.position, "Nbd2")
-        match("g4_hint_revealed", matchState().copy(coach = CoachPanel("Hint", "Nbd2. It improves your position.", false), hintFrom = m.from, hintMove = m))
+        match("g4_hint_revealed", matchState().copy(coach = CoachPanel("Hint", "**Nbd2**. It improves your position."), hintFrom = m.from, hintMove = m, hintRevealed = true))
     }
     @Test fun g0Versus() = match("g0_versus", matchState(Game(), MatchPhase.VERSUS))
     @Test fun g7GameOver() {
@@ -162,10 +172,79 @@ class ScreenRenderTest {
             "g7_game_over",
             matchState(mate, MatchPhase.OVER).copy(
                 outcome = MatchOutcome(GameResult.WHITE_WINS, Termination.CHECKMATE, GameRecord.Outcome.WIN),
-                hints = 1, takebacks = 2,
+                hints = 1, takebacks = 2, heldMoves = 2, reconsidered = 1,
             ),
         )
     }
+
+    // ---- Think Before You Move ----
+
+    private fun cand(p: app.chessmind.chess.Position, san: String, cp: Int, rank: Int = 1) =
+        app.chessmind.chess.bot.Candidate(app.chessmind.chess.San.parse(p, san), app.chessmind.chess.uci.UciScore.Cp(cp), rank)
+
+    /** Nd4?? in the Italian, held: attacked by c5, e5 and c6, defended only by c3. */
+    private fun heldState(level: CoachLevel, shown: Boolean): MatchUiState {
+        val p = italian.position
+        val nd4 = app.chessmind.chess.San.parse(p, "Nd4")
+        val hold = app.chessmind.chess.coach.HeldMoveDetector.assess(
+            p, nd4, listOf(cand(p, "Re1", 30)), cand(p.play(nd4), "exd4", 260), 180, null,
+        )!!
+        return matchState().copy(
+            coachLevel = level,
+            clock = ClockUi(832_000, 861_000, null),
+            held = HeldMove(hold, "Nd4", shown),
+            coach = CoachCopy.heldPanel(p, hold, level, shown),
+            overlay = if (shown) CoachCopy.heldOverlay(p, hold) else app.chessmind.feature.match.CoachOverlay(),
+        )
+    }
+
+    @Test fun g2HeldGuided() = match("g2_held_guided", heldState(CoachLevel.GUIDED, shown = false))
+    @Test fun g3ShowMe() = match("g3_show_me", heldState(CoachLevel.GUIDED, shown = true))
+    @Test fun g2HeldDirect() = match("g2_held_direct", heldState(CoachLevel.DIRECT, shown = true))
+    @Test fun g2GoodCall() {
+        val s = heldState(CoachLevel.GUIDED, shown = true)
+        match("g2_good_call", s.copy(held = null, overlay = app.chessmind.feature.match.CoachOverlay(), coach = CoachCopy.goodCall(italian.position, s.held!!.hold, 12)))
+    }
+    @Test fun g3ThatCostYou() {
+        val s = heldState(CoachLevel.GUIDED, shown = true)
+        val g = italian.play("Nd4").play("exd4")
+        val cost = CoachCopy.thatCostYou("Marco", italian.play("Nd4").position, g.lastMove!!, s.held!!.hold, Side.WHITE)
+        match("g3_that_cost_you", matchState(g).copy(coach = cost))
+    }
+
+    /** The knight on g5 is attacked by ...h6: a critical moment. */
+    private val g5Game = Game.fromSanMoves("e4 e5 Nf3 Nc6 Bc4 Nf6 Ng5 h6".split(" "))
+
+    private fun thinkState(step: ThinkStep): MatchUiState {
+        val p = g5Game.position
+        val nm = app.chessmind.chess.coach.Threats.nullMove(p)!!
+        val threat = app.chessmind.chess.coach.Threats.threat(
+            p, app.chessmind.chess.San.parse(nm, "hxg5"), app.chessmind.chess.uci.UciScore.Cp(20), app.chessmind.chess.uci.UciScore.Cp(280),
+        )!!
+        val picks = listOf("d3", "Nf3").map { app.chessmind.chess.San.parse(p, it) }
+        val base = matchState(g5Game).copy(clock = ClockUi(790_000, 812_000, null))
+        val think = ThinkThrough(step, cand(p, "Nf3", 20), threat, scanSolved = true, picks = picks, okPick = picks[1])
+        return when (step) {
+            ThinkStep.SCAN -> base.copy(think = think, coach = CoachCopy.scanSolved(p, threat), overlay = CoachCopy.scanOverlay(threat))
+            ThinkStep.CANDIDATES -> base.copy(think = think, coach = CoachCopy.candidates(p, picks), overlay = CoachCopy.candidateOverlay(picks))
+            ThinkStep.CHECK -> base.copy(
+                think = think,
+                coach = CoachCopy.checked(
+                    p,
+                    listOf(CandidateRow("d3", false, "After …hxg5 you lose the knight"), CandidateRow("Nf3", true, "Holds up")),
+                    picks[1],
+                ),
+                overlay = CoachCopy.checkOverlay(listOf(picks[0] to false, picks[1] to true)),
+            )
+            ThinkStep.COMMIT -> matchState(g5Game.play("Nf3")).copy(coach = CoachCopy.habit(threatFound = true), thinkThroughs = 1)
+        }
+    }
+
+    @Test fun g8ThinkOffer() = match("g8_think_offer", matchState(g5Game).copy(coach = CoachCopy.offer))
+    @Test fun g8ThinkScan() = match("g8_think_scan", thinkState(ThinkStep.SCAN))
+    @Test fun g8ThinkCandidates() = match("g8_think_candidates", thinkState(ThinkStep.CANDIDATES))
+    @Test fun g8ThinkCheck() = match("g8_think_check", thinkState(ThinkStep.CHECK))
+    @Test fun g8ThinkCommit() = match("g8_think_commit", thinkState(ThinkStep.COMMIT))
 
     private fun record(id: String, opp: String, at: Long, result: String?, t: Termination?, plies: Int): GameRecord {
         val moves = Game.fromSanMoves("e4 e5 Nf3 Nc6 Bc4 Bc5 c3 Nf6 d3 d6 O-O O-O".split(" ")).moves.map { it.uci() }

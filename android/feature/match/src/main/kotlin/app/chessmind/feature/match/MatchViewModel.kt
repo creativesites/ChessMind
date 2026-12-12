@@ -12,6 +12,11 @@ import app.chessmind.chess.San
 import app.chessmind.chess.Side
 import app.chessmind.chess.Squares
 import app.chessmind.chess.bot.BotConfig
+import app.chessmind.chess.bot.Candidate
+import app.chessmind.chess.coach.CriticalMoment
+import app.chessmind.chess.coach.HeldMoveDetector
+import app.chessmind.chess.coach.Hold
+import app.chessmind.chess.coach.Threats
 import app.chessmind.chess.bot.BotPolicy
 import app.chessmind.chess.bot.SearchLimits
 import app.chessmind.data.GameRecord
@@ -31,7 +36,12 @@ import app.chessmind.model.TimeControl
 import app.chessmind.model.UserPreferences
 import dagger.hilt.android.lifecycle.HiltViewModel
 import javax.inject.Inject
+import app.chessmind.board.BoardArrow
+import app.chessmind.board.BoardCallout
+import app.chessmind.board.SquareMark
+import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.async
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -47,8 +57,52 @@ data class ClockUi(val whiteMs: Long, val blackMs: Long, val running: Side?) {
     fun of(side: Side): Long = if (side == Side.WHITE) whiteMs else blackMs
 }
 
-/** The coach panel (prototype `.coach`): a staged hint, never the answer first. */
-data class CoachPanel(val kicker: String, val text: String, val canReveal: Boolean)
+/** What a coach panel button does. */
+enum class CoachAct { REVEAL, DISMISS, RECONSIDER, SHOW_ME, PLAY_ANYWAY, TAKE_BACK, PLAY_ON, THINK, NOT_NOW, NEXT, CHECK, PLAY_PICK, START_OVER }
+
+data class CoachButton(val act: CoachAct, val label: String, val primary: Boolean = false, val quiet: Boolean = false)
+
+/** "Think it through" steps (prototype step pills). */
+enum class ThinkStep(val label: String) { SCAN("Scan"), CANDIDATES("Candidates"), CHECK("Check"), COMMIT("Commit") }
+
+/** One candidate in the Check step. */
+data class CandidateRow(val san: String, val ok: Boolean, val verdict: String)
+
+/**
+ * The coach panel (prototype `.coach`): a staged hint, never the answer first. [text] uses a small markup:
+ * `**bold**`, `[c]coral[/c]` for threats and `[g]emerald[/g]` for support.
+ */
+data class CoachPanel(
+    val kicker: String,
+    val text: String,
+    val actions: List<CoachButton> = listOf(CoachButton(CoachAct.DISMISS, "Got it")),
+    val step: ThinkStep? = null,
+    val rows: List<CandidateRow> = emptyList(),
+    /** Shows "✓ Scan · ✓ Candidates · ✓ Check". */
+    val habit: Boolean = false,
+    /** Stays up through the opponent's reply (e.g. "That cost you" arrives after it). */
+    val sticky: Boolean = false,
+)
+
+/** Coach drawings on the board: beams, square marks and the attack/defend label. */
+data class CoachOverlay(
+    val marks: List<SquareMark> = emptyList(),
+    val arrows: List<BoardArrow> = emptyList(),
+    val callout: BoardCallout? = null,
+)
+
+/** A move the coach paused on (G2): the piece hovers over its target until the player decides. */
+data class HeldMove(val hold: Hold, val san: String, val shown: Boolean)
+
+/** A "Think it through" run at a critical moment. */
+data class ThinkThrough(
+    val step: ThinkStep,
+    val best: Candidate,
+    val threat: Threats.Threat?,
+    val scanSolved: Boolean = false,
+    val picks: List<Move> = emptyList(),
+    val okPick: Move? = null,
+)
 
 data class MatchOutcome(val result: GameResult, val termination: Termination, val forPlayer: Outcome)
 
@@ -67,17 +121,37 @@ data class MatchUiState(
     val thinking: Boolean = false,
     val outcome: MatchOutcome? = null,
     val coach: CoachPanel? = null,
+    val overlay: CoachOverlay = CoachOverlay(),
     val hintFrom: Int? = null,
     val hintMove: Move? = null,
+    val hintRevealed: Boolean = false,
+    /** The player's move while the coach checks it (a fraction of a second). */
+    val checking: Move? = null,
+    val held: HeldMove? = null,
+    val think: ThinkThrough? = null,
     val hints: Int = 0,
     val takebacks: Int = 0,
+    val heldMoves: Int = 0,
+    val reconsidered: Int = 0,
+    val playedAnyway: Int = 0,
+    val thinkThroughs: Int = 0,
     val engineProblem: String? = null,
     val message: Message? = null,
     val prefs: UserPreferences = UserPreferences(),
 ) {
-    val isPlayersTurn: Boolean get() = phase == MatchPhase.PLAYING && game.sideToMove == playerSide && !thinking && outcome == null
-    val canTakeBack: Boolean get() = phase == MatchPhase.PLAYING && outcome == null && game.moves.any() &&
+    val isPlayersTurn: Boolean get() = phase == MatchPhase.PLAYING && game.sideToMove == playerSide && !thinking && outcome == null &&
+        checking == null && held == null
+    /** The board takes moves: real ones, or candidates in the Think it through Candidates step. */
+    val boardMovable: Boolean get() = isPlayersTurn && (think == null || (think.step == ThinkStep.CANDIDATES && think.picks.size < 2))
+    /** "Tap the piece that's in danger" (Scan step). */
+    val scanTappable: Boolean get() = think?.step == ThinkStep.SCAN && think.threat != null && !think.scanSolved
+    /** The piece hovering over its target while a move is checked or held. */
+    val pendingMove: Move? get() = held?.hold?.move ?: checking
+    val coachBusy: Boolean get() = held != null || think != null || checking != null
+    val canTakeBack: Boolean get() = phase == MatchPhase.PLAYING && outcome == null && game.moves.any() && !coachBusy &&
         (thinking || game.plyCount >= 2 || (playerSide == Side.WHITE && game.plyCount >= 1))
+    /** "One thing from this game". */
+    val lesson: String get() = CoachCopy.lesson(reconsidered, playedAnyway, thinkThroughs)
     val canClaimDraw: Boolean get() = isPlayersTurn && (game.canClaimThreefold || game.canClaimFiftyMoves)
 
     data class Message(val id: Long, val text: String)
@@ -113,6 +187,14 @@ class MatchViewModel @Inject constructor(
     private var startedAt = 0L
     private var botJob: Job? = null
     private var hintJob: Job? = null
+    private var coachJob: Job? = null
+    /** The engine's view of the player's position, fetched as their turn starts (hints, holds, critical moments). */
+    private var prefetch: Pair<Game, Deferred<EngineAnalysis?>>? = null
+    private var prefetchDone: Pair<Game, EngineAnalysis?>? = null
+    private var lastHoldPly: Int? = null
+    private var riskyHold: Hold? = null
+    private var thinkOffers = 0
+    private var lastThinkOfferPly = -100
     private var clockJob: Job? = null
     private var lastTick = 0L
     private var lastDrawOfferPly = -100
@@ -154,6 +236,10 @@ class MatchViewModel @Inject constructor(
             clock = if (tc.isUntimed) null else ClockUi(saved?.whiteClockMs ?: baseMs, saved?.blackClockMs ?: baseMs, null),
             hints = saved?.hints ?: 0,
             takebacks = saved?.takebacks ?: 0,
+            heldMoves = saved?.heldMoves ?: 0,
+            reconsidered = saved?.reconsidered ?: 0,
+            playedAnyway = saved?.playedAnyway ?: 0,
+            thinkThroughs = saved?.thinkThroughs ?: 0,
             prefs = prefs,
         )
         if (saved == null) delay(VERSUS_MS)
@@ -161,12 +247,18 @@ class MatchViewModel @Inject constructor(
         _state.update { it.copy(phase = MatchPhase.PLAYING) }
         persist()
         startClock()
-        if (_state.value.game.sideToMove != side) requestBotMove()
+        if (_state.value.game.sideToMove != side) requestBotMove() else onPlayersTurn()
     }
 
     fun rematch() {
         stopJobs()
         lastDrawOfferPly = -100
+        prefetch = null
+        prefetchDone = null
+        lastHoldPly = null
+        riskyHold = null
+        thinkOffers = 0
+        lastThinkOfferPly = -100
         viewModelScope.launch { start(resume = null) }
     }
 
@@ -177,6 +269,7 @@ class MatchViewModel @Inject constructor(
     private fun stopJobs() {
         botJob?.cancel()
         hintJob?.cancel()
+        coachJob?.cancel()
         clockJob?.cancel()
     }
 
@@ -185,9 +278,292 @@ class MatchViewModel @Inject constructor(
     fun onPlayerMove(move: Move) {
         val s = _state.value
         if (!s.isPlayersTurn || move !in s.game.position.legalMoves()) return
+        if (s.think != null) {
+            pickCandidate(move)
+            return
+        }
         hintJob?.cancel()
+        coachJob?.cancel()
+        val game = s.game
+        val before = prefetched(game)
+        // Most moves are fine and go straight through; only a move the engine hasn't already cleared is checked.
+        if (before != null && quickClear(before, move, s.coachLevel)) {
+            commit(move)
+            return
+        }
+        _state.update { it.copy(checking = move, coach = null, overlay = CoachOverlay(), hintFrom = null, hintMove = null) }
+        coachJob = viewModelScope.launch {
+            val hold = try {
+                val candidates = (before ?: prefetchFor(game).await()?.candidates).orEmpty().filter { it.move in game.position.legalMoves() }
+                if (candidates.isEmpty() || quickClear(candidates, move, s.coachLevel)) {
+                    null
+                } else {
+                    val after = engine.analyse(game.play(move), CHECK).best
+                    HeldMoveDetector.assess(game.position, move, candidates, after, threshold(s.coachLevel), lastHoldPly?.let { game.plyCount - it })
+                }
+            } catch (_: EngineUnavailableException) {
+                null // The coach can't check without the engine; the move simply goes through.
+            }
+            if (_state.value.game !== game || _state.value.checking != move) return@launch
+            _state.update { it.copy(checking = null) }
+            if (hold == null) commit(move) else holdMove(game, hold)
+        }
+    }
+
+    /** The move is the engine's choice, or one of its candidates within the level's threshold. */
+    private fun quickClear(candidates: List<Candidate>, move: Move, level: CoachLevel): Boolean {
+        val best = candidates.maxByOrNull { it.score } ?: return true
+        if (best.move == move) return true
+        val known = candidates.firstOrNull { it.move == move } ?: return false
+        return best.score.centipawns - known.score.centipawns < threshold(level)
+    }
+
+    /** Plays the player's move and hands over to the bot. */
+    private fun commit(move: Move) {
         applyMove(move)
         if (_state.value.outcome == null) requestBotMove()
+    }
+
+    // ---- Think Before You Move: held moves (G2/G3) ------------------------------------------------------------------------
+
+    private fun holdMove(game: Game, hold: Hold) {
+        lastHoldPly = game.plyCount
+        val level = _state.value.coachLevel
+        // Direct coaching shows the attackers and defenders straight away; Guided waits for "Show me".
+        val shown = level == CoachLevel.DIRECT
+        _state.update {
+            it.copy(
+                held = HeldMove(hold, San.of(game.position, hold.move), shown),
+                heldMoves = it.heldMoves + 1,
+                coach = CoachCopy.heldPanel(game.position, hold, level, shown),
+                overlay = if (shown) CoachCopy.heldOverlay(game.position, hold) else CoachOverlay(),
+            )
+        }
+        persist()
+    }
+
+    fun showMe() {
+        val s = _state.value
+        val h = s.held ?: return
+        if (h.shown) return
+        _state.update {
+            it.copy(
+                held = h.copy(shown = true),
+                coach = CoachCopy.heldPanel(s.game.position, h.hold, s.coachLevel, shown = true),
+                overlay = CoachCopy.heldOverlay(s.game.position, h.hold),
+            )
+        }
+    }
+
+    fun reconsider() {
+        val s = _state.value
+        val h = s.held ?: return
+        lastTick = env.elapsedMs()
+        _state.update {
+            it.copy(
+                held = null,
+                reconsidered = it.reconsidered + 1,
+                overlay = CoachOverlay(),
+                coach = CoachCopy.goodCall(s.game.position, h.hold, s.game.plyCount),
+            )
+        }
+        persist()
+    }
+
+    fun playAnyway() {
+        val h = _state.value.held ?: return
+        lastTick = env.elapsedMs()
+        riskyHold = h.hold
+        _state.update { it.copy(held = null, overlay = CoachOverlay(), coach = null, playedAnyway = it.playedAnyway + 1) }
+        commit(h.hold.move)
+    }
+
+    // ---- Think Before You Move: "Think it through" at critical moments ------------------------------------------------
+
+    /** The player is to move: start the engine looking, and offer Think it through if this is a critical moment. */
+    private fun onPlayersTurn() {
+        val s = _state.value
+        if (!s.isPlayersTurn) return
+        val game = s.game
+        val pending = prefetchFor(game)
+        coachJob?.cancel()
+        coachJob = viewModelScope.launch {
+            val analysis = pending.await() ?: return@launch
+            val now = _state.value
+            if (now.game !== game || !now.isPlayersTurn || now.coach != null || now.think != null) return@launch
+            if (now.coachLevel == CoachLevel.SUBTLE || thinkOffers >= MAX_THINK_OFFERS) return@launch
+            if (game.plyCount - lastThinkOfferPly < THINK_SPACING_PLIES) return@launch
+            val candidates = analysis.candidates.filter { it.move in game.position.legalMoves() }
+            if (!CriticalMoment.isCritical(game.position, candidates)) return@launch
+            thinkOffers++
+            lastThinkOfferPly = game.plyCount
+            _state.update { it.copy(coach = CoachCopy.offer) }
+        }
+    }
+
+    fun thinkItThrough() {
+        val s = _state.value
+        if (!s.isPlayersTurn || s.think != null) return
+        val game = s.game
+        val best = prefetched(game)?.maxByOrNull { it.score } ?: return
+        coachJob?.cancel()
+        coachJob = viewModelScope.launch {
+            // What would the opponent do if it were their move? That's the threat to scan for.
+            val threat = Threats.nullMove(game.position)?.let { nm ->
+                val reply = try {
+                    engine.analyse(nm, CHECK).best
+                } catch (_: EngineUnavailableException) {
+                    null
+                }
+                reply?.let { Threats.threat(game.position, it.move, best.score, it.score) }
+            }
+            if (_state.value.game !== game || !_state.value.isPlayersTurn) return@launch
+            _state.update {
+                it.copy(
+                    think = ThinkThrough(ThinkStep.SCAN, best, threat),
+                    coach = CoachCopy.scan(game.position, threat),
+                    overlay = CoachOverlay(), hintFrom = null, hintMove = null,
+                )
+            }
+        }
+    }
+
+    /** Scan step: the player taps the piece they think is in danger. */
+    fun onSquareTap(square: Int) {
+        val s = _state.value
+        val t = s.think ?: return
+        val threat = t.threat ?: return
+        if (t.step != ThinkStep.SCAN || t.scanSolved) return
+        if (square == threat.target) {
+            _state.update {
+                it.copy(
+                    think = t.copy(scanSolved = true),
+                    coach = CoachCopy.scanSolved(s.game.position, threat),
+                    overlay = CoachCopy.scanOverlay(threat),
+                )
+            }
+        } else {
+            say(CoachCopy.scanMiss(s.game.position, square))
+        }
+    }
+
+    private fun toCandidates(t: ThinkThrough) {
+        val pos = _state.value.game.position
+        _state.update {
+            it.copy(
+                think = t.copy(step = ThinkStep.CANDIDATES, picks = emptyList(), okPick = null),
+                coach = CoachCopy.candidates(pos, emptyList()),
+                overlay = CoachOverlay(),
+            )
+        }
+    }
+
+    private fun pickCandidate(move: Move) {
+        val s = _state.value
+        val t = s.think ?: return
+        if (t.step != ThinkStep.CANDIDATES || move in t.picks || t.picks.size >= 2) return
+        val picks = t.picks + move
+        _state.update {
+            it.copy(
+                think = t.copy(picks = picks),
+                coach = CoachCopy.candidates(s.game.position, picks),
+                overlay = CoachCopy.candidateOverlay(picks),
+            )
+        }
+    }
+
+    private fun checkCandidates(t: ThinkThrough) {
+        val game = _state.value.game
+        val pos = game.position
+        if (t.picks.isEmpty()) return
+        _state.update { it.copy(think = t.copy(step = ThinkStep.CHECK), coach = CoachCopy.checking()) }
+        coachJob?.cancel()
+        coachJob = viewModelScope.launch {
+            val before = prefetched(game).orEmpty()
+            val bestCp = t.best.score.centipawns
+            val results = try {
+                t.picks.map { m ->
+                    val after = engine.analyse(game.play(m), CHECK).best
+                    val loss = after?.let { bestCp - (-it.score).centipawns } ?: 0
+                    val ok = loss <= THINK_OK_CP
+                    val hold = if (ok) null else HeldMoveDetector.assess(pos, m, before, after, THINK_OK_CP + 1, null)
+                    Triple(m, loss, CandidateRow(San.of(pos, m), ok, CoachCopy.verdict(pos, hold, ok)))
+                }
+            } catch (_: EngineUnavailableException) {
+                if (_state.value.game === game) {
+                    _state.update { it.copy(think = null, coach = null, overlay = CoachOverlay()) }
+                    say("Checking moves needs the engine, which isn’t available right now.")
+                }
+                return@launch
+            }
+            if (_state.value.game !== game || _state.value.think?.step != ThinkStep.CHECK) return@launch
+            val pick = results.filter { it.third.ok }.minByOrNull { it.second }?.first
+            val rows = results.map { it.third }
+            _state.update {
+                it.copy(
+                    think = t.copy(step = ThinkStep.CHECK, okPick = pick),
+                    coach = CoachCopy.checked(pos, rows, pick),
+                    overlay = CoachCopy.checkOverlay(results.map { r -> r.first to r.third.ok }),
+                )
+            }
+        }
+    }
+
+    private fun playPick(t: ThinkThrough) {
+        val pick = t.okPick ?: return
+        lastTick = env.elapsedMs()
+        _state.update { it.copy(think = null, overlay = CoachOverlay(), coach = null, thinkThroughs = it.thinkThroughs + 1) }
+        applyMove(pick)
+        _state.update { it.copy(coach = CoachCopy.habit(threatFound = t.threat != null)) }
+        if (_state.value.outcome == null) requestBotMove()
+    }
+
+    private fun stopThinking() {
+        coachJob?.cancel()
+        lastTick = env.elapsedMs()
+        _state.update { it.copy(think = null, coach = null, overlay = CoachOverlay()) }
+    }
+
+    /** Every coach panel button lands here. */
+    fun onCoach(act: CoachAct) {
+        val t = _state.value.think
+        when (act) {
+            CoachAct.REVEAL -> revealHint()
+            CoachAct.DISMISS, CoachAct.PLAY_ON -> dismissCoach()
+            CoachAct.RECONSIDER -> reconsider()
+            CoachAct.SHOW_ME -> showMe()
+            CoachAct.PLAY_ANYWAY -> playAnyway()
+            CoachAct.TAKE_BACK -> takeBack()
+            CoachAct.THINK -> thinkItThrough()
+            CoachAct.NOT_NOW -> if (t != null) stopThinking() else dismissCoach()
+            CoachAct.NEXT -> t?.let(::toCandidates)
+            CoachAct.START_OVER -> t?.let(::toCandidates)
+            CoachAct.CHECK -> t?.let(::checkCandidates)
+            CoachAct.PLAY_PICK -> t?.let(::playPick)
+        }
+    }
+
+    // ---- Engine prefetch ----------------------------------------------------------------------------------------------
+
+    private fun prefetchFor(game: Game): Deferred<EngineAnalysis?> {
+        prefetch?.let { (g, d) -> if (g === game) return d }
+        val d = viewModelScope.async {
+            val result = try {
+                engine.analyse(game, PREFETCH)
+            } catch (_: EngineUnavailableException) {
+                null
+            }
+            prefetchDone = game to result
+            result
+        }
+        prefetch = game to d
+        return d
+    }
+
+    /** The prefetched candidates for [game], if they have arrived. */
+    private fun prefetched(game: Game): List<Candidate>? {
+        val (g, analysis) = prefetchDone ?: return null
+        return if (g === game) analysis?.candidates else null
     }
 
     private fun applyMove(move: Move) {
@@ -204,9 +580,11 @@ class MatchViewModel @Inject constructor(
                 game = next,
                 sans = s.sans + San.of(s.game.position, move),
                 clock = clock,
-                coach = null,
+                coach = s.coach?.takeIf { it.sticky && mover != s.playerSide },
+                overlay = CoachOverlay(),
                 hintFrom = null,
                 hintMove = null,
+                hintRevealed = false,
             )
         }
         checkBoardEnd()
@@ -244,6 +622,12 @@ class MatchViewModel @Inject constructor(
             if (_state.value.outcome != null || _state.value.game !== before) return@launch
             _state.update { it.copy(thinking = false) }
             applyMove(choice.move)
+            riskyHold?.let { risky ->
+                riskyHold = null
+                val cost = CoachCopy.thatCostYou(opponent.firstName, position, choice.move, risky, _state.value.playerSide)
+                if (cost != null && _state.value.outcome == null) _state.update { it.copy(coach = cost) }
+            }
+            if (_state.value.outcome == null) onPlayersTurn()
         }
     }
 
@@ -269,7 +653,8 @@ class MatchViewModel @Inject constructor(
         val s = _state.value
         val c = s.clock ?: return
         if (s.phase != MatchPhase.PLAYING || s.outcome != null) return
-        val running = if (s.game.plyCount >= 2) s.game.sideToMove else null
+        // Coach time is free: the clock stops while a move is held or the player thinks it through.
+        val running = if (s.game.plyCount >= 2 && !s.coachBusy) s.game.sideToMove else null
         if (running == null) {
             _state.update { it.copy(clock = c.copy(running = null)) }
             return
@@ -303,6 +688,7 @@ class MatchViewModel @Inject constructor(
         if (_state.value.outcome != null) return
         botJob?.cancel()
         hintJob?.cancel()
+        coachJob?.cancel()
         clockJob?.cancel()
         val forPlayer = when (result) {
             GameResult.DRAW -> Outcome.DRAW
@@ -313,6 +699,7 @@ class MatchViewModel @Inject constructor(
             it.copy(
                 outcome = MatchOutcome(result, termination, forPlayer),
                 thinking = false, coach = null, hintFrom = null, hintMove = null,
+                checking = null, held = null, think = null, overlay = CoachOverlay(),
                 clock = it.clock?.copy(running = null),
             )
         }
@@ -358,11 +745,20 @@ class MatchViewModel @Inject constructor(
     fun takeBack() {
         val s = _state.value
         if (!s.canTakeBack) {
-            say(if (s.game.moves.isEmpty()) "Nothing to take back yet." else "Wait for your opponent.")
+            say(
+                when {
+                    s.held != null -> "Decide on the held move first."
+                    s.think != null -> "Finish thinking it through first, or skip it."
+                    s.game.moves.isEmpty() -> "Nothing to take back yet."
+                    else -> "Wait for your opponent."
+                },
+            )
             return
         }
         botJob?.cancel()
         hintJob?.cancel()
+        coachJob?.cancel()
+        riskyHold = null
         val plies = when {
             s.thinking -> 1
             s.game.sideToMove == s.playerSide -> 2
@@ -373,28 +769,32 @@ class MatchViewModel @Inject constructor(
                 game = it.game.undo(plies),
                 sans = it.sans.dropLast(plies),
                 thinking = false,
-                coach = null, hintFrom = null, hintMove = null,
+                coach = null, overlay = CoachOverlay(), hintFrom = null, hintMove = null, hintRevealed = false,
                 takebacks = it.takebacks + 1,
             )
         }
         lastTick = env.elapsedMs()
         persist()
         say("Position restored.")
-        if (_state.value.game.sideToMove != s.playerSide) requestBotMove()
+        if (_state.value.game.sideToMove != s.playerSide) requestBotMove() else onPlayersTurn()
     }
 
     /** First a nudge toward the piece; the move itself only if the player asks (prototype `hint()`). */
     fun hint() {
         val s = _state.value
+        if (s.coachBusy) {
+            say(if (s.held != null) "Decide on the held move first." else "You’re already thinking it through.")
+            return
+        }
         if (!s.isPlayersTurn || s.hintFrom != null) return
         hintJob = viewModelScope.launch {
-            val analysis: EngineAnalysis = try {
-                engine.analyse(s.game, QUICK)
+            val candidates = prefetched(s.game) ?: try {
+                engine.analyse(s.game, QUICK).candidates
             } catch (_: EngineUnavailableException) {
                 say("Hints need the engine, which isn’t available right now.")
                 return@launch
             }
-            val best = analysis.best ?: return@launch
+            val best = candidates.filter { it.move in s.game.position.legalMoves() }.maxByOrNull { it.score } ?: return@launch
             if (_state.value.game !== s.game) return@launch
             val piece = s.game.position.pieceAt(best.move.from) ?: return@launch
             val name = piece.type.name.lowercase()
@@ -405,7 +805,11 @@ class MatchViewModel @Inject constructor(
             }
             _state.update {
                 it.copy(
-                    coach = CoachPanel("Hint", text, canReveal = true),
+                    coach = CoachPanel(
+                        "Hint", text,
+                        listOf(CoachButton(CoachAct.REVEAL, "Show the move", primary = true), CoachButton(CoachAct.DISMISS, "I’ll find it", quiet = true)),
+                    ),
+                    overlay = CoachOverlay(),
                     hintFrom = best.move.from,
                     hintMove = best.move,
                     hints = it.hints + 1,
@@ -428,11 +832,17 @@ class MatchViewModel @Inject constructor(
             m.promotion != null -> "It promotes."
             else -> "It improves your position."
         }
-        _state.update { it.copy(coach = CoachPanel("Hint", "${San.of(pos, m)}. $why", canReveal = false)) }
+        _state.update { it.copy(coach = CoachPanel("Hint", "**${San.of(pos, m)}**. $why"), hintRevealed = true) }
     }
 
     fun dismissCoach() {
-        _state.update { it.copy(coach = null, hintFrom = null, hintMove = null) }
+        val s = _state.value
+        if (s.held != null) return // a held move needs a decision, not a dismissal
+        if (s.think != null) {
+            stopThinking()
+            return
+        }
+        _state.update { it.copy(coach = null, overlay = CoachOverlay(), hintFrom = null, hintMove = null, hintRevealed = false) }
     }
 
     fun flip() = _state.update { it.copy(orientation = it.orientation.opposite) }
@@ -465,6 +875,10 @@ class MatchViewModel @Inject constructor(
             coachLevel = s.coachLevel.name,
             hints = s.hints,
             takebacks = s.takebacks,
+            heldMoves = s.heldMoves,
+            reconsidered = s.reconsidered,
+            playedAnyway = s.playedAnyway,
+            thinkThroughs = s.thinkThroughs,
             botVersion = bot.version,
         )
         viewModelScope.launch { runCatching { games.save(record) } }
@@ -475,5 +889,21 @@ class MatchViewModel @Inject constructor(
         const val TICK_MS = 100L
         const val OVER_DELAY_MS = 900L
         val QUICK = SearchLimits(multiPv = 1, depth = 12, movetimeMs = 400)
+        /** The player's position, as their turn starts: enough lines to judge holds and critical moments. */
+        val PREFETCH = SearchLimits(multiPv = 3, depth = 12, movetimeMs = 450)
+        /** One position after a move: the opponent's best reply. */
+        val CHECK = SearchLimits(multiPv = 1, depth = 12, movetimeMs = 250)
+
+        /** Loss (cp) that holds a move, by level (§6.2). */
+        fun threshold(level: CoachLevel): Int = when (level) {
+            CoachLevel.SUBTLE -> 300
+            CoachLevel.GUIDED -> 180
+            CoachLevel.DIRECT -> 140
+        }
+
+        /** In the Check step, a candidate holds up if it's this close to the best move. */
+        const val THINK_OK_CP = 70
+        const val MAX_THINK_OFFERS = 3
+        const val THINK_SPACING_PLIES = 10
     }
 }

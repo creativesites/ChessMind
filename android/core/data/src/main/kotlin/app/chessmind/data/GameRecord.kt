@@ -47,6 +47,12 @@ data class GameRecord(
     val coachLevel: String = "GUIDED",
     val hints: Int = 0,
     val takebacks: Int = 0,
+    /** Think Before You Move: moves the coach paused on, and what the player did about them. */
+    val heldMoves: Int = 0,
+    val reconsidered: Int = 0,
+    val playedAnyway: Int = 0,
+    /** Critical moments worked through with the Scan / Candidates / Check routine. */
+    val thinkThroughs: Int = 0,
     /** Bot config version, so results can be tied to the strength that produced them (calibration, §7). */
     val botVersion: Int = 0,
 ) {

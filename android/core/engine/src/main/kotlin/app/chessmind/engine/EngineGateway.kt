@@ -1,6 +1,7 @@
 package app.chessmind.engine
 
 import app.chessmind.chess.Game
+import app.chessmind.chess.Position
 import app.chessmind.chess.bot.SearchLimits
 
 /**
@@ -10,6 +11,9 @@ import app.chessmind.chess.bot.SearchLimits
 interface EngineGateway {
     /** Analyses the current position of [game]. Throws [EngineUnavailableException] if no engine can run. */
     suspend fun analyse(game: Game, limits: SearchLimits): EngineAnalysis
+
+    /** Analyses a lone position with no history (used for "what does the opponent threaten?" null-move checks). */
+    suspend fun analyse(position: Position, limits: SearchLimits): EngineAnalysis
 
     /** Clears engine state between games. */
     suspend fun newGame()

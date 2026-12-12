@@ -56,7 +56,11 @@ class MatchViewModelTest {
         runCurrent()
     }
 
-    private fun MatchViewModel.play(san: String) = onPlayerMove(San.parse(state.value.game.position, san))
+    /** Plays a move and lets the coach's check run (moves the engine hasn't cleared are checked before they're played). */
+    private fun TestScope.play(vm: MatchViewModel, san: String) {
+        vm.onPlayerMove(San.parse(vm.state.value.game.position, san))
+        runCurrent()
+    }
 
     @Test
     fun `player moves, the bot answers and the game is saved`() = runTest(main.dispatcher) {
@@ -65,7 +69,7 @@ class MatchViewModelTest {
         assertEquals(MatchPhase.PLAYING, vm.state.value.phase)
         assertTrue(vm.state.value.isPlayersTurn)
 
-        vm.play("e4")
+        play(vm, "e4")
         assertTrue(vm.state.value.thinking)
         assertEquals(listOf("e4"), vm.state.value.sans)
         advanceTimeBy(8_000)
@@ -87,7 +91,7 @@ class MatchViewModelTest {
         startPlaying(vm)
         vm.onPlayerMove(Move.fromUci("e2e5"))
         assertEquals(0, vm.state.value.game.plyCount)
-        vm.play("d4")
+        play(vm, "d4")
         vm.onPlayerMove(Move.fromUci("e2e4")) // bot is thinking
         assertEquals(1, vm.state.value.game.plyCount)
     }
@@ -108,7 +112,7 @@ class MatchViewModelTest {
     fun `takeback after the bot replied restores the player's position`() = runTest(main.dispatcher) {
         val vm = vm()
         startPlaying(vm)
-        vm.play("e4")
+        play(vm, "e4")
         advanceTimeBy(8_000)
         runCurrent()
         vm.takeBack()
@@ -122,7 +126,7 @@ class MatchViewModelTest {
     fun `takeback while the bot thinks cancels its move`() = runTest(main.dispatcher) {
         val vm = vm()
         startPlaying(vm)
-        vm.play("e4")
+        play(vm, "e4")
         vm.takeBack()
         advanceTimeBy(8_000)
         runCurrent()
@@ -134,7 +138,7 @@ class MatchViewModelTest {
     fun `resigning ends the game as a loss and shows game over`() = runTest(main.dispatcher) {
         val vm = vm()
         startPlaying(vm)
-        vm.play("e4")
+        play(vm, "e4")
         advanceTimeBy(8_000)
         runCurrent()
         vm.resign()
@@ -159,7 +163,7 @@ class MatchViewModelTest {
         assertEquals(MatchPhase.PLAYING, vm.state.value.phase)
         assertEquals(6, vm.state.value.game.plyCount)
         assertEquals(1, vm.state.value.hints)
-        vm.play("Qxf7#")
+        play(vm, "Qxf7#")
         assertEquals(Termination.CHECKMATE, vm.state.value.outcome!!.termination)
         assertEquals(Outcome.WIN, vm.state.value.outcome!!.forPlayer)
         runCurrent()
@@ -171,10 +175,10 @@ class MatchViewModelTest {
         val vm = vm("baseMinutes" to 1, "incrementSeconds" to 0)
         startPlaying(vm)
         assertEquals(60_000L, vm.state.value.clock!!.whiteMs)
-        vm.play("e4")
+        play(vm, "e4")
         advanceTimeBy(8_000)
         runCurrent()
-        vm.play("d4")
+        play(vm, "d4")
         advanceTimeBy(8_000)
         runCurrent()
         // Both first moves are free; from here White's clock runs.
@@ -197,11 +201,11 @@ class MatchViewModelTest {
         vm.hint()
         runCurrent()
         val nudge = vm.state.value.coach!!
-        assertTrue(nudge.canReveal)
+        assertTrue(nudge.actions.any { it.act == CoachAct.REVEAL })
         assertTrue(nudge.text, nudge.text.contains("knight"))
         assertEquals(app.chessmind.chess.Squares.parse("g1"), vm.state.value.hintFrom)
         vm.revealHint()
-        assertTrue(vm.state.value.coach!!.text.startsWith("Nf3."))
+        assertTrue(vm.state.value.coach!!.text.startsWith("**Nf3**."))
         assertEquals(1, vm.state.value.hints)
         vm.dismissCoach()
         assertNull(vm.state.value.coach)
@@ -212,7 +216,7 @@ class MatchViewModelTest {
         engine.failure = EngineUnavailableException("no binary")
         val vm = vm()
         startPlaying(vm)
-        vm.play("e4")
+        play(vm, "e4")
         runCurrent()
         assertNotNull(vm.state.value.engineProblem)
         assertEquals(false, vm.state.value.thinking)

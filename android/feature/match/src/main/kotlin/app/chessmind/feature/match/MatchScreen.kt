@@ -3,6 +3,7 @@ package app.chessmind.feature.match
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.RepeatMode
@@ -59,6 +60,11 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
@@ -76,6 +82,7 @@ import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.chessmind.board.Board2D
 import app.chessmind.board.BoardArrow
+import app.chessmind.board.GhostMove
 import app.chessmind.board.MarkKind
 import app.chessmind.board.SquareMark
 import app.chessmind.chess.Side
@@ -112,8 +119,8 @@ fun MatchScreen(
         onLeave = onLeave,
         onTakeBack = viewModel::takeBack,
         onHint = viewModel::hint,
-        onReveal = viewModel::revealHint,
-        onDismissCoach = viewModel::dismissCoach,
+        onCoach = viewModel::onCoach,
+        onSquareTap = viewModel::onSquareTap,
         onFlip = viewModel::flip,
         onResign = viewModel::resign,
         onOfferDraw = viewModel::offerDraw,
@@ -133,8 +140,8 @@ fun MatchContent(
     onLeave: () -> Unit,
     onTakeBack: () -> Unit,
     onHint: () -> Unit,
-    onReveal: () -> Unit,
-    onDismissCoach: () -> Unit,
+    onCoach: (CoachAct) -> Unit,
+    onSquareTap: (Int) -> Unit,
     onFlip: () -> Unit,
     onResign: () -> Unit,
     onOfferDraw: () -> Unit,
@@ -150,6 +157,10 @@ fun MatchContent(
     var confirmResign by rememberSaveable { mutableStateOf(false) }
     val accent = Color(s.opponent.accent)
     BackHandler(enabled = menu || moves) { menu = false; moves = false }
+    // The coach panel replaces the player capsule and action bar; the board shrinks to keep clear of it.
+    val density = LocalDensity.current
+    var panelHeight by remember { mutableStateOf(0.dp) }
+    val reserve by animateDpAsState(if (s.coach != null) panelHeight else 0.dp, label = "panel")
 
     SpotBackground(spot = CmColors.Gold.copy(alpha = 0.10f)) {
         Column(
@@ -173,15 +184,15 @@ fun MatchContent(
                 clockOn = s.clock?.running == oppSide,
                 thinking = s.thinking,
             )
-            MoveStrip(s.sans, Modifier.padding(vertical = 8.dp))
+            MoveStrip(s.sans, s.held?.san, Modifier.padding(vertical = 8.dp))
             Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
                 val marks = buildList {
                     s.hintFrom?.let { add(SquareMark(it, MarkKind.Support)) }
+                    addAll(s.overlay.marks)
                 }
-                val arrows = if (s.coach?.canReveal == false && s.hintMove != null) {
-                    listOf(BoardArrow(s.hintMove.from, s.hintMove.to, MarkKind.Support))
-                } else {
-                    emptyList()
+                val arrows = buildList {
+                    if (s.hintRevealed && s.hintMove != null) add(BoardArrow(s.hintMove.from, s.hintMove.to, MarkKind.Support))
+                    addAll(s.overlay.arrows)
                 }
                 Board2D(
                     position = s.game.position,
@@ -189,31 +200,39 @@ fun MatchContent(
                     orientation = s.orientation,
                     marks = marks,
                     arrows = arrows,
+                    ghost = s.pendingMove?.let { GhostMove(it.from, it.to) },
                     showCoordinates = s.prefs.showCoordinates,
                     lastMove = s.game.lastMove,
-                    movableSide = if (s.isPlayersTurn) s.playerSide else null,
+                    movableSide = if (s.boardMovable) s.playerSide else null,
                     showLegalMoves = s.prefs.showLegalMoves,
                     onMove = onMove,
-                    modifier = Modifier.widthIn(max = 560.dp).fillMaxWidth(),
+                    onTapSquare = if (s.scanTappable) onSquareTap else null,
+                    callout = s.overlay.callout,
+                    // No fillMaxWidth: the board stays square inside whatever height is left above the coach panel.
+                    modifier = Modifier.widthIn(max = 560.dp),
                 )
             }
-            Spacer(Modifier.height(8.dp))
-            PlayerCapsule(
-                portrait = CmImages.player,
-                name = "You",
-                sub = "${s.playerRating} · ${if (s.playerSide == Side.WHITE) "White" else "Black"}",
-                clockMs = s.clock?.of(s.playerSide),
-                clockOn = s.clock?.running == s.playerSide,
-                thinking = false,
-            )
-            Spacer(Modifier.height(10.dp))
-            ActionBar(
-                onTakeBack = onTakeBack,
-                onHint = onHint,
-                onView = { onSay("The 3D stage is still in the workshop. 2D for now.") },
-                onMoves = { moves = true },
-            )
-            Spacer(Modifier.height(6.dp))
+            if (s.coach != null) {
+                Spacer(Modifier.height(reserve))
+            } else {
+                Spacer(Modifier.height(8.dp))
+                PlayerCapsule(
+                    portrait = CmImages.player,
+                    name = "You",
+                    sub = "${s.playerRating} · ${if (s.playerSide == Side.WHITE) "White" else "Black"}",
+                    clockMs = s.clock?.of(s.playerSide),
+                    clockOn = s.clock?.running == s.playerSide,
+                    thinking = false,
+                )
+                Spacer(Modifier.height(10.dp))
+                ActionBar(
+                    onTakeBack = onTakeBack,
+                    onHint = onHint,
+                    onView = { onSay("The 3D stage is still in the workshop. 2D for now.") },
+                    onMoves = { moves = true },
+                )
+                Spacer(Modifier.height(6.dp))
+            }
         }
 
         AnimatedVisibility(
@@ -222,7 +241,9 @@ fun MatchContent(
             exit = slideOutVertically { it } + fadeOut(),
             modifier = Modifier.align(Alignment.BottomCenter).zIndex(6f),
         ) {
-            s.coach?.let { CoachPanelView(it, onReveal, onDismissCoach) }
+            s.coach?.let { panel ->
+                CoachPanelView(panel, onCoach, Modifier.onSizeChanged { panelHeight = with(density) { it.height.toDp() } })
+            }
         }
 
         if (menu) {
@@ -337,8 +358,10 @@ internal fun formatClock(ms: Long): String {
 }
 
 @Composable
-private fun MoveStrip(sans: List<String>, modifier: Modifier = Modifier) {
-    val shown = sans.withIndex().toList().takeLast(8)
+private fun MoveStrip(sans: List<String>, held: String?, modifier: Modifier = Modifier) {
+    // A held move shows at the end in coral with a "?" until the player decides (prototype `.mv.held`).
+    val all = if (held != null) sans + "$held?" else sans
+    val shown = all.withIndex().toList().takeLast(8)
     Row(
         modifier.fillMaxWidth().height(26.dp).padding(horizontal = 6.dp),
         horizontalArrangement = Arrangement.spacedBy(12.dp, Alignment.End),
@@ -347,9 +370,17 @@ private fun MoveStrip(sans: List<String>, modifier: Modifier = Modifier) {
         shown.forEachIndexed { i, (ply, san) ->
             val label = if (ply % 2 == 0) "${ply / 2 + 1}. $san" else san
             val last = i == shown.lastIndex
+            val isHeld = held != null && last
             Text(
                 label,
-                style = TextStyle12Mono.copy(color = if (last) CmColors.Text else CmColors.Dim),
+                style = TextStyle12Mono.copy(
+                    color = when {
+                        isHeld -> CmColors.CoralText
+                        last -> CmColors.Text
+                        else -> CmColors.Dim
+                    },
+                    fontWeight = if (isHeld) FontWeight.Bold else FontWeight.Medium,
+                ),
                 modifier = Modifier.alpha(0.35f + 0.65f * (i + 1) / shown.size),
                 maxLines = 1,
             )
@@ -396,16 +427,18 @@ private fun androidx.compose.foundation.layout.RowScope.ActionButton(
 }
 
 @Composable
-private fun CoachPanelView(panel: CoachPanel, onReveal: () -> Unit, onDismiss: () -> Unit) {
+private fun CoachPanelView(panel: CoachPanel, onAct: (CoachAct) -> Unit, modifier: Modifier = Modifier) {
     val shape = RoundedCornerShape(28.dp)
+    val alarm = panel.kicker == "Held move" || panel.kicker == "That cost you"
     Column(
         Modifier
             .navigationBarsPadding()
             .padding(10.dp)
+            .then(modifier)
             .fillMaxWidth()
             .clip(shape)
             .background(Brush.verticalGradient(listOf(Color(0xF60E221C), Color(0xFA0A1012))))
-            .border(1.dp, CmColors.Emerald.copy(alpha = 0.22f), shape)
+            .border(1.dp, (if (alarm) CmColors.Coral else CmColors.Emerald).copy(alpha = 0.22f), shape)
             .padding(start = 16.dp, end = 16.dp, top = 16.dp, bottom = 14.dp)
             .semantics { liveRegion = LiveRegionMode.Polite },
         verticalArrangement = Arrangement.spacedBy(10.dp),
@@ -414,18 +447,104 @@ private fun CoachPanelView(panel: CoachPanel, onReveal: () -> Unit, onDismiss: (
             CoachOrb(22.dp)
             Text("Coach", style = CmType.Strong.copy(fontSize = 13.sp, fontWeight = FontWeight.ExtraBold, color = CmColors.EmeraldText))
             Spacer(Modifier.weight(1f))
-            Text(panel.kicker, style = CmType.Label.copy(fontSize = 11.5.sp, color = CmColors.Dim))
+            Text(
+                panel.kicker,
+                style = CmType.Label.copy(fontSize = 11.5.sp, color = if (alarm) CmColors.CoralText else CmColors.Dim),
+            )
         }
-        Text(panel.text, style = CmType.Body.copy(fontSize = 15.5.sp, lineHeight = 23.sp, color = Color(0xFFF2EEE6)))
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-            if (panel.canReveal) {
-                LineButton("Show the move", onReveal, Modifier.weight(1f))
-                TextAction("I’ll find it", onDismiss, Modifier.weight(1f))
-            } else {
-                LineButton("Got it", onDismiss, Modifier.weight(1f))
+        panel.step?.let { StepPills(it) }
+        Text(coachText(panel.text), style = CmType.Body.copy(fontSize = 15.5.sp, lineHeight = 23.sp, color = Color(0xFFF2EEE6)))
+        panel.rows.forEach { CandidateRowView(it) }
+        if (panel.habit) {
+            Text(
+                "✓ Scan · ✓ Candidates · ✓ Check",
+                style = CmType.Strong.copy(fontSize = 13.sp, color = CmColors.EmeraldText),
+            )
+        }
+        if (panel.actions.isNotEmpty()) {
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                panel.actions.forEach { b ->
+                    val m = Modifier.weight(if (b.quiet) 0.85f else 1f)
+                    when {
+                        b.quiet -> TextAction(b.label, { onAct(b.act) }, m)
+                        b.primary -> LineButton(b.label, { onAct(b.act) }, m)
+                        else -> LineButton(b.label, { onAct(b.act) }, m, tone = CmColors.Text)
+                    }
+                }
             }
+        } else {
+            Text("Checking…", style = CmType.Small.copy(color = CmColors.Dim))
         }
     }
+}
+
+@Composable
+private fun StepPills(current: ThinkStep) {
+    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+        ThinkStep.entries.forEach { step ->
+            val done = step.ordinal < current.ordinal || current == ThinkStep.COMMIT
+            val on = step == current
+            val tone = when {
+                on -> CmColors.Gold
+                done -> CmColors.Emerald
+                else -> CmColors.Dim
+            }
+            val shape = RoundedCornerShape(999.dp)
+            Text(
+                (if (done && !on) "✓ " else "") + step.label,
+                style = CmType.Label.copy(fontSize = 11.sp, fontWeight = FontWeight.Bold, color = if (on || done) tone else CmColors.Dim),
+                modifier = Modifier
+                    .clip(shape)
+                    .background(tone.copy(alpha = if (on) 0.14f else 0.05f))
+                    .border(1.dp, tone.copy(alpha = if (on) 0.5f else 0.18f), shape)
+                    .padding(horizontal = 10.dp, vertical = 4.dp),
+            )
+        }
+    }
+}
+
+@Composable
+private fun CandidateRowView(row: CandidateRow) {
+    val tone = if (row.ok) CmColors.Emerald else CmColors.Coral
+    val shape = RoundedCornerShape(14.dp)
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .clip(shape)
+            .background(tone.copy(alpha = 0.06f))
+            .border(1.dp, tone.copy(alpha = 0.25f), shape)
+            .padding(horizontal = 12.dp, vertical = 9.dp)
+            .semantics(mergeDescendants = true) {},
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        Text(row.san, style = TextStyle12Mono.copy(fontSize = 15.sp, fontWeight = FontWeight.Bold, color = CmColors.Text), modifier = Modifier.width(64.dp))
+        Text(
+            (if (row.ok) "✓ " else "✗ ") + row.verdict,
+            style = CmType.Body.copy(fontSize = 14.sp, color = if (row.ok) CmColors.EmeraldText else CmColors.CoralText),
+        )
+    }
+}
+
+/** Renders the coach markup: `**bold**`, `[c]coral[/c]`, `[g]emerald[/g]`. */
+internal fun coachText(markup: String): AnnotatedString = buildAnnotatedString {
+    val token = Regex("""\*\*|\[c]|\[/c]|\[g]|\[/g]""")
+    var i = 0
+    var bold = false
+    for (m in token.findAll(markup)) {
+        append(markup.substring(i, m.range.first))
+        i = m.range.last + 1
+        when (m.value) {
+            "**" -> {
+                if (bold) pop() else pushStyle(SpanStyle(fontWeight = FontWeight.ExtraBold, color = Color.White))
+                bold = !bold
+            }
+            "[c]" -> pushStyle(SpanStyle(color = CmColors.CoralText, fontWeight = FontWeight.Bold))
+            "[g]" -> pushStyle(SpanStyle(color = CmColors.EmeraldText, fontWeight = FontWeight.Bold))
+            else -> pop()
+        }
+    }
+    append(markup.substring(i))
 }
 
 @Composable
@@ -671,10 +790,17 @@ private fun GameOver(
                     }
                 }
             }
+            GlassCard(Modifier.fillMaxWidth(), padding = androidx.compose.foundation.layout.PaddingValues(16.dp)) {
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    CoachOrb(20.dp, animate = false)
+                    Text("One thing from this game", style = CmType.Strong.copy(fontSize = 13.sp, color = CmColors.EmeraldText))
+                }
+                Text(s.lesson, style = CmType.Body.copy(fontSize = 15.sp, lineHeight = 22.sp))
+            }
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 Stat("Moves", moveNo.toString(), Modifier.weight(1f))
+                Stat("Held moves", s.heldMoves.toString(), Modifier.weight(1f))
                 Stat("Hints", s.hints.toString(), Modifier.weight(1f))
-                Stat("Takebacks", s.takebacks.toString(), Modifier.weight(1f))
             }
             GoldButton("Review the game", onReview)
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {

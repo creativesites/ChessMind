@@ -41,6 +41,7 @@ import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.layout
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.res.painterResource
@@ -82,6 +83,10 @@ data class BoardArrow(val from: Int, val to: Int, val kind: MarkKind)
 @Immutable
 data class GhostMove(val from: Int, val to: Int)
 
+/** A small label floating above a square (prototype `.lab`): "3 attack · 1 defends". Each part is coloured by its kind. */
+@Immutable
+data class BoardCallout(val square: Int, val parts: List<Pair<String, MarkKind>>)
+
 /**
  * The 2D board (docs/UI_REFERENCE.md §4). Static by default; pass [onMove] and [movableSide] to let the player move
  * pieces by tapping or dragging. Only legal moves are ever reported. Promotions ask which piece first.
@@ -101,6 +106,9 @@ fun Board2D(
     movableSide: Side? = null,
     showLegalMoves: Boolean = true,
     onMove: ((Move) -> Unit)? = null,
+    /** Square taps when the board is not taking moves (e.g. "tap the piece that's in danger"). */
+    onTapSquare: ((Int) -> Unit)? = null,
+    callout: BoardCallout? = null,
 ) {
     val light = Color(theme.light)
     val dark = Color(theme.dark)
@@ -178,7 +186,10 @@ fun Board2D(
             return if (orientation == Side.WHITE) Squares.of(col, 7 - row) else Squares.of(7 - col, row)
         }
 
-        val input = if (!interactive) Modifier else Modifier
+        val currentOnTapSquare by rememberUpdatedState(onTapSquare)
+        val input = if (!interactive && onTapSquare == null) Modifier else if (!interactive) Modifier
+            .pointerInput(position, orientation, cellPx) { detectTapGestures { p -> squareAt(p)?.let { currentOnTapSquare?.invoke(it) } } }
+        else Modifier
             .pointerInput(position, orientation, cellPx) { detectTapGestures { squareAt(it)?.let(::tap) } }
             .pointerInput(position, orientation, cellPx) {
                 detectDragGestures(
@@ -289,7 +300,12 @@ fun Board2D(
             }
         }
         if (showCoordinates) Coordinates(cell, orientation, light, dark)
-        if (interactive) SquareSemantics(cell, orientation, position, selected, targets, ::tap)
+        if (interactive) {
+            SquareSemantics(cell, orientation, position, selected, targets, ::tap)
+        } else if (onTapSquare != null) {
+            SquareSemantics(cell, orientation, position, null, emptySet()) { sq -> currentOnTapSquare?.invoke(sq) }
+        }
+        callout?.let { Callout(it, cellPx, orientation) }
         promotion?.let { (from, to) ->
             PromotionPicker(
                 cell = cell,
@@ -339,6 +355,37 @@ private fun Coordinates(cell: Dp, orientation: Side, light: Color, dark: Color) 
             modifier = Modifier.offset(cell * 0.06f, cell * i + cell * 0.02f),
         )
     }
+}
+
+@Composable
+private fun Callout(c: BoardCallout, cellPx: Float, orientation: Side) {
+    val (x, y) = cellOrigin(c.square, orientation)
+    val gap = with(LocalDensity.current) { 6.dp.toPx() }
+    val text = androidx.compose.ui.text.buildAnnotatedString {
+        c.parts.forEachIndexed { i, (t, kind) ->
+            if (i > 0) append(" · ")
+            pushStyle(androidx.compose.ui.text.SpanStyle(color = if (kind == MarkKind.Threat) CmColors.CoralText else kind.color()))
+            append(t)
+            pop()
+        }
+    }
+    Text(
+        text,
+        style = CmType.Strong.copy(fontSize = 12.5.sp, fontWeight = androidx.compose.ui.text.font.FontWeight.ExtraBold),
+        maxLines = 1,
+        modifier = Modifier
+            .zIndex(7f)
+            .layout { measurable, constraints ->
+                val p = measurable.measure(constraints.copy(minWidth = 0, minHeight = 0))
+                val left = ((x + 0.5f) * cellPx - p.width / 2f).roundToInt().coerceIn(0, (constraints.maxWidth - p.width).coerceAtLeast(0))
+                val top = (y * cellPx - gap - p.height).roundToInt().coerceAtLeast(0)
+                layout(constraints.maxWidth, constraints.maxHeight) { p.place(left, top) }
+            }
+            .clip(RoundedCornerShape(12.dp))
+            .background(Color(0xD10A0C10))
+            .border(1.dp, CmColors.Coral.copy(alpha = 0.45f), RoundedCornerShape(12.dp))
+            .padding(horizontal = 10.dp, vertical = 6.dp),
+    )
 }
 
 /** One accessibility node per square, so TalkBack users can select and move pieces square by square. */
