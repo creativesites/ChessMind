@@ -1,0 +1,379 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>ChessMind prototype</title>
+<meta name="claude:search" content="An interactive mobile app prototype for ChessMind, an AI chess coaching app, shown in a phone frame. Walk through onboarding and account creation, browse opponents shown as 3D chess sculptures, play AI or online matches on a 3D or 2D board, watch the coach hold a risky move, practise positions from past games, and explore progress, history and settings. Dark, cinematic, game-lobby styling with gold and emerald accents.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Instrument+Serif:ital@0;1&family=JetBrains+Mono:wght@500;600&family=Manrope:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<div class="wrap">
+  <aside class="rail">
+    <div class="brand"><span class="orb" style="width:26px;height:26px"></span><b>ChessMind</b></div>
+    <p>Prototype v3, direction <b style="color:var(--txt)">Night Match</b>. Every screen of the app, on a 3D or 2D board.</p>
+    <div><h3>Screens</h3>
+      <div class="jump" id="jump">
+        <button data-go="onb"><i>01</i>Onboarding</button>
+        <button data-go="home"><i>02</i>Home</button>
+        <button data-go="gallery"><i>03</i>AI opponents</button>
+        <button data-go="online"><i>04</i>Play online</button>
+        <button data-pre="3"><i>05</i>Game setup</button>
+        <button data-go="match"><i>06</i>Match</button>
+        <button data-done="1"><i>07</i>Game over</button>
+        <button data-go="review"><i>08</i>Replay</button>
+        <button data-go="coachtab"><i>09</i>Coach</button>
+        <button data-go="skill"><i>10</i>Skill detail</button>
+        <button data-go="revisit"><i>11</i>Think it through</button>
+        <button data-go="progress"><i>12</i>Progress</button>
+        <button data-go="history"><i>13</i>Games</button>
+        <button data-go="prefs"><i>14</i>Settings</button>
+      </div></div>
+    <div><h3>Board</h3><div class="sg" style="width:200px"><button data-board="3d" class="on">3D stage</button><button data-board="2d">2D classic</button></div></div>
+    <div><h3>States</h3>
+      <div class="it" style="padding:4px 0;min-height:44px"><span class="tx"><b>New player</b><small>Empty states</small></span><button class="tg" role="switch" aria-checked="false" id="tNew" aria-label="New player"></button></div>
+      <div class="it" style="padding:4px 0;min-height:44px;border:0"><span class="tx"><b>Offline</b><small>No connection</small></span><button class="tg" role="switch" aria-checked="false" id="tOff" aria-label="Offline"></button></div>
+      <button class="btn-line" id="tDisc" style="width:100%;margin-top:6px">Opponent disconnects (online match)</button>
+    </div>
+    <div><h3>Try this</h3>
+      <div class="tips">
+        <div>In a coached match, move the knight from f3 to d4. The coach holds the move in the air.</div>
+        <div>Switch between 3D and 2D from the board, the setup sheet or Settings.</div>
+        <div>In Think it through, find what the queen attacks, pick candidates, then check them.</div>
+      </div></div>
+    <p class="fine">Sample players, games and statistics. The demo opponent is a tiny search, not a real engine.</p>
+  </aside>
+
+  <div class="phone" id="phone">
+
+    <!-- ONBOARDING -->
+    <section class="scr" id="onb" aria-label="Onboarding">
+      <div class="spot" id="onbSpot" style="--sp:rgba(230,194,122,.18)"></div><div class="grain"></div>
+      <div class="gl" id="glOnb" style="top:40px;height:430px;transition:opacity .5s;-webkit-mask-image:linear-gradient(#000 78%,transparent);mask-image:linear-gradient(#000 78%,transparent)"></div>
+      <div class="prog" id="oprog"><i></i><i></i><i></i><i></i><i></i><i></i></div>
+      <div class="step on" data-s="0">
+        <div class="foot">
+          <h2 class="serif" style="font-size:60px">ChessMind</h2>
+          <p class="lead" style="font-size:17px;color:var(--txt)">Play. Understand. Improve.</p>
+          <p class="lead">A real opponent across the board. A coach beside you. Your own games as the lesson.</p>
+          <button class="btn-gold" data-n="1" style="margin-top:10px">Begin</button>
+          <button class="btn-txt" data-n="4" data-signin="1">I already have an account</button>
+        </div>
+      </div>
+      <div class="step" data-s="1">
+        <h2 class="serif">How do you know chess?</h2>
+        <p class="lead">One question. Your games will tell us the rest.</p>
+        <div id="exp" style="display:flex;flex-direction:column;gap:8px"></div>
+        <div class="fld" id="ratF" style="display:none"><label for="ratI">Your online rating (optional)</label><input class="inp num" id="ratI" inputmode="numeric" placeholder="e.g. 1150"></div>
+        <p class="lead" id="estT" style="font-size:13.5px"></p>
+        <div class="foot"><button class="btn-gold" data-n="2">Continue</button></div>
+      </div>
+      <div class="step" data-s="2">
+        <h2 class="serif">How should your coach speak?</h2>
+        <p class="lead">Same moment, three voices. Change it in any game.</p>
+        <div id="obBoard" style="position:relative;height:262px;margin:0 20px"></div>
+        <div class="bubble"><span class="orb"></span><span id="obBub"></span></div>
+        <div class="sg em" id="obLvl"><button data-v="0">Subtle</button><button data-v="1" class="on">Guided</button><button data-v="2">Direct</button></div>
+        <div class="foot"><button class="btn-gold" data-n="3">Continue</button></div>
+      </div>
+      <div class="step" data-s="3">
+        <h2 class="serif">Choose your board</h2>
+        <p class="lead">Switch any time, even mid-game.</p>
+        <div class="bchoice" id="obB">
+          <button class="glass on" data-board="3d"><img id="prev3d" alt=""><span><b>3D stage</b><small>Sculpted pieces, light and depth</small></span></button>
+          <button class="glass" data-board="2d"><span id="prev2d"></span><span><b>2D classic</b><small>Flat, fast, maximum clarity</small></span></button>
+        </div>
+        <div class="foot"><button class="btn-gold" data-n="4">Continue</button></div>
+      </div>
+      <div class="step" data-s="4">
+        <h2 class="serif" id="acT">Create your account</h2>
+        <p class="lead" id="acL">Your games, rating and coach, on every device.</p>
+        <button class="gbtn" id="gSign"><svg width="20" height="20" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="10" fill="none" stroke="#15161A" stroke-width="2.4"/><path d="M12 12h7" stroke="#15161A" stroke-width="2.4"/></svg>Continue with Google</button>
+        <div class="or">or with email</div>
+        <div class="fld"><label for="aE">Email</label><input class="inp" id="aE" type="email" autocomplete="email" placeholder="you@example.com"></div>
+        <div class="fld"><label for="aP">Password</label><input class="inp" id="aP" type="password" autocomplete="new-password" placeholder="At least 8 characters"><span class="err" id="aErr"></span></div>
+        <div class="foot">
+          <button class="btn-gold" id="aGo">Create account</button>
+          <div class="row2" style="justify-content:space-between"><button class="btn-txt" id="aSw" style="flex:none">Have an account? Sign in</button><button class="btn-txt" id="aFg" style="flex:none;display:none" data-sheet="reset">Forgot password?</button></div>
+          <p class="lead" style="font-size:11.5px;color:var(--dim);text-align:center">By continuing you agree to the Terms and Privacy Policy.</p>
+        </div>
+      </div>
+      <div class="step" data-s="5">
+        <div class="foot">
+          <span class="pill g" id="verT" style="align-self:flex-start"><span class="dotg"></span>Verification link sent to your email</span>
+          <span class="tag" style="align-self:flex-start;color:#BFF5E3;background:rgba(79,209,161,.1);border-color:rgba(79,209,161,.35)"><i style="background:#4FD1A1;box-shadow:0 0 10px #4FD1A1"></i>Your first opponent</span>
+          <h2 class="serif" style="font-size:48px">Ada Lindqvist</h2>
+          <div class="meta"><span style="color:#4FD1A1;font-weight:700">The Defender</span><button class="seal" data-sheet="cal"><span class="num">1100</span> calibrated</button></div>
+          <p class="lead">Patient and solid. She won’t punish every slip, but she’ll make you earn the win. The coach will be at your side.</p>
+          <button class="btn-gold" data-pre="0" style="margin-top:6px">Play your first game</button>
+        </div>
+      </div>
+    </section>
+
+    <!-- HOME -->
+    <section class="scr" id="home" aria-label="Home">
+      <div class="spot" id="homeSpot"></div><div class="grain"></div>
+      <div class="gl" id="glHome" style="top:30px;height:440px;-webkit-mask-image:linear-gradient(#000 78%,transparent);mask-image:linear-gradient(#000 78%,transparent)"></div>
+      <div class="hud">
+        <button class="me glass" aria-label="Profile and settings" data-go="prefs"><span class="ring"><img class="pDana" alt=""></span><span><b>Dana</b><small><span class="num">1184</span><em>▲ 38</em></small></span></button>
+        <button class="coachbtn glass" aria-label="Coach" data-go="coachtab"><span class="orb" style="width:22px;height:22px"></span></button>
+      </div>
+      <div class="hero">
+        <span class="tag" id="homeTag"><i></i>Next challenge</span>
+        <h1 class="serif">Marco Reyes</h1>
+        <div class="meta"><span style="color:#FF9B85;font-weight:700">The Aggressor</span><button class="seal" data-sheet="cal"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="#5CF2C0" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6 9 17l-5-5"/></svg><span class="num">1250</span></button><span>You <b>2</b> – <b>3</b> Marco</span></div>
+      </div>
+      <div class="cta">
+        <button class="btn-gold" id="homeGo"><svg width="18" height="18" viewBox="0 0 24 24" fill="#2A1C06"><path d="M7 4.5v15l12-7.5z"/></svg><span>Enter match</span></button>
+        <button class="btn-glass glass" data-go="online" aria-label="Play online"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#F4EFE6" stroke-width="1.8" stroke-linecap="round"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c3 3.5 3 14.5 0 18M12 3c-3 3.5-3 14.5 0 18"/></svg></button>
+      </div>
+      <div class="cards">
+        <button class="card glass" data-go="coachtab" style="border-color:rgba(92,242,192,.22)">
+          <span class="k"><span class="orb" style="width:14px;height:14px"></span><span style="color:#BFF5E3">Coach · your focus</span></span>
+          <p>Piece safety. You left a piece undefended in 4 of your last 6 games.</p>
+          <span class="ft"><span class="pips"><i class="x"></i><i></i><i class="x"></i><i class="x"></i><i></i><i class="x"></i></span><span style="color:var(--em)">Think it through</span></span>
+        </button>
+        <button class="card glass" data-go="review">
+          <span class="k">Last match · vs Tomasz</span>
+          <p>Tomasz won in 34 moves. You were better until move 23.</p>
+          <span class="ft"><svg width="120" height="22" viewBox="0 0 120 22" fill="none"><path id="miniRib" stroke="#E6C27A" stroke-width="2" stroke-linecap="round"/></svg><span style="color:var(--gold)">Replay</span></span>
+        </button>
+        <button class="card glass" data-go="online">
+          <span class="k"><span class="dotg"></span>Online · 1,284 playing now</span>
+          <p>A challenge from <b>kofi_plays</b> (1140), 15 + 10 casual.</p>
+          <span class="ft"><span style="color:var(--mut);font-weight:600">Online rating <span class="num">1120</span></span><span style="color:var(--gold)">Respond</span></span>
+        </button>
+      </div>
+    </section>
+
+    <!-- AI OPPONENTS -->
+    <section class="scr" id="gallery" aria-label="AI opponents">
+      <div class="spot" id="galSpot"></div><div class="grain"></div>
+      <div class="gl" id="glGal" style="top:96px;height:330px;-webkit-mask-image:linear-gradient(#000 80%,transparent);mask-image:linear-gradient(#000 80%,transparent)"></div>
+      <div class="bar" style="justify-content:center"><div class="tabs2"><button class="on" data-go="gallery">AI opponents</button><button data-go="online">Online</button></div></div>
+      <div class="bands"><button>Easier</button><button class="on">Near you · 1100–1300</button><button>Stronger</button></div>
+      <button class="arrow glass" id="prev" style="left:14px" aria-label="Previous opponent"><svg viewBox="0 0 24 24"><path d="m15 18-6-6 6-6"/></svg></button>
+      <button class="arrow glass" id="next" style="right:14px" aria-label="Next opponent"><svg viewBox="0 0 24 24"><path d="m9 6 6 6-6 6"/></svg></button>
+      <div class="roster" id="roster"></div>
+      <div class="sheet glass" id="sheet">
+        <div class="sc">
+          <div><h2 class="serif" id="oName">Marco Reyes</h2>
+            <div class="meta" style="margin-top:8px"><span class="style" id="oStyle">The Aggressor</span><button class="seal" data-sheet="cal"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="#5CF2C0" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6 9 17l-5-5"/></svg><span class="num" id="oElo">1250</span> calibrated</button></div></div>
+          <p id="oDesc"></p>
+          <div class="meters" id="oMeters"></div>
+          <div class="rec" id="oRec"></div>
+          <div class="notice"><img id="oNoticeImg" alt=""><div><small id="oNoticeK">What Marco has noticed</small><span id="oNotice"></span></div></div>
+        </div>
+        <div class="go"><button class="btn-gold" style="width:100%" id="oGo">Challenge Marco</button></div>
+      </div>
+    </section>
+
+    <!-- ONLINE -->
+    <section class="scr" id="online" aria-label="Play online">
+      <div class="spot" style="--sp:rgba(120,160,255,.12)"></div><div class="grain"></div>
+      <div class="bar" style="justify-content:center"><div class="tabs2"><button data-go="gallery">AI opponents</button><button class="on" data-go="online">Online</button></div></div>
+      <div class="ol">
+        <div class="offbar"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#FFD9A8" stroke-width="2" stroke-linecap="round"><path d="M2 2l20 20M8.5 16.5a5 5 0 0 1 7 0M5 13a10 10 0 0 1 5.2-2.8M19 13a10 10 0 0 0-2-1.5M2 8.8a15 15 0 0 1 4.2-2.6M22 8.8A15 15 0 0 0 11 5"/></svg>You’re offline. Online play needs a connection; AI opponents still work.</div>
+        <div class="row2" style="justify-content:space-between"><span class="pill g" style="flex:none"><span class="dotg"></span><span class="num">1,284</span> players online</span><span class="pill" style="flex:none">Online rating <b class="num" style="color:var(--txt)">1120</b></span></div>
+        <div><h2 class="serif" style="margin:4px 0 0;font-size:40px;line-height:1">Play a person</h2><p class="muted" style="margin:6px 0 0;font-size:14px">Real opponents near your rating. Coaching stays off during play and returns in the review.</p></div>
+        <div class="sg onl-only" id="olMode"><button data-v="rated" class="on">Rated</button><button data-v="casual">Casual</button></div>
+        <div class="tcs onl-only" id="olTc">
+          <button class="glass" data-v="10+5"><b>10+5</b><small>Rapid</small></button>
+          <button class="glass on" data-v="15+10"><b>15+10</b><small>Rapid</small></button>
+          <button class="glass" data-v="30+0"><b>30+0</b><small>Classical</small></button>
+        </div>
+        <button class="btn-gold onl-only" id="olFind"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#2A1C06" stroke-width="2.4" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><path d="m20 20-4-4"/></svg>Find an opponent</button>
+        <div class="sec onl-only"><h3>Challenges</h3>
+          <div class="gc glass" id="chal"><div class="chal"><img id="kofiImg" alt=""><div style="flex:1"><b>kofi_plays</b> <span class="num muted" style="font-size:13px">1140</span><small class="muted" style="display:block;font-size:12.5px">15 + 10 · casual · you play White</small></div></div>
+            <div class="row2"><button class="btn-txt" id="chNo">Decline</button><button class="btn-em" id="chYes">Accept</button></div></div>
+          <button class="gc glass" style="flex-direction:row;align-items:center;text-align:left" id="chFriend"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#E6C27A" stroke-width="1.8" stroke-linecap="round"><circle cx="9" cy="8" r="3.5"/><path d="M2.5 20c.8-3.6 3.4-5.5 6.5-5.5s5.7 1.9 6.5 5.5M19 8v6M16 11h6"/></svg><span style="flex:1"><b>Challenge a friend</b><small class="muted" style="display:block;font-size:12.5px">By username or invite link</small></span></button>
+        </div>
+      </div>
+      <div class="search" id="search">
+        <div class="radar2"><i></i><i></i><i></i><img class="pDana" alt=""></div>
+        <h2 class="serif" id="srT">Finding an opponent</h2>
+        <p class="muted" style="margin:-8px 0 0;font-size:14px;text-align:center" id="srS">Rated · 15+10 · near 1120</p>
+        <span class="pill num" id="srTime">0:00</span>
+        <button class="btn-txt" id="srX">Cancel</button>
+      </div>
+    </section>
+
+    <!-- MATCH -->
+    <section class="scr" id="match" aria-label="Match">
+      <div class="spot" style="--sp:rgba(230,194,122,.10)"></div>
+      <div class="gl" id="glGame" style="top:0;bottom:0"></div>
+      <div class="gtop">
+        <button class="ib glass" data-go="home" aria-label="Leave match (saved)"><svg viewBox="0 0 24 24"><path d="m6 9 6 6 6-6"/></svg></button>
+        <button class="lvl glass" id="lvl" aria-label="Coaching level"><span class="orb"></span><span id="lvlT">Coached · Guided</span></button>
+        <button class="ib glass" id="moreBtn" aria-label="Game menu"><svg viewBox="0 0 24 24"><path d="M5 12h.01M12 12h.01M19 12h.01" stroke-width="3.2"/></svg></button>
+      </div>
+      <div class="cap glass" id="oppCap" style="top:70px"><span class="pt"><img id="pOpp" alt=""></span><span class="nm"><b id="oppName">Marco Reyes</b><small id="oppSub"></small></span><span class="clock num" id="clkB">14:21</span></div>
+      <div class="mv" id="mv"></div>
+      <div class="net glass" id="net"></div>
+      <div class="lab" id="lab"></div>
+      <div class="cap glass" id="meCap" style="bottom:88px"><span class="pt"><img class="pDana" alt=""></span><span class="nm"><b>You</b><small><span class="num" id="meElo">1184</span> · White</small></span><span class="clock num on" id="clkW">13:52</span></div>
+      <nav class="act glass" id="act" aria-label="Game actions">
+        <button id="aBack"><svg viewBox="0 0 24 24"><path d="M9 14 4 9l5-5"/><path d="M4 9h11a5 5 0 0 1 0 10h-3"/></svg><span>Takeback</span></button>
+        <button id="aHint"><span class="orb"></span><span>Hint</span></button>
+        <button id="aView"><svg viewBox="0 0 24 24"><path d="M12 3 3 8l9 5 9-5zM3 16l9 5 9-5M3 12l9 5 9-5"/></svg><span id="aViewT">2D</span></button>
+        <button id="aMore"><svg viewBox="0 0 24 24"><path d="M4 7h16M4 12h16M4 17h10"/></svg><span>Moves</span></button>
+      </nav>
+      <div class="coach" id="coach" aria-live="polite">
+        <div class="hd"><span class="orb"></span><b id="cK">Coach</b><small id="cS"></small></div>
+        <p id="cT"></p>
+        <div class="row" id="cR"></div>
+      </div>
+      <div class="more" id="more"><div class="pn glass">
+        <button data-m="draw"><svg viewBox="0 0 24 24"><path d="M7 11h10M7 15h10"/><circle cx="12" cy="12" r="9"/></svg>Offer a draw</button>
+        <button data-m="flip"><svg viewBox="0 0 24 24"><path d="M20 11a8 8 0 0 0-14.9-3M4 4v4h4M4 13a8 8 0 0 0 14.9 3M20 20v-4h-4"/></svg>Flip board</button>
+        <button data-m="resign"><svg viewBox="0 0 24 24"><path d="M5 21V4h11l-2 4 2 4H5"/></svg>Resign</button>
+        <button data-m="close"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6 6 18"/></svg>Close</button>
+      </div></div>
+    </section>
+
+    <!-- GAME OVER -->
+    <section class="scr" id="done" aria-label="Game over">
+      <div class="spot" id="doneSpot"></div><div class="grain"></div>
+      <div class="dn">
+        <div class="dnp" id="dP"></div>
+        <h1 class="serif" id="dT">Marco wins</h1>
+        <p class="sub" id="dS"></p>
+        <span class="rchip glass" id="dR"></span>
+        <div class="quote" id="dQ"><img id="dQi" alt=""><span id="dQt"></span></div>
+        <div class="gc" style="background:linear-gradient(180deg,rgba(14,34,28,.7),rgba(10,16,18,.7));border:1px solid rgba(92,242,192,.22)"><span class="kk"><span class="orb" style="width:14px;height:14px"></span><span style="color:#BFF5E3">One thing from this game</span></span><p style="margin:0;font-size:15px;line-height:1.48" id="dC"></p></div>
+        <div class="dstats" id="dX"></div>
+        <button class="btn-gold" id="dRev">Review the game</button>
+        <div class="row2"><button class="btn-glass glass" id="dRe" style="height:50px">Rematch</button><button class="btn-glass glass" data-go="gallery" style="height:50px" id="dNew">New opponent</button></div>
+        <button class="btn-txt" data-go="home">Home</button>
+      </div>
+    </section>
+
+    <!-- REVIEW -->
+    <section class="scr" id="review" aria-label="Replay">
+      <div class="spot" style="--sp:rgba(230,194,122,.08)"></div>
+      <div class="gl" id="glRev" style="top:232px;height:356px"></div>
+      <div class="bar"><button class="ib" data-go="history" aria-label="Back"><svg viewBox="0 0 24 24"><path d="m15 18-6-6 6-6"/></svg></button><span class="t">Replay</span><button class="ib" aria-label="Board view" id="rvView"><svg viewBox="0 0 24 24"><path d="M12 3 3 8l9 5 9-5zM3 16l9 5 9-5M3 12l9 5 9-5"/></svg></button></div>
+      <div class="rvh"><h1 class="serif" id="rvT">Tomasz won</h1><p id="rvS">34 moves · coached, unrated · you led until move 23</p></div>
+      <div class="rib" id="rib"></div>
+      <div class="seg glass" id="seg"><button id="sPlayed">You played c4</button><button id="sBetter" class="b on">Better · Ne7+</button></div>
+      <div class="mo glass" id="mo">
+        <div class="k"><span id="mK" style="color:var(--gold)">Missed chance · move 18</span><span id="mN" style="color:var(--dim)">2 of 3</span></div>
+        <p id="mT"></p>
+        <div class="row"><button class="btn-line onl-only" style="flex:none;padding:0 12px" id="mMore">Explain more</button><button class="btn-line" style="flex:none;padding:0 12px" id="mSave">Save</button><button class="btn-gold" style="flex:1;height:46px;font-size:14px;border-radius:14px" id="mNext">Next moment</button></div>
+      </div>
+    </section>
+
+    <!-- COACH TAB -->
+    <section class="scr" id="coachtab" aria-label="Coach">
+      <div class="spot" style="--sp:rgba(92,242,192,.10)"></div><div class="grain"></div>
+      <div class="page">
+        <div class="ph"><h1 class="serif">Coach</h1><button class="ib glass" data-go="prefs" aria-label="Coaching settings"><svg viewBox="0 0 24 24"><path d="M4 6h10M18 6h2M4 12h4M12 12h8M4 18h12M20 18h0"/><circle cx="16" cy="6" r="2"/><circle cx="10" cy="12" r="2"/><circle cx="18" cy="18" r="2"/></svg></button></div>
+        <div class="full" style="display:contents">
+          <div class="gc glass focus">
+            <span class="orb bigorb"></span>
+            <span class="kk" style="color:#BFF5E3">This week’s focus</span>
+            <h2 class="serif">Piece safety</h2>
+            <p style="margin:0;font-size:14.5px;line-height:1.45;max-width:250px">Goal: no loose pieces in 3 of your next 5 games. Two done.</p>
+            <div class="goalpips"><i class="y"></i><i class="y"></i><i></i><i></i><i></i></div>
+            <div class="row2" style="margin-top:4px"><button class="btn-em" data-go="revisit">Think it through</button><button class="btn-line" data-pre="2">Focus game</button></div>
+          </div>
+          <div class="sec"><h3>Your skill map<small>Built from 23 games. Tap a skill.</small></h3><div class="gc glass"><div class="radar" id="radar"></div></div></div>
+          <div class="sec"><h3>What I’ve noticed</h3><div id="insights" style="display:flex;flex-direction:column;gap:10px"></div></div>
+          <button class="gc glass" data-go="progress" style="text-align:left"><span class="kk">Progress</span><span class="row2" style="align-items:flex-end"><span><span class="num" style="font-size:30px">1184</span> <span style="color:var(--em);font-weight:800">+38</span><small class="muted" style="display:block;font-size:12.5px">AI rating · 30 days</small></span><svg viewBox="0 0 140 40" style="height:40px"><path id="ctSpark" fill="none" stroke="#E6C27A" stroke-width="2"/></svg></span></button>
+        </div>
+        <div class="empty">
+          <span class="orb" style="width:84px;height:84px"></span>
+          <h2 class="serif">I’m still getting to know your game</h2>
+          <p class="muted" style="margin:0;max-width:290px">Play 3 games and I’ll start to see patterns: what you do well, and what keeps costing you.</p>
+          <div class="goalpips" style="width:180px"><i class="y"></i><i></i><i></i></div>
+          <button class="btn-gold" style="width:100%" data-pre="0">Play a coached game</button>
+        </div>
+      </div>
+    </section>
+
+    <!-- SKILL -->
+    <section class="scr" id="skill" aria-label="Skill detail">
+      <div class="spot" style="--sp:rgba(255,125,92,.10)"></div><div class="grain"></div>
+      <div class="bar"><button class="ib" data-go="coachtab" aria-label="Back"><svg viewBox="0 0 24 24"><path d="m15 18-6-6 6-6"/></svg></button><span class="t">Skill</span><span style="width:46px"></span></div>
+      <div class="page np" id="skillP"></div>
+    </section>
+
+    <!-- REVISIT / THINK IT THROUGH -->
+    <section class="scr" id="revisit" aria-label="Think it through">
+      <div class="spot" style="--sp:rgba(92,242,192,.10)"></div>
+      <div class="gl" id="glRv" style="top:0;bottom:0"></div>
+      <div class="bar"><button class="ib" data-go="coachtab" aria-label="Back"><svg viewBox="0 0 24 24"><path d="m15 18-6-6 6-6"/></svg></button><span class="t">Think it through · 1 of 4</span><button class="ib" aria-label="Board view" id="rvV2"><svg viewBox="0 0 24 24"><path d="M12 3 3 8l9 5 9-5zM3 16l9 5 9-5M3 12l9 5 9-5"/></svg></button></div>
+      <div class="rvsteps" id="rvSteps"><span>Scan</span><span>Candidates</span><span>Check</span><span>Commit</span></div>
+      <div class="rvctx">From your game vs Tomasz · move 24 · White to play</div>
+      <div class="rvp" id="rvP"><div class="hd" style="display:flex;gap:10px;align-items:center"><span class="orb" style="width:20px;height:20px"></span><b style="font-size:13px;color:#BFF5E3" id="rvK">Scan</b></div><p id="rvTx"></p><div class="cands" id="rvC"></div><div class="row2" id="rvB" style="margin-top:auto"></div></div>
+    </section>
+
+    <!-- PROGRESS -->
+    <section class="scr" id="progress" aria-label="Progress">
+      <div class="spot" style="--sp:rgba(230,194,122,.10)"></div><div class="grain"></div>
+      <div class="bar"><button class="ib" data-go="coachtab" aria-label="Back"><svg viewBox="0 0 24 24"><path d="m15 18-6-6 6-6"/></svg></button><span class="t">Progress</span><span style="width:46px"></span></div>
+      <div class="page np" id="progP"></div>
+    </section>
+
+    <!-- HISTORY -->
+    <section class="scr" id="history" aria-label="Games">
+      <div class="spot" style="--sp:rgba(230,194,122,.08)"></div><div class="grain"></div>
+      <div class="page">
+        <div class="ph"><h1 class="serif">Games</h1></div>
+        <div class="full" style="display:contents">
+          <div class="gc glass sum"><svg class="ringc" viewBox="0 0 86 86" id="hRing"></svg><div><span class="kk">This month</span><b style="font-size:20px">14 games</b><div class="muted" style="font-size:13px"><span class="num" style="color:var(--em)">8W</span> · <span class="num">1D</span> · <span class="num" style="color:var(--coral)">5L</span> · 9 vs AI, 5 online</div></div></div>
+          <div class="chips" id="hChips"></div>
+          <div id="hList" style="display:flex;flex-direction:column;gap:8px"></div>
+        </div>
+        <div class="empty"><img class="pAda" style="width:110px;height:110px;border-radius:32px" alt=""><h2 class="serif">Your games will live here</h2><p class="muted" style="margin:0;max-width:280px">Every game is saved with its replay and key moments, online or not.</p><button class="btn-gold" style="width:100%" data-pre="0">Play your first game</button></div>
+      </div>
+    </section>
+
+    <!-- SETTINGS -->
+    <section class="scr" id="prefs" aria-label="Settings">
+      <div class="spot" style="--sp:rgba(230,194,122,.06)"></div>
+      <div class="bar"><button class="ib" data-go="home" aria-label="Back"><svg viewBox="0 0 24 24"><path d="m15 18-6-6 6-6"/></svg></button><span class="t">Settings</span><span style="width:46px"></span></div>
+      <div class="page np" id="prefsP"></div>
+    </section>
+
+    <nav class="dock glass hide" id="dock" aria-label="Main">
+      <button data-go="home" data-tab="home"><svg viewBox="0 0 24 24"><path d="M3 10.5 12 3l9 7.5V20a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z"/></svg>Home</button>
+      <button data-go="gallery" data-tab="play"><svg viewBox="0 0 24 24"><path d="M9 21h6M10 17h4l1-6h-6zM9 11c-1.5-1-2-2.6-1.4-4.2C8.3 5 10 4 12 4s3.7 1 4.4 2.8c.6 1.6.1 3.2-1.4 4.2"/></svg>Play</button>
+      <button data-go="coachtab" data-tab="coach"><svg viewBox="0 0 24 24"><path d="M12 2.5 14.2 9.8 21.5 12 14.2 14.2 12 21.5 9.8 14.2 2.5 12 9.8 9.8z"/></svg>Coach</button>
+      <button data-go="history" data-tab="games"><svg viewBox="0 0 24 24"><path d="M8 6h12M8 12h12M8 18h12M4 6h.01M4 12h.01M4 18h.01"/></svg>Games</button>
+    </nav>
+
+    <!-- PRE-GAME SHEET -->
+    <div class="ov" id="pre"><div class="bs glass" role="dialog" aria-label="Game setup">
+      <i class="handle"></i>
+      <div class="pgop"><img id="preImg" alt=""><div style="flex:1"><b id="preName">Marco Reyes</b><small id="preSub">The Aggressor · 1250</small></div><button class="seal" data-sheet="cal" id="preElo">1250 ✓</button></div>
+      <div class="fld"><label>Game</label><div class="sg" id="pMode"><button data-v="coached" class="on">Coached</button><button data-v="rated">Rated</button></div><small class="note" id="pModeT"></small></div>
+      <div class="fld" id="pCoachF"><label>Coach</label><div class="sg em" id="pCoach"><button data-v="0">Subtle</button><button data-v="1" class="on">Guided</button><button data-v="2">Direct</button></div></div>
+      <div class="fld"><label>Clock</label><div class="sg" id="pClock"><button data-v="Untimed">Untimed</button><button data-v="10+5">10+5</button><button data-v="15+10" class="on">15+10</button><button data-v="30+0">30+0</button></div></div>
+      <div class="fld"><label>Play as</label><div class="sg" id="pSide"><button data-v="w" class="on">White</button><button data-v="r">Random</button><button data-v="b">Black</button></div></div>
+      <div class="fld"><label>Board</label><div class="sg"><button data-board="3d" class="on">3D stage</button><button data-board="2d">2D classic</button></div></div>
+      <button class="btn-gold" id="preGo">Start match</button>
+    </div></div>
+
+    <!-- GENERIC SHEET -->
+    <div class="ov" id="sh"><div class="bs glass" role="dialog" id="shB"></div></div>
+
+    <div class="vs" id="vs">
+      <div class="pl" style="--x:-140px"><img class="pDana" alt=""><b>Dana</b><small class="num" id="vsMeElo">1184</small></div>
+      <div class="x">versus</div>
+      <div class="pl" style="--x:140px"><img id="vsOpp" alt=""><b id="vsName">Marco Reyes</b><small class="num" id="vsElo">1250 · The Aggressor</small></div>
+      <div class="terms" id="vsTerms">Coached · Guided · 15 + 10 · You play White</div>
+    </div>
+    <div class="toast glass" id="toast"></div>
+    <div class="boot" id="boot">Setting the board…</div>
+  </div>
+</div>
+<script src="https://cdn.jsdelivr.net/npm/three@0.147.0/build/three.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/three@0.147.0/examples/js/environments/RoomEnvironment.js"></script>
+<script src="pieces.js"></script>
+<script src="app.js"></script>
+</body>
+</html>
