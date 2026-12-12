@@ -1,0 +1,926 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>ChessMind prototype</title>
+<meta name="claude:search" content="An interactive mobile app prototype for ChessMind, an AI chess coaching app, shown in a phone frame. Browse opponents shown as 3D chess sculptures, enter a match on a lit 3D board, watch the coach hold a risky move and draw beams of light for threats, and replay key moments of a past game. Dark, cinematic, game-lobby styling with gold and emerald accents.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Instrument+Serif:ital@0;1&family=JetBrains+Mono:wght@500;600&family=Manrope:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+<style>
+:root{--ink:#07080C;--txt:#F4EFE6;--mut:#A9ABB6;--dim:#858895;--gold:#E6C27A;--em:#5CF2C0;--coral:#FF7D5C;--line:rgba(255,255,255,.09);--glass:rgba(17,19,27,.62);color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html,body{margin:0;height:100%;background:#040507;color:var(--txt);font:15px/1.45 Manrope,system-ui,sans-serif;overflow:hidden;-webkit-font-smoothing:antialiased}
+button{font:inherit;color:inherit;cursor:pointer;border:0;background:none;padding:0;-webkit-tap-highlight-color:transparent}
+button:focus-visible{outline:2px solid var(--gold);outline-offset:3px}
+img{display:block}
+.serif{font-family:'Instrument Serif',Georgia,serif;font-weight:400;letter-spacing:-.01em}
+.num{font-family:'JetBrains Mono',ui-monospace,monospace;font-variant-numeric:tabular-nums;letter-spacing:-.02em}
+.wrap{height:100%;display:flex;align-items:center;justify-content:center;gap:64px;background:radial-gradient(900px 640px at 62% 45%,#121520,#040507 72%)}
+.rail{width:290px;display:flex;flex-direction:column;gap:26px}
+.brand{display:flex;align-items:center;gap:12px}
+.brand b{font:400 34px/1 'Instrument Serif',serif}
+.rail p{margin:0;color:var(--mut);font-size:14px;line-height:1.55}
+.rail h3{margin:0 0 10px;font-size:13px;font-weight:700;color:var(--dim)}
+.jump{display:flex;flex-direction:column;gap:6px}
+.jump button{display:flex;align-items:center;gap:12px;height:46px;padding:0 14px;border-radius:14px;border:1px solid var(--line);background:rgba(255,255,255,.02);color:var(--mut);font-weight:600;text-align:left}
+.jump button.on{color:var(--txt);border-color:rgba(230,194,122,.45);background:rgba(230,194,122,.08)}
+.jump button i{font:600 12px 'JetBrains Mono',monospace;color:var(--dim);font-style:normal}
+.tips{display:flex;flex-direction:column;gap:10px;font-size:13.5px;color:var(--mut)}
+.tips div{display:flex;gap:10px}.tips div::before{content:'';flex:none;width:6px;height:6px;margin-top:7px;border-radius:50%;background:var(--em);box-shadow:0 0 8px var(--em)}
+.fine{font-size:12px!important;color:var(--dim)!important}
+
+.phone{position:relative;flex:none;width:390px;height:844px;border-radius:54px;background:var(--ink);overflow:hidden;box-shadow:0 0 0 9px #14161c,0 0 0 10px #2b2e37,0 50px 120px rgba(0,0,0,.75);transform-origin:center;isolation:isolate}
+@media (max-width:820px){.rail{display:none}.wrap{display:block}.phone{width:100vw;height:100vh;height:100dvh;border-radius:0;box-shadow:none;transform:none!important}}
+.scr{position:absolute;inset:0;opacity:0;visibility:hidden;transform:scale(1.015);transition:opacity .5s ease,transform .5s ease,visibility 0s .5s;overflow:hidden}
+.scr.on{opacity:1;visibility:visible;transform:none;transition:opacity .5s ease,transform .5s ease}
+.gl{position:absolute;left:0;right:0}
+.gl canvas{display:block;width:100%!important;height:100%!important;touch-action:none}
+.glass{background:var(--glass);backdrop-filter:blur(20px) saturate(150%);-webkit-backdrop-filter:blur(20px) saturate(150%);border:1px solid var(--line);box-shadow:inset 0 1px 0 rgba(255,255,255,.07),0 12px 34px rgba(0,0,0,.38)}
+.spot{position:absolute;inset:0;pointer-events:none;background:radial-gradient(420px 380px at 50% 30%,var(--sp,rgba(255,107,87,.20)),transparent 70%),radial-gradient(600px 500px at 50% 110%,rgba(92,242,192,.05),transparent 70%),linear-gradient(#0B0D13,#07080C 60%);transition:background .8s}
+.grain{position:absolute;inset:0;pointer-events:none;opacity:.35;mix-blend-mode:overlay;background-image:radial-gradient(rgba(255,255,255,.07) 1px,transparent 1px);background-size:3px 3px}
+
+.btn-gold{position:relative;height:58px;border-radius:18px;background:linear-gradient(180deg,#F7DFA8,#E4BA6E 50%,#C5954C);color:#2A1C06;font-weight:800;font-size:17px;display:flex;align-items:center;justify-content:center;gap:10px;box-shadow:inset 0 1px 0 rgba(255,255,255,.75),inset 0 -3px 0 rgba(120,80,20,.35),0 5px 0 #6B4C1C,0 16px 36px rgba(230,194,122,.28);transition:transform .09s,box-shadow .09s}
+.btn-gold:active{transform:translateY(4px);box-shadow:inset 0 1px 0 rgba(255,255,255,.75),inset 0 -2px 0 rgba(120,80,20,.35),0 1px 0 #6B4C1C,0 6px 18px rgba(230,194,122,.2)}
+.btn-gold::after{content:'';position:absolute;inset:0;border-radius:inherit;background:linear-gradient(105deg,transparent 35%,rgba(255,255,255,.45) 50%,transparent 65%);background-size:250% 100%;animation:sheen 4.5s ease-in-out infinite;pointer-events:none}
+@keyframes sheen{0%,60%{background-position:130% 0}100%{background-position:-130% 0}}
+.btn-glass{height:58px;border-radius:18px;display:flex;align-items:center;justify-content:center;gap:8px;font-weight:700;color:var(--txt)}
+.btn-em{height:46px;border-radius:14px;padding:0 16px;font-weight:700;font-size:14px;color:#03231A;background:linear-gradient(180deg,#8DFAD6,#3FD9A6);box-shadow:inset 0 1px 0 rgba(255,255,255,.6),0 3px 0 #146F55,0 10px 24px rgba(92,242,192,.25)}
+.btn-em:active{transform:translateY(3px);box-shadow:inset 0 1px 0 rgba(255,255,255,.6),0 0 0 #146F55}
+.btn-line{height:46px;border-radius:14px;padding:0 16px;font-weight:700;font-size:14px;color:#CFF7EA;border:1px solid rgba(92,242,192,.35);background:rgba(92,242,192,.06)}
+.btn-txt{height:46px;padding:0 10px;font-weight:600;font-size:13.5px;color:var(--mut)}
+
+.orb{position:relative;display:block;border-radius:50%;background:radial-gradient(circle at 34% 30%,#F0FFF9,#7CF7CF 28%,#1FB389 58%,#063325 100%);box-shadow:0 0 16px rgba(92,242,192,.65),0 0 44px rgba(92,242,192,.25);animation:breathe 3.8s ease-in-out infinite}
+@keyframes breathe{50%{box-shadow:0 0 24px rgba(92,242,192,.85),0 0 64px rgba(92,242,192,.35);transform:scale(1.06)}}
+
+/* HOME */
+.hud{position:absolute;top:18px;left:16px;right:16px;display:flex;justify-content:space-between;align-items:center;z-index:3}
+.me{display:flex;align-items:center;gap:10px;height:48px;padding:0 14px 0 5px;border-radius:999px}
+.ring{position:relative;width:38px;height:38px;border-radius:50%;padding:2px;background:conic-gradient(var(--gold) 0 72%,rgba(255,255,255,.12) 72% 100%)}
+.ring img,.ring span{width:100%;height:100%;border-radius:50%;background:#14161d;object-fit:cover}
+.me b{display:block;font-size:14px;line-height:1.1}
+.me small{display:flex;gap:6px;font-size:12px;color:var(--mut)}.me small em{font-style:normal;color:var(--em)}
+.coachbtn{width:48px;height:48px;border-radius:50%;display:grid;place-items:center}
+.hero{position:absolute;left:24px;right:24px;top:392px;z-index:2}
+.tag{display:inline-flex;align-items:center;gap:8px;height:28px;padding:0 12px;border-radius:999px;font-size:12px;font-weight:700;color:#FFD1C4;background:rgba(255,107,87,.12);border:1px solid rgba(255,107,87,.3)}
+.tag i{width:7px;height:7px;border-radius:50%;background:var(--coral);box-shadow:0 0 10px var(--coral);animation:blink 1.6s infinite}
+@keyframes blink{50%{opacity:.35}}
+.hero h1{margin:10px 0 4px;font-size:50px;line-height:1}
+.meta{display:flex;flex-wrap:wrap;align-items:center;gap:8px;font-size:14px;color:var(--mut)}
+.meta b{color:var(--txt);font-weight:600}
+.seal{display:inline-flex;align-items:center;gap:5px;height:24px;padding:0 8px 0 6px;border-radius:8px;background:rgba(92,242,192,.08);border:1px solid rgba(92,242,192,.25);color:#BFF5E3;font-size:12px;font-weight:700}
+.cta{position:absolute;left:20px;right:20px;top:524px;display:grid;grid-template-columns:minmax(0,1fr) 58px;gap:10px;z-index:2}
+.cards{position:absolute;left:0;right:0;top:604px;display:flex;gap:12px;overflow-x:auto;scroll-snap-type:x mandatory;padding:0 20px 8px;scrollbar-width:none;z-index:2}
+.cards::-webkit-scrollbar{display:none}
+.card{flex:none;width:272px;height:132px;border-radius:22px;padding:16px;scroll-snap-align:start;display:flex;flex-direction:column;gap:8px;text-align:left}
+.card .k{display:flex;align-items:center;gap:8px;font-size:12px;font-weight:700;color:var(--mut)}
+.card p{margin:0;font-size:14.5px;line-height:1.4}
+.card .ft{margin-top:auto;display:flex;justify-content:space-between;align-items:center;font-size:12.5px;font-weight:700}
+.pips{display:flex;gap:5px}.pips i{width:16px;height:6px;border-radius:3px;background:rgba(255,255,255,.12)}.pips i.x{background:var(--coral);box-shadow:0 0 8px rgba(255,125,92,.6)}
+.dock{position:absolute;left:16px;right:16px;bottom:18px;height:66px;border-radius:24px;display:grid;grid-template-columns:repeat(4,minmax(0,1fr));z-index:4}
+.dock button{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;font-size:11px;font-weight:600;color:var(--dim)}
+.dock button.on{color:var(--txt)}.dock button.on svg{stroke:var(--gold);filter:drop-shadow(0 0 6px rgba(230,194,122,.7))}
+.dock svg{width:22px;height:22px;fill:none;stroke:currentColor;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round}
+
+/* GALLERY */
+.bar{position:absolute;top:14px;left:8px;right:8px;height:48px;display:flex;align-items:center;justify-content:space-between;z-index:3}
+.bar .t{font-size:16px;font-weight:700}
+.ib{width:46px;height:46px;border-radius:50%;display:grid;place-items:center}
+.ib svg{width:22px;height:22px;fill:none;stroke:var(--mut);stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+.bands{position:absolute;top:66px;left:0;right:0;display:flex;justify-content:center;gap:6px;z-index:3}
+.bands button{height:32px;padding:0 12px;border-radius:999px;font-size:12.5px;font-weight:700;color:var(--mut);border:1px solid var(--line);background:rgba(255,255,255,.03)}
+.bands button.on{color:#2A1C06;background:var(--gold);border-color:var(--gold)}
+.arrow{position:absolute;top:220px;width:46px;height:46px;border-radius:50%;display:grid;place-items:center;z-index:3}
+.arrow svg{width:20px;height:20px;fill:none;stroke:var(--txt);stroke-width:2.2;stroke-linecap:round;stroke-linejoin:round}
+.roster{position:absolute;top:388px;left:0;right:0;display:flex;justify-content:center;gap:10px;z-index:3}
+.roster button{position:relative;width:52px;height:52px;border-radius:16px;overflow:hidden;background:#11131a;border:1px solid var(--line);transition:transform .25s,border-color .25s}
+.roster button img{width:100%;height:100%;object-fit:cover}
+.roster button.on{transform:translateY(-6px) scale(1.08);border-color:var(--acc,var(--gold));box-shadow:0 0 0 1px var(--acc),0 8px 24px rgba(0,0,0,.5),0 0 22px color-mix(in srgb,var(--acc) 45%,transparent)}
+.roster button span{position:absolute;bottom:2px;left:0;right:0;font:600 9.5px 'JetBrains Mono',monospace;color:#fff;text-shadow:0 1px 3px #000}
+.sheet{position:absolute;left:10px;right:10px;top:458px;bottom:10px;border-radius:30px;padding:20px 20px 0;display:flex;flex-direction:column;z-index:3}
+.sheet .sc{flex:1;overflow-y:auto;-webkit-mask-image:linear-gradient(#000 85%,transparent);mask-image:linear-gradient(#000 85%,transparent);scrollbar-width:none;display:flex;flex-direction:column;gap:14px;padding-bottom:14px}
+.sheet h2{margin:0;font-size:40px;line-height:1}
+.style{font-size:14px;font-weight:700}
+.sheet p{margin:0;color:#D3D0C8;font-size:14.5px;line-height:1.5}
+.meters{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px 16px}
+.mt{display:flex;flex-direction:column;gap:6px;font-size:12px;color:var(--mut);font-weight:600}
+.mt div{display:grid;grid-template-columns:repeat(10,minmax(0,1fr));gap:3px}
+.mt div i{height:6px;border-radius:2px;background:rgba(255,255,255,.09)}
+.mt div i.f{background:var(--acc);box-shadow:0 0 6px color-mix(in srgb,var(--acc) 60%,transparent)}
+.rec{display:flex;gap:8px}.rec div{flex:1;border-radius:14px;padding:10px 12px;background:rgba(255,255,255,.035);border:1px solid var(--line)}
+.rec b{display:block;font-size:22px;font-weight:600}.rec small{font-size:11.5px;color:var(--mut);font-weight:600}
+.notice{display:flex;gap:12px;align-items:flex-start;padding:12px;border-radius:16px;background:color-mix(in srgb,var(--acc) 9%,transparent);border:1px solid color-mix(in srgb,var(--acc) 28%,transparent)}
+.notice img{width:36px;height:36px;border-radius:10px;flex:none}
+.notice small{display:block;font-size:11.5px;font-weight:700;color:var(--mut);margin-bottom:2px}
+.notice span{font-size:13.5px;line-height:1.45}
+.sheet .go{padding:10px 0 14px}
+
+/* GAME */
+.gtop{position:absolute;top:14px;left:8px;right:8px;height:48px;display:flex;justify-content:space-between;align-items:center;z-index:4}
+.lvl{display:flex;align-items:center;gap:8px;height:36px;padding:0 14px 0 10px;border-radius:999px;font-size:13px;font-weight:700}
+.lvl .orb{width:14px;height:14px}
+.cap{position:absolute;left:12px;right:12px;height:58px;border-radius:20px;display:flex;align-items:center;gap:12px;padding:0 10px 0 8px;z-index:4;transition:opacity .3s,transform .3s}
+.cap .pt{position:relative;width:42px;height:42px;border-radius:13px;overflow:visible;flex:none}
+.cap .pt img{width:42px;height:42px;border-radius:13px;object-fit:cover;background:#121419}
+.cap.think .pt::after{content:'';position:absolute;inset:-4px;border-radius:16px;border:2px solid transparent;border-top-color:var(--coral);border-right-color:rgba(255,125,92,.4);animation:spin 1s linear infinite}
+@keyframes spin{to{transform:rotate(360deg)}}
+.cap .nm{flex:1;display:flex;flex-direction:column;gap:1px}
+.cap .nm b{font-size:14.5px}
+.cap .nm small{font-size:12px;color:var(--mut)}
+.clock{font-size:19px;padding:7px 11px;border-radius:12px;background:rgba(255,255,255,.04);color:var(--dim);transition:all .3s}
+.clock.on{color:#FFF6E4;background:linear-gradient(180deg,rgba(230,194,122,.28),rgba(230,194,122,.12));box-shadow:inset 0 0 0 1px rgba(230,194,122,.55),0 0 18px rgba(230,194,122,.25)}
+.mv{position:absolute;top:130px;left:0;right:0;height:26px;display:flex;justify-content:flex-end;gap:12px;padding:0 18px;overflow:hidden;white-space:nowrap;font:500 12px 'JetBrains Mono',monospace;color:var(--dim);z-index:3;-webkit-mask-image:linear-gradient(90deg,transparent,#000 30%)}
+.mv span{display:flex;align-items:center}.mv span.l{color:var(--txt)}.mv span.h{color:var(--coral)}
+.act{position:absolute;left:12px;right:12px;bottom:14px;height:64px;border-radius:22px;display:grid;grid-template-columns:repeat(4,minmax(0,1fr));z-index:4;transition:opacity .3s,transform .3s}
+.act button{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;font-size:11px;font-weight:600;color:var(--mut)}
+.act svg{width:22px;height:22px;fill:none;stroke:currentColor;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round}
+.act .orb{width:20px;height:20px}
+.low{opacity:0;transform:translateY(16px);pointer-events:none}
+.coach{position:absolute;left:10px;right:10px;bottom:10px;border-radius:28px;padding:16px 16px 14px;z-index:6;display:flex;flex-direction:column;gap:10px;background:linear-gradient(180deg,rgba(14,34,28,.78),rgba(10,16,18,.86));border:1px solid rgba(92,242,192,.22);box-shadow:inset 0 1px 0 rgba(255,255,255,.08),0 -10px 40px rgba(0,0,0,.45),0 0 60px rgba(92,242,192,.08);backdrop-filter:blur(22px) saturate(150%);-webkit-backdrop-filter:blur(22px) saturate(150%);transform:translateY(120%);transition:transform .5s cubic-bezier(.2,.9,.25,1.05)}
+.coach.up{transform:none}
+.coach .hd{display:flex;align-items:center;gap:10px}
+.coach .hd .orb{width:22px;height:22px}
+.coach .hd b{font-size:13px;font-weight:800;color:#BFF5E3}
+.coach .hd small{margin-left:auto;font-size:11.5px;font-weight:700;color:var(--dim)}
+.coach p{margin:0;font-size:15.5px;line-height:1.48;color:#F2EEE6}
+.coach p b{color:#fff}.coach p .c{color:#FFB39E;font-weight:700}.coach p .g{color:var(--em);font-weight:700}
+.coach .row{display:flex;gap:8px;align-items:center}
+.coach .row .btn-em,.coach .row .btn-line{flex:1}
+.lab{position:absolute;z-index:5;transform:translate(-50%,-100%);padding:6px 10px;border-radius:12px;font-size:12.5px;font-weight:800;white-space:nowrap;background:rgba(10,12,16,.82);border:1px solid rgba(255,125,92,.45);box-shadow:0 0 20px rgba(255,125,92,.25);opacity:0;transition:opacity .3s;pointer-events:none}
+.lab.on{opacity:1}.lab .c{color:#FFB39E}.lab .g{color:var(--em)}
+.more{position:absolute;inset:0;z-index:8;background:rgba(3,4,6,.55);opacity:0;visibility:hidden;transition:opacity .3s,visibility 0s .3s}
+.more.on{opacity:1;visibility:visible;transition:opacity .3s}
+.more .pn{position:absolute;left:10px;right:10px;bottom:10px;border-radius:28px;padding:10px;display:flex;flex-direction:column}
+.more .pn button{height:54px;border-radius:16px;display:flex;align-items:center;gap:14px;padding:0 16px;font-weight:700;font-size:15px;text-align:left}
+.more .pn button:hover{background:rgba(255,255,255,.04)}
+.more .pn svg{width:20px;height:20px;fill:none;stroke:var(--mut);stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+
+/* REVIEW */
+.rvh{position:absolute;top:64px;left:22px;right:22px;z-index:3}
+.rvh h1{margin:0;font-size:40px;line-height:1}
+.rvh p{margin:4px 0 0;font-size:13.5px;color:var(--mut)}
+.rib{position:absolute;top:142px;left:16px;right:16px;height:100px;z-index:3}
+.rib svg{position:absolute;inset:0;width:100%;height:100%;overflow:visible}
+.rib .pin{position:absolute;top:0;width:28px;height:28px;margin-left:-14px;border-radius:50%;font:700 12px 'JetBrains Mono',monospace;display:grid;place-items:center;transition:transform .25s,box-shadow .25s}
+.rib .pin.on{transform:scale(1.2);box-shadow:0 0 0 2px #07080C,0 0 0 4px currentColor,0 0 22px currentColor}
+.rib .ax{position:absolute;left:0;font-size:10.5px;font-weight:700;color:var(--dim)}
+.seg{position:absolute;left:20px;right:20px;top:590px;height:44px;border-radius:14px;padding:4px;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:4px;z-index:3}
+.seg button{border-radius:10px;font-size:13px;font-weight:700;color:var(--mut)}
+.seg button.on{background:rgba(255,255,255,.1);color:var(--txt);box-shadow:inset 0 1px 0 rgba(255,255,255,.08)}
+.seg button.on.b{background:rgba(92,242,192,.14);color:#CFF7EA}
+.mo{position:absolute;left:10px;right:10px;top:644px;bottom:10px;border-radius:26px;padding:14px 16px;z-index:3;display:flex;flex-direction:column;gap:8px}
+.mo .k{display:flex;justify-content:space-between;font-size:12px;font-weight:800}
+.mo p{margin:0;font-size:14.5px;line-height:1.48}
+.mo .row{margin-top:auto;display:flex;gap:8px}
+.chip{display:inline-flex;align-items:center;height:22px;padding:0 8px;border-radius:7px;font-size:12px;font-weight:700;border:1px solid rgba(92,242,192,.4);color:var(--em);background:rgba(92,242,192,.07)}
+
+/* VERSUS + toast */
+.vs{position:absolute;inset:0;z-index:20;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:18px;background:radial-gradient(500px 400px at 50% 50%,rgba(255,107,87,.18),transparent 70%),#05060A;opacity:0;visibility:hidden;transition:opacity .4s,visibility 0s .4s}
+.vs.on{opacity:1;visibility:visible;transition:opacity .4s}
+.vs .pl{display:flex;flex-direction:column;align-items:center;gap:8px;transform:translateX(var(--x));opacity:0;transition:transform .8s cubic-bezier(.2,.9,.2,1),opacity .6s}
+.vs.go .pl{transform:none;opacity:1}
+.vs .pl img{width:150px;height:150px;border-radius:40px;object-fit:cover;background:#0d0f14;box-shadow:0 0 0 1px var(--line),0 20px 60px rgba(0,0,0,.6)}
+.vs .pl b{font:400 30px/1 'Instrument Serif',serif}.vs .pl small{color:var(--mut);font-size:13px}
+.vs .x{font:italic 400 44px/1 'Instrument Serif',serif;color:var(--gold);opacity:0;transform:scale(1.8);transition:all .5s .45s}
+.vs.go .x{opacity:1;transform:none}
+.vs .terms{font-size:12.5px;font-weight:700;color:var(--mut);opacity:0;transition:opacity .4s .8s}.vs.go .terms{opacity:1}
+.toast{position:absolute;left:50%;top:70px;z-index:30;transform:translate(-50%,-20px);opacity:0;padding:10px 16px;border-radius:14px;font-size:13.5px;font-weight:700;white-space:nowrap;transition:all .35s;pointer-events:none}
+.toast.on{opacity:1;transform:translate(-50%,0)}
+.boot{position:absolute;inset:0;z-index:50;display:grid;place-items:center;background:var(--ink);font-size:13px;color:var(--mut);transition:opacity .6s}
+.boot.off{opacity:0;pointer-events:none}
+@media (prefers-reduced-motion:reduce){*{animation:none!important;transition-duration:.01s!important}}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <aside class="rail">
+    <div class="brand"><span class="orb" style="width:26px;height:26px"></span><b>ChessMind</b></div>
+    <p>Prototype, direction 2: <b style="color:var(--txt)">Night Match</b>. Opponents are sculptures, the board is a lit stage, and the coach is a light that only appears when something matters.</p>
+    <div><h3>Screens</h3>
+      <div class="jump" id="jump">
+        <button data-go="home" class="on"><i>01</i>Home</button>
+        <button data-go="gallery"><i>02</i>Opponents</button>
+        <button data-go="match"><i>03</i>Match</button>
+        <button data-go="review"><i>04</i>Replay</button>
+      </div></div>
+    <div><h3>Try this</h3>
+      <div class="tips">
+        <div>In the match, move the knight from f3 to d4. The coach holds the move in the air.</div>
+        <div>Tap the coach chip at the top of the match to switch between Subtle, Guided and Direct.</div>
+        <div>Drag any sculpture to turn it. Play a few moves; Marco answers.</div>
+      </div></div>
+    <p class="fine">Sample players, games and statistics.</p>
+  </aside>
+
+  <div class="phone" id="phone">
+    <!-- HOME -->
+    <section class="scr on" id="home" aria-label="Home">
+      <div class="spot" id="homeSpot"></div><div class="grain"></div>
+      <div class="gl" id="glHome" style="top:30px;height:440px;-webkit-mask-image:linear-gradient(#000 78%,transparent);mask-image:linear-gradient(#000 78%,transparent)"></div>
+      <div class="hud">
+        <button class="me glass" aria-label="Your profile"><span class="ring"><img id="pDana" alt=""></span><span><b>Dana</b><small><span class="num">1184</span><em>▲ 38</em></small></span></button>
+        <button class="coachbtn glass" aria-label="Coach" data-go="review"><span class="orb" style="width:22px;height:22px"></span></button>
+      </div>
+      <div class="hero">
+        <span class="tag"><i></i>Next challenge</span>
+        <h1 class="serif">Marco Reyes</h1>
+        <div class="meta"><span style="color:#FF9B85;font-weight:700">The Aggressor</span><span class="seal"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="#5CF2C0" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6 9 17l-5-5"/></svg><span class="num">1250</span></span><span>You <b>2</b> – <b>3</b> Marco</span></div>
+      </div>
+      <div class="cta">
+        <button class="btn-gold" data-go="match"><svg width="18" height="18" viewBox="0 0 24 24" fill="#2A1C06"><path d="M7 4.5v15l12-7.5z"/></svg>Enter match</button>
+        <button class="btn-glass glass" data-go="gallery" aria-label="Choose another opponent"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#F4EFE6" stroke-width="1.8" stroke-linecap="round"><rect x="3" y="3" width="7" height="7" rx="2"/><rect x="14" y="3" width="7" height="7" rx="2"/><rect x="3" y="14" width="7" height="7" rx="2"/><rect x="14" y="14" width="7" height="7" rx="2"/></svg></button>
+      </div>
+      <div class="cards">
+        <button class="card glass" data-go="review" style="border-color:rgba(92,242,192,.22)">
+          <span class="k"><span class="orb" style="width:14px;height:14px"></span><span style="color:#BFF5E3">Coach · your focus</span></span>
+          <p>Piece safety. You left a piece undefended in 4 of your last 6 games.</p>
+          <span class="ft"><span class="pips"><i class="x"></i><i></i><i class="x"></i><i class="x"></i><i></i><i class="x"></i></span><span style="color:var(--em)">Drill 4 moments</span></span>
+        </button>
+        <button class="card glass" data-go="review">
+          <span class="k">Last match · vs Tomasz</span>
+          <p>Tomasz won in 34 moves. You were better until move 23.</p>
+          <span class="ft"><svg width="120" height="22" viewBox="0 0 120 22" fill="none"><path id="miniRib" stroke="#E6C27A" stroke-width="2" stroke-linecap="round"/></svg><span style="color:var(--gold)">Replay 3 moments</span></span>
+        </button>
+        <button class="card glass">
+          <span class="k">Rating</span>
+          <p><span class="num" style="font-size:26px">1184</span> <span style="color:var(--em);font-weight:700">+38</span> this month</p>
+          <span class="ft"><span style="color:var(--mut);font-weight:600">Best win: Elena, 1150</span><span style="color:var(--gold)">Progress</span></span>
+        </button>
+      </div>
+      <nav class="dock glass" aria-label="Main">
+        <button class="on" data-go="home"><svg viewBox="0 0 24 24"><path d="M3 10.5 12 3l9 7.5V20a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z"/></svg>Home</button>
+        <button data-go="gallery"><svg viewBox="0 0 24 24"><path d="M9 21h6M10 17h4l1-6h-6zM9 11c-1.5-1-2-2.6-1.4-4.2C8.3 5 10 4 12 4s3.7 1 4.4 2.8c.6 1.6.1 3.2-1.4 4.2"/></svg>Opponents</button>
+        <button data-go="review"><svg viewBox="0 0 24 24"><path d="M12 2.5 14.2 9.8 21.5 12 14.2 14.2 12 21.5 9.8 14.2 2.5 12 9.8 9.8z"/></svg>Coach</button>
+        <button data-go="review"><svg viewBox="0 0 24 24"><path d="M8 6h12M8 12h12M8 18h12M4 6h.01M4 12h.01M4 18h.01"/></svg>Games</button>
+      </nav>
+    </section>
+
+    <!-- GALLERY -->
+    <section class="scr" id="gallery" aria-label="Opponents">
+      <div class="spot" id="galSpot"></div><div class="grain"></div>
+      <div class="gl" id="glGal" style="top:96px;height:330px;-webkit-mask-image:linear-gradient(#000 80%,transparent);mask-image:linear-gradient(#000 80%,transparent)"></div>
+      <div class="bar"><button class="ib" data-go="home" aria-label="Back"><svg viewBox="0 0 24 24"><path d="m15 18-6-6 6-6"/></svg></button><span class="t">Opponents</span><button class="ib" aria-label="Filter"><svg viewBox="0 0 24 24"><path d="M4 6h16M7 12h10M10 18h4"/></svg></button></div>
+      <div class="bands"><button>Easier</button><button class="on">Near you · 1100–1300</button><button>Stronger</button></div>
+      <button class="arrow glass" id="prev" style="left:14px" aria-label="Previous opponent"><svg viewBox="0 0 24 24"><path d="m15 18-6-6 6-6"/></svg></button>
+      <button class="arrow glass" id="next" style="right:14px" aria-label="Next opponent"><svg viewBox="0 0 24 24"><path d="m9 6 6 6-6 6"/></svg></button>
+      <div class="roster" id="roster"></div>
+      <div class="sheet glass" id="sheet">
+        <div class="sc">
+          <div><h2 class="serif" id="oName">Marco Reyes</h2>
+            <div class="meta" style="margin-top:8px"><span class="style" id="oStyle">The Aggressor</span><span class="seal"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="#5CF2C0" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6 9 17l-5-5"/></svg><span class="num" id="oElo">1250</span> calibrated</span></div></div>
+          <p id="oDesc"></p>
+          <div class="meters" id="oMeters"></div>
+          <div class="rec" id="oRec"></div>
+          <div class="notice"><img id="oNoticeImg" alt=""><div><small id="oNoticeK">What Marco has noticed</small><span id="oNotice"></span></div></div>
+        </div>
+        <div class="go"><button class="btn-gold" style="width:100%" id="oGo" data-go="match">Challenge Marco</button></div>
+      </div>
+    </section>
+
+    <!-- MATCH -->
+    <section class="scr" id="match" aria-label="Match">
+      <div class="spot" style="--sp:rgba(230,194,122,.10)"></div>
+      <div class="gl" id="glGame" style="top:0;bottom:0"></div>
+      <div class="gtop">
+        <button class="ib glass" data-go="home" aria-label="Leave match (saved)"><svg viewBox="0 0 24 24"><path d="m6 9 6 6 6-6"/></svg></button>
+        <button class="lvl glass" id="lvl" aria-label="Change coaching level"><span class="orb"></span><span id="lvlT">Coached · Guided</span></button>
+        <button class="ib glass" id="moreBtn" aria-label="Game menu"><svg viewBox="0 0 24 24"><path d="M5 12h.01M12 12h.01M19 12h.01" stroke-width="3.2"/></svg></button>
+      </div>
+      <div class="cap glass" id="oppCap" style="top:70px"><span class="pt"><img id="pMarco" alt=""></span><span class="nm"><b id="oppName">Marco Reyes</b><small id="oppSub"><span class="num">1250</span> · The Aggressor</small></span><span class="clock num" id="clkB">14:21</span></div>
+      <div class="mv" id="mv"></div>
+      <div class="lab" id="lab"></div>
+      <div class="cap glass" id="meCap" style="bottom:88px"><span class="pt"><img id="pDana2" alt=""></span><span class="nm"><b>You</b><small><span class="num">1184</span> · White</small></span><span class="clock num on" id="clkW">13:52</span></div>
+      <nav class="act glass" id="act" aria-label="Game actions">
+        <button id="aBack"><svg viewBox="0 0 24 24"><path d="M9 14 4 9l5-5"/><path d="M4 9h11a5 5 0 0 1 0 10h-3"/></svg>Takeback</button>
+        <button id="aHint"><span class="orb"></span>Hint</button>
+        <button id="aFlip"><svg viewBox="0 0 24 24"><path d="M20 11a8 8 0 0 0-14.9-3M4 4v4h4M4 13a8 8 0 0 0 14.9 3M20 20v-4h-4"/></svg>Rotate</button>
+        <button id="aMore"><svg viewBox="0 0 24 24"><path d="M4 7h16M4 12h16M4 17h10"/></svg>Moves</button>
+      </nav>
+      <div class="coach" id="coach" aria-live="polite">
+        <div class="hd"><span class="orb"></span><b id="cK">Coach</b><small id="cS"></small></div>
+        <p id="cT"></p>
+        <div class="row" id="cR"></div>
+      </div>
+      <div class="more" id="more"><div class="pn glass">
+        <button data-m="draw"><svg viewBox="0 0 24 24"><path d="M7 11h10M7 15h10"/><circle cx="12" cy="12" r="9"/></svg>Offer a draw</button>
+        <button data-m="resign"><svg viewBox="0 0 24 24"><path d="M5 21V4h11l-2 4 2 4H5"/></svg>Resign and review</button>
+        <button data-m="close"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6 6 18"/></svg>Close</button>
+      </div></div>
+    </section>
+
+    <!-- REVIEW -->
+    <section class="scr" id="review" aria-label="Replay">
+      <div class="spot" style="--sp:rgba(230,194,122,.08)"></div>
+      <div class="gl" id="glRev" style="top:232px;height:356px"></div>
+      <div class="bar"><button class="ib" data-go="home" aria-label="Back"><svg viewBox="0 0 24 24"><path d="m15 18-6-6 6-6"/></svg></button><span class="t">Replay</span><button class="ib" aria-label="All moves"><svg viewBox="0 0 24 24"><path d="M8 6h12M8 12h12M8 18h12M4 6h.01M4 12h.01M4 18h.01"/></svg></button></div>
+      <div class="rvh"><h1 class="serif">Tomasz won</h1><p>34 moves · coached, unrated · you led until move 23</p></div>
+      <div class="rib" id="rib"></div>
+      <div class="seg glass" id="seg"><button id="sPlayed">You played c4</button><button id="sBetter" class="b on">Better · Ne7+</button></div>
+      <div class="mo glass" id="mo">
+        <div class="k"><span id="mK" style="color:var(--gold)">Missed chance · move 18</span><span id="mN" style="color:var(--dim)">2 of 3</span></div>
+        <p id="mT"></p>
+        <div class="row"><button class="btn-line" style="flex:none" id="mSave">Revisit later</button><button class="btn-gold" style="flex:1;height:46px;font-size:14px;border-radius:14px" id="mNext">Next moment</button></div>
+      </div>
+    </section>
+
+    <div class="vs" id="vs">
+      <div class="pl" style="--x:-140px"><img id="vsMe" alt=""><b>Dana</b><small class="num">1184</small></div>
+      <div class="x">versus</div>
+      <div class="pl" style="--x:140px"><img id="vsOpp" alt=""><b id="vsName">Marco Reyes</b><small class="num" id="vsElo">1250 · The Aggressor</small></div>
+      <div class="terms">Coached · Guided · 15 + 10 · You play White</div>
+    </div>
+    <div class="toast glass" id="toast"></div>
+    <div class="boot" id="boot">Setting the board…</div>
+  </div>
+</div>
+
+<script src="https://cdn.jsdelivr.net/npm/three@0.147.0/build/three.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/three@0.147.0/examples/js/environments/RoomEnvironment.js"></script>
+<script>
+{
+const T = THREE, $ = s => document.querySelector(s), $$ = s => [...document.querySelectorAll(s)];
+T.ColorManagement.legacyMode = false;
+const RM = matchMedia('(prefers-reduced-motion: reduce)').matches;
+const ease = p => p < .5 ? 4*p*p*p : 1 - ((-2*p+2)**3)/2;
+const tweens = [];
+function tween(ms, fn, done) { tweens.push({ t0: performance.now(), ms: RM ? 1 : ms, fn, done }); }
+let toastT;
+function toast(msg) { const t = $('#toast'); t.textContent = msg; t.classList.add('on'); clearTimeout(toastT); toastT = setTimeout(() => t.classList.remove('on'), 2400); }
+
+/* ---------- materials ---------- */
+function marbleTex() {
+  const c = document.createElement('canvas'); c.width = c.height = 512; const x = c.getContext('2d');
+  x.fillStyle = '#EEE9E1'; x.fillRect(0, 0, 512, 512);
+  for (let i = 0; i < 26; i++) {
+    x.strokeStyle = `rgba(${90 + Math.random()*40},${95 + Math.random()*40},${110 + Math.random()*40},${.08 + Math.random()*.22})`;
+    x.lineWidth = .6 + Math.random()*2.2; x.beginPath();
+    let px = Math.random()*512, py = 0; x.moveTo(px, py);
+    while (py < 512) { px += (Math.random() - .45) * 40; py += 14 + Math.random()*20; x.lineTo(px, py); }
+    x.stroke();
+  }
+  const t = new T.CanvasTexture(c); t.encoding = T.sRGBEncoding; t.wrapS = t.wrapT = T.RepeatWrapping; return t;
+}
+const M = {
+  ivory: new T.MeshPhysicalMaterial({ color: 0xE2D3B8, roughness: .34, clearcoat: 1, clearcoatRoughness: .14 }),
+  obsid: new T.MeshPhysicalMaterial({ color: 0x121317, roughness: .18, metalness: .05, clearcoat: 1, clearcoatRoughness: .06 }),
+  oxblood: new T.MeshPhysicalMaterial({ color: 0x8A1C24, roughness: .24, clearcoat: 1, clearcoatRoughness: .05 }),
+  marble: new T.MeshPhysicalMaterial({ map: marbleTex(), roughness: .22, clearcoat: .8, clearcoatRoughness: .1 }),
+  brass: new T.MeshStandardMaterial({ color: 0xD7AE62, metalness: 1, roughness: .24 }),
+  jade: new T.MeshPhysicalMaterial({ color: 0x2C8A66, roughness: .16, clearcoat: 1, transmission: .35, thickness: 1.2, ior: 1.6 }),
+  glass: new T.MeshPhysicalMaterial({ color: 0xD9E2FF, roughness: .03, transmission: 1, thickness: 1.4, ior: 1.5, iridescence: 1, iridescenceIOR: 1.35, iridescenceThicknessRange: [200, 600], clearcoat: 1 }),
+  gold: new T.MeshStandardMaterial({ color: 0xD9B46A, metalness: 1, roughness: .28 }),
+  frame: new T.MeshPhysicalMaterial({ color: 0x101116, roughness: .32, metalness: .2, clearcoat: 1, clearcoatRoughness: .2 }),
+  light: new T.MeshPhysicalMaterial({ color: 0xD9CBB0, roughness: .42, clearcoat: .35, clearcoatRoughness: .3 }),
+  dark: new T.MeshPhysicalMaterial({ color: 0x23463A, roughness: .3, clearcoat: .6, clearcoatRoughness: .2 }),
+  pedestal: new T.MeshPhysicalMaterial({ color: 0x0A0B0E, roughness: .18, metalness: .3, clearcoat: 1 })
+};
+
+const ENV = { ivory:.4, obsid:.45, oxblood:.45, marble:.45, brass:.9, jade:.55, glass:1, gold:.8, frame:.25, light:.28, dark:.22, pedestal:.3 };
+for (const k in ENV) M[k].envMapIntensity = ENV[k];
+
+/* ---------- piece geometry ---------- */
+const BASE = [[0,0],[.37,0],[.385,.02],[.385,.05],[.36,.075],[.34,.085],[.34,.11],[.31,.125]];
+function smooth(pts, n = 70) { return new T.SplineCurve(pts.map(p => new T.Vector2(p[0], p[1]))).getPoints(n).map(v => [Math.max(0, v.x), v.y]); }
+function lathe(pts) { return new T.LatheGeometry(pts.map(p => new T.Vector2(p[0], p[1])), 64); }
+const sph = (r, y) => { const g = new T.SphereGeometry(r, 40, 24); g.translate(0, y, 0); return g; };
+const box = (w, h, d, x, y, z, ry = 0) => { const g = new T.BoxGeometry(w, h, d); if (ry) g.rotateY(ry); g.translate(x, y, z); return g; };
+const GEO = {};
+GEO.P = [lathe([...BASE, ...smooth([[.31,.125],[.25,.15],[.19,.19],[.14,.25],[.115,.32],[.17,.35],[.17,.37],[.11,.39],[0,.40]])]), sph(.125, .475)];
+GEO.R = [lathe([...BASE, ...smooth([[.31,.125],[.26,.15],[.22,.2],[.2,.3],[.2,.48],[.22,.53],[.27,.57],[.27,.64]]), [.21,.64],[.21,.6],[0,.6]])];
+for (let i = 0; i < 6; i++) { const a = i / 6 * Math.PI * 2; GEO.R.push(box(.1, .085, .07, Math.sin(a)*.24, .68, Math.cos(a)*.24, a)); }
+GEO.B = [lathe([...BASE, ...smooth([[.31,.125],[.25,.15],[.18,.2],[.13,.28],[.11,.4],[.2,.44],[.2,.46],[.11,.48],[.15,.53],[.18,.6],[.16,.68],[.1,.75],[.04,.8],[0,.81]])]), sph(.048, .84)];
+GEO.Q = [lathe([...BASE, ...smooth([[.31,.125],[.26,.15],[.19,.21],[.14,.3],[.115,.48],[.22,.53],[.22,.55],[.13,.58],[.16,.68],[.21,.8],[.235,.85]]), [.17,.85],[.1,.9],[0,.92]]), sph(.062, .985)];
+for (let i = 0; i < 9; i++) { const a = i / 9 * Math.PI * 2; GEO.Q.push(sph(.032, .875).translate(Math.sin(a)*.215, 0, Math.cos(a)*.215)); }
+GEO.K = [lathe([...BASE, ...smooth([[.31,.125],[.26,.15],[.2,.21],[.15,.3],[.125,.52],[.23,.57],[.23,.59],[.14,.62],[.17,.72],[.21,.86],[.215,.9]]), [.15,.9],[.1,.95],[0,.965]]), box(.055, .22, .055, 0, 1.06, 0), box(.16, .055, .055, 0, 1.08, 0)];
+(() => {
+  const s = new T.Shape(), p = [[-.2,.13],[.2,.13],[.17,.22],[.1,.3],[.12,.38],[.22,.46],[.31,.52],[.335,.58],[.29,.635],[.16,.7],[.1,.76],[.085,.87],[.02,.8],[-.06,.78],[-.14,.7],[-.19,.58],[-.22,.44],[-.23,.28]];
+  s.moveTo(p[0][0], p[0][1]); s.splineThru(p.slice(1).map(q => new T.Vector2(q[0], q[1]))); s.lineTo(p[0][0], p[0][1]);
+  const g = new T.ExtrudeGeometry(s, { depth: .15, bevelEnabled: true, bevelThickness: .04, bevelSize: .03, bevelSegments: 5, curveSegments: 40 });
+  g.translate(0, 0, -.075); g.rotateY(Math.PI);
+  GEO.N = [lathe([...BASE, ...smooth([[.31,.125],[.28,.14],[.26,.16],[.24,.17]]), [0,.17]]), g, sph(.028, .66).translate(-.13, 0, .1), sph(.028, .66).translate(-.13, 0, -.1)];
+})();
+function piece(type, mat, eyes) {
+  const g = new T.Group();
+  GEO[type].forEach((geo, i) => {
+    const m = new T.Mesh(geo, type === 'N' && i > 1 ? M.obsid : mat);
+    if (type === 'N' && i > 1 && mat === M.obsid) m.material = M.gold;
+    m.castShadow = true; m.receiveShadow = true; g.add(m);
+  });
+  return g;
+}
+
+/* ---------- glow sprite ---------- */
+const glowTex = (() => { const c = document.createElement('canvas'); c.width = c.height = 128; const x = c.getContext('2d'); const gr = x.createRadialGradient(64,64,0,64,64,64); gr.addColorStop(0,'rgba(255,255,255,1)'); gr.addColorStop(.25,'rgba(255,255,255,.55)'); gr.addColorStop(1,'rgba(255,255,255,0)'); x.fillStyle = gr; x.fillRect(0,0,128,128); return new T.CanvasTexture(c); })();
+function glow(color, s) { const sp = new T.Sprite(new T.SpriteMaterial({ map: glowTex, color, blending: T.AdditiveBlending, depthWrite: false, transparent: true })); sp.scale.set(s, s, s); return sp; }
+
+/* ---------- renderer helpers ---------- */
+const views = [];
+function mkRenderer(el, opts = {}) {
+  const r = new T.WebGLRenderer({ antialias: true, alpha: true, preserveDrawingBuffer: !!opts.keep });
+  r.setPixelRatio(Math.min(devicePixelRatio, 2));
+  r.outputEncoding = T.sRGBEncoding; r.toneMapping = T.ACESFilmicToneMapping; r.toneMappingExposure = .92;
+  r.shadowMap.enabled = true; r.shadowMap.type = T.PCFSoftShadowMap;
+  if (el) el.appendChild(r.domElement);
+  return r;
+}
+function envFor(r) { const pm = new T.PMREMGenerator(r); const t = pm.fromScene(new T.RoomEnvironment(), .04).texture; pm.dispose(); return t; }
+
+/* ---------- opponents ---------- */
+const OPP = [
+  { id:'ada', name:'Ada Lindqvist', elo:1100, style:'The Defender', p:'R', mat:'jade', acc:'#4FD1A1', sp:'rgba(79,209,161,.18)', desc:'Builds fortresses and waits for you to overreach. Patience beats her; hurry and she counterattacks.', st:[3,5,9,8], rec:[2,3,1], note:'You trade queens early against her, then struggle to break through.' },
+  { id:'elena', name:'Elena Voss', elo:1150, style:'The Strategist', p:'B', mat:'marble', acc:'#A9C2EE', sp:'rgba(169,194,238,.18)', desc:'Quiet moves and long plans. She squeezes with pawn structure rather than tricks.', st:[4,6,8,9], rec:[3,2,0], note:'Your bishops often end up behind your own pawns.' },
+  { id:'tomasz', name:'Tomasz Král', elo:1200, style:'The Tactician', p:'N', mat:'brass', acc:'#E6C27A', sp:'rgba(230,194,122,.20)', desc:'Hunts for forks, pins and loose pieces on every single move.', st:[6,9,5,5], rec:[1,3,0], note:'Loose pieces. He found one in 3 of your 4 games.' },
+  { id:'marco', name:'Marco Reyes', elo:1250, style:'The Aggressor', p:'Q', mat:'oxblood', acc:'#FF7D5C', sp:'rgba(255,107,87,.22)', desc:'Throws pawns at your king early and dares you to defend accurately under pressure.', st:[9,7,3,4], rec:[2,3,1], note:'You castle after move 12 in 5 of 6 games. He has started to aim at your king sooner.' },
+  { id:'iris', name:'Iris Okafor', elo:1300, style:'The Creative', p:'K', mat:'glass', acc:'#C3B4FF', sp:'rgba(195,180,255,.18)', desc:'Unusual but sound ideas that pull you out of familiar patterns.', st:[7,7,6,6], rec:[0,1,0], note:'One game together. Iris hasn’t read you yet.' }
+];
+const portraits = {};
+function makePortraits() {
+  const r = mkRenderer(null, { keep: true }); r.setPixelRatio(1); r.setSize(256, 256);
+  const sc = new T.Scene(); sc.environment = envFor(r);
+  const cam = new T.PerspectiveCamera(24, 1, .1, 50);
+  const key = new T.DirectionalLight(0xffffff, 1.6); key.position.set(-3, 5, 4); sc.add(key);
+  const rim = new T.DirectionalLight(0xffe2b0, 2.2); rim.position.set(3, 3, -4); sc.add(rim);
+  const shot = (type, mat, id, bg) => {
+    const g = piece(type, mat); g.rotation.y = type === 'N' ? -.5 : .5; sc.add(g);
+    const h = { P:.6, R:.72, N:.86, B:.86, Q:1.04, K:1.12 }[type];
+    cam.position.set(0, h * .66, 3.2); cam.lookAt(0, h * .55, 0);
+    sc.background = new T.Color(bg);
+    r.render(sc, cam); portraits[id] = r.domElement.toDataURL('image/png'); sc.remove(g);
+  };
+  OPP.forEach(o => shot(o.p, M[o.mat], o.id, 0x121419));
+  shot('K', M.ivory, 'dana', 0x15171e);
+  r.dispose(); r.forceContextLoss();
+}
+
+/* ---------- Stage (sculpture on pedestal) ---------- */
+class Stage {
+  constructor(el, o) {
+    this.el = el; this.r = mkRenderer(el); this.sc = new T.Scene(); this.sc.environment = envFor(this.r);
+    this.cam = new T.PerspectiveCamera(o.fov || 26, 1, .1, 60); this.o = o;
+    const spot = new T.SpotLight(0xffffff, 2.2, 30, .42, .6, 1); spot.position.set(1.5, 9, 4); spot.target.position.set(0, .8, 0);
+    spot.castShadow = true; spot.shadow.mapSize.set(1024, 1024); spot.shadow.bias = -.0004; this.sc.add(spot, spot.target);
+    this.rim = new T.DirectionalLight(0xff7d5c, 2.4); this.rim.position.set(-3, 3, -4); this.sc.add(this.rim);
+    this.rim2 = new T.DirectionalLight(0xffe7c2, 1.1); this.rim2.position.set(4, 2, -3); this.sc.add(this.rim2);
+    this.sc.add(new T.HemisphereLight(0x9aa4c0, 0x0a0a0a, .25));
+    const ped = new T.Group();
+    const c1 = new T.Mesh(new T.CylinderGeometry(1.25, 1.36, .5, 96), M.pedestal); c1.position.y = -.25; c1.receiveShadow = true;
+    const ringM = new T.Mesh(new T.TorusGeometry(1.285, .02, 12, 128), M.gold); ringM.rotation.x = Math.PI / 2; ringM.position.y = -.06;
+    const c2 = new T.Mesh(new T.CylinderGeometry(1.5, 1.6, .18, 96), M.pedestal); c2.position.y = -.59;
+    const ringB = new T.Mesh(new T.TorusGeometry(1.55, .015, 12, 128), M.gold); ringB.rotation.x = Math.PI / 2; ringB.position.y = -.5;
+    const floor = new T.Mesh(new T.PlaneGeometry(14, 14), new T.ShadowMaterial({ opacity: .55 })); floor.rotation.x = -Math.PI / 2; floor.position.y = -.68; floor.receiveShadow = true;
+    ped.add(c1, ringM, c2, ringB, floor); this.sc.add(ped);
+    this.halo = glow(0xff7d5c, 5); this.halo.position.set(0, 1.4, -1.6); this.halo.material.opacity = .35; this.sc.add(this.halo);
+    this.holder = new T.Group(); this.sc.add(this.holder);
+    this.rot = .4; this.vel = 0; this.drag = null;
+    const cv = this.r.domElement;
+    cv.addEventListener('pointerdown', e => { this.drag = e.clientX; cv.setPointerCapture(e.pointerId); });
+    cv.addEventListener('pointermove', e => { if (this.drag == null) return; const d = (e.clientX - this.drag) * .012; this.drag = e.clientX; this.rot += d; this.vel = d; });
+    cv.addEventListener('pointerup', () => { this.drag = null; });
+    new ResizeObserver(() => this.fit()).observe(el); this.fit();
+    views.push(this);
+  }
+  fit() { const w = this.el.clientWidth, h = this.el.clientHeight; if (!w) return; this.r.setSize(w, h, false); this.cam.aspect = w / h; this.cam.updateProjectionMatrix(); this.cam.position.set(0, 2.05, this.o.dist || 9.6); this.cam.lookAt(0, this.o.look || 1.05, 0); }
+  set(o, instant) {
+    const make = () => { const g = piece(o.p, M[o.mat]); g.scale.setScalar(2.15); return g; };
+    const col = new T.Color(o.acc); this.rim.color.copy(col); this.halo.material.color.copy(col);
+    const old = this.cur, nu = make(); this.cur = nu; this.holder.add(nu);
+    if (instant || !old) return;
+    nu.position.y = -2.6; nu.scale.setScalar(.01);
+    tween(700, p => { const e = ease(p); old.position.y = -2.4 * e; old.scale.setScalar(2.15 * (1 - e) + .01); nu.position.y = -2.6 * (1 - e); nu.scale.setScalar(2.15 * e + .01); }, () => this.holder.remove(old));
+    this.rot += Math.PI * .6;
+  }
+  frame(dt, t) {
+    if (this.drag == null) { this.vel *= .94; this.rot += this.vel + (RM ? 0 : dt * .25); }
+    this.holder.rotation.y = this.rot; this.holder.position.y = RM ? 0 : Math.sin(t * 1.3) * .03;
+    this.r.render(this.sc, this.cam);
+  }
+}
+
+/* ---------- chess logic (demo-grade) ---------- */
+const FILES = 'abcdefgh';
+const VAL = { P:1, N:3, B:3.2, R:5, Q:9, K:200 };
+const NAMES = { P:'pawn', N:'knight', B:'bishop', R:'rook', Q:'queen', K:'king' };
+function parseFen(f) { const b = {}; f.split(' ')[0].split('/').forEach((row, i) => { let x = 0; for (const c of row) { if (/\d/.test(c)) x += +c; else { b[FILES[x] + (8 - i)] = (c === c.toUpperCase() ? 'w' : 'b') + c.toUpperCase(); x++; } } }); return b; }
+const sqOf = (f, r) => f >= 0 && f < 8 && r >= 1 && r <= 8 ? FILES[f] + r : null;
+function gen(b, side) {
+  const out = [];
+  for (const sq in b) {
+    const p = b[sq]; if (p[0] !== side) continue;
+    const f = sq.charCodeAt(0) - 97, r = +sq[1], t = p[1];
+    const add = to => { if (!to) return false; const q = b[to]; if (q && q[0] === side) return false; out.push({ from: sq, to, piece: p, cap: q || null }); return !q; };
+    if (t === 'P') {
+      const d = side === 'w' ? 1 : -1, one = sqOf(f, r + d);
+      if (one && !b[one]) { out.push({ from: sq, to: one, piece: p, cap: null }); const two = sqOf(f, r + 2 * d); if (r === (side === 'w' ? 2 : 7) && two && !b[two]) out.push({ from: sq, to: two, piece: p, cap: null }); }
+      for (const df of [-1, 1]) { const c = sqOf(f + df, r + d); if (c && b[c] && b[c][0] !== side) out.push({ from: sq, to: c, piece: p, cap: b[c] }); }
+    } else if (t === 'N') { for (const [a, c] of [[1,2],[2,1],[-1,2],[-2,1],[1,-2],[2,-1],[-1,-2],[-2,-1]]) add(sqOf(f + a, r + c)); }
+    else if (t === 'K') { for (let a = -1; a <= 1; a++) for (let c = -1; c <= 1; c++) if (a || c) add(sqOf(f + a, r + c)); }
+    else {
+      const dirs = []; if (t !== 'B') dirs.push([1,0],[-1,0],[0,1],[0,-1]); if (t !== 'R') dirs.push([1,1],[1,-1],[-1,1],[-1,-1]);
+      for (const [a, c] of dirs) for (let k = 1; ; k++) { if (!add(sqOf(f + a * k, r + c * k))) break; }
+    }
+  }
+  return out;
+}
+function apply(b, m) { const n = { ...b }; delete n[m.from]; let p = m.piece; if (p[1] === 'P' && (m.to[1] === '8' || m.to[1] === '1')) p = p[0] + 'Q'; n[m.to] = p; return n; }
+const CENTER = { d4:.25, e4:.25, d5:.25, e5:.25, c3:.1, d3:.08, e3:.08, f3:.1, c6:.1, d6:.08, e6:.08, f6:.1, c4:.1, f4:.08, c5:.1, f5:.08 };
+function ev(b) { let s = 0; for (const q in b) { const p = b[q]; let v = VAL[p[1]]; if (p[1] !== 'K') v += (CENTER[q] || 0) * (p[1] === 'Q' ? .2 : 1); if ((p[1] === 'N' || p[1] === 'B') && q[1] !== (p[0] === 'w' ? '1' : '8')) v += .15; s += p[0] === 'w' ? v : -v; } return s; }
+const other = s => s === 'w' ? 'b' : 'w';
+function nega(b, side, d, a, be) {
+  if (d === 0) return side === 'w' ? ev(b) : -ev(b);
+  const ms = gen(b, side); if (!ms.length) return 0;
+  ms.sort((x, y) => (y.cap ? VAL[y.cap[1]] : 0) - (x.cap ? VAL[x.cap[1]] : 0));
+  let best = -1e9;
+  for (const m of ms) {
+    if (m.cap && m.cap[1] === 'K') return 1000;
+    const v = -nega(apply(b, m), other(side), d - 1, -be, -a);
+    if (v > best) best = v; if (v > a) a = v; if (a >= be) break;
+  }
+  return best;
+}
+function bestMove(b, side, depth, jitter = 0) { let best = null, bv = -1e9; for (const m of gen(b, side)) { const v = -nega(apply(b, m), other(side), depth - 1, -1e9, 1e9) + Math.random() * jitter; if (v > bv) { bv = v; best = m; } } return { m: best, v: bv }; }
+function attackersOf(b, sq, side) { return gen(b, side).filter(m => m.to === sq).map(m => m.from); }
+function defendersOf(b, sq, side) { const t = { ...b }; t[sq] = other(side) + 'P'; return gen(t, side).filter(m => m.to === sq).map(m => m.from); }
+function san(m) { const t = m.piece[1]; return (t === 'P' ? (m.cap ? m.from[0] + 'x' : '') : t + (m.cap ? 'x' : '')) + m.to; }
+
+/* ---------- Board3D ---------- */
+const TOP = .06;
+const sqPos = (sq, y = TOP) => new T.Vector3(sq.charCodeAt(0) - 97 - 3.5, y, 4.5 - +sq[1]);
+function rrect(s, x, y, w, h, r) { s.moveTo(x + r, y); s.lineTo(x + w - r, y); s.quadraticCurveTo(x + w, y, x + w, y + r); s.lineTo(x + w, y + h - r); s.quadraticCurveTo(x + w, y + h, x + w - r, y + h); s.lineTo(x + r, y + h); s.quadraticCurveTo(x, y + h, x, y + h - r); s.lineTo(x, y + r); s.quadraticCurveTo(x, y, x + r, y); }
+function coordTex() {
+  const c = document.createElement('canvas'); c.width = c.height = 1024; const x = c.getContext('2d');
+  x.fillStyle = 'rgba(214,178,108,.9)'; x.font = '600 30px Manrope, sans-serif'; x.textAlign = 'center'; x.textBaseline = 'middle';
+  const px = v => (v + 4.65) / 9.3 * 1024;
+  for (let f = 0; f < 8; f++) x.fillText(FILES[f], px(f - 3.5), px(4.33));
+  for (let r = 1; r <= 8; r++) x.fillText(r, px(-4.33), px(4.5 - r));
+  const t = new T.CanvasTexture(c); t.encoding = T.sRGBEncoding; t.anisotropy = 8; return t;
+}
+class Board3D {
+  constructor(el, o) {
+    this.el = el; this.o = o; this.r = mkRenderer(el); this.sc = new T.Scene(); this.sc.environment = envFor(this.r);
+    this.cam = new T.PerspectiveCamera(o.fov || 34, 1, .1, 100);
+    this.root = new T.Group(); this.sc.add(this.root);
+    const key = new T.SpotLight(0xfff3e0, 1.9, 40, .55, .5, 1); key.position.set(-4, 13, 7); key.target.position.set(0, 0, 0);
+    key.castShadow = true; key.shadow.mapSize.set(2048, 2048); key.shadow.bias = -.0003; key.shadow.radius = 4; this.sc.add(key, key.target);
+    const rim = new T.DirectionalLight(0xffd89a, .9); rim.position.set(3, 5, -9); this.sc.add(rim);
+    this.sc.add(new T.HemisphereLight(0xb7c3e0, 0x0b0b0b, .2));
+    // board
+    const s = new T.Shape(); rrect(s, -4.65, -4.65, 9.3, 9.3, .42);
+    const fg = new T.ExtrudeGeometry(s, { depth: .36, bevelEnabled: true, bevelThickness: .05, bevelSize: .05, bevelSegments: 4, curveSegments: 16 });
+    fg.rotateX(-Math.PI / 2); fg.translate(0, -.36, 0);
+    const frame = new T.Mesh(fg, M.frame); frame.receiveShadow = true; frame.castShadow = true; this.root.add(frame);
+    const lab = new T.Mesh(new T.PlaneGeometry(9.3, 9.3), new T.MeshBasicMaterial({ map: coordTex(), transparent: true, depthWrite: false }));
+    lab.rotation.x = -Math.PI / 2; lab.position.y = .052; this.root.add(lab);
+    for (const [w, d, x, z] of [[8.2,.035,0,4.08],[8.2,.035,0,-4.08],[.035,8.2,4.08,0],[.035,8.2,-4.08,0]]) { const m = new T.Mesh(new T.BoxGeometry(w, .02, d), M.gold); m.position.set(x, .055, z); this.root.add(m); }
+    this.tiles = [];
+    const tg = new T.BoxGeometry(.994, .06, .994);
+    for (let f = 0; f < 8; f++) for (let r = 1; r <= 8; r++) {
+      const sq = FILES[f] + r, m = new T.Mesh(tg, (f + r) % 2 ? M.light : M.dark);
+      m.position.copy(sqPos(sq, .03)); m.receiveShadow = true; m.userData.sq = sq; this.root.add(m); this.tiles.push(m);
+    }
+    const shadowPlane = new T.Mesh(new T.PlaneGeometry(30, 30), new T.ShadowMaterial({ opacity: .5 })); shadowPlane.rotation.x = -Math.PI / 2; shadowPlane.position.y = -.42; shadowPlane.receiveShadow = true; this.root.add(shadowPlane);
+    this.marks = new T.Group(); this.fx = new T.Group(); this.root.add(this.marks, this.fx);
+    this.pieces = {}; this.pos = {};
+    // coach wisp
+    if (o.wisp) {
+      const w = new T.Group();
+      w.add(new T.Mesh(new T.SphereGeometry(.13, 32, 16), new T.MeshBasicMaterial({ color: 0xC9FFEE })));
+      const g1 = glow(0x5CF2C0, .8), g2 = glow(0x5CF2C0, 1.8); g1.material.opacity = .8; g2.material.opacity = .22; w.add(g1, g2);
+      const pl = new T.PointLight(0x5CF2C0, .7, 3.5); w.add(pl);
+      this.wHome = new T.Vector3(4.25, 1.05, 4.85); w.position.copy(this.wHome); this.wisp = w; this.wTarget = this.wHome.clone(); this.root.add(w);
+    }
+    this.ray = new T.Raycaster(); this.ptr = new T.Vector2();
+    this.r.domElement.addEventListener('pointerdown', e => this.pick(e));
+    new ResizeObserver(() => this.fit()).observe(el);
+    this.k = 1; views.push(this);
+  }
+  fit() {
+    const W = this.el.clientWidth, H = this.el.clientHeight; if (!W) return;
+    this.r.setSize(W, H, false); this.cam.aspect = W / H; this.cam.clearViewOffset(); this.cam.updateProjectionMatrix();
+    const e = this.o.elev, top = 1 - 2 * this.o.top / H, bot = -1 + 2 * this.o.bot / H, pts = [];
+    for (const x of [-4.75, 4.75]) for (const z of [-4.75, 4.75]) pts.push(new T.Vector3(x, 0, z));
+    pts.push(new T.Vector3(-4, 1.15, -3.5), new T.Vector3(4, 1.15, -3.5));
+    let d = 40, box;
+    for (; d > 6; d -= .1) {
+      this.cam.position.set(0, d * Math.sin(e), d * Math.cos(e)); this.cam.lookAt(0, 0, 0); this.cam.updateMatrixWorld();
+      let x0 = 9, x1 = -9, y0 = 9, y1 = -9;
+      for (const p of pts) { const v = p.clone().project(this.cam); x0 = Math.min(x0, v.x); x1 = Math.max(x1, v.x); y0 = Math.min(y0, v.y); y1 = Math.max(y1, v.y); }
+      if (x1 - x0 > (this.o.wide || 1.97) || y1 - y0 > top - bot) { d += .1; break; }
+      box = [y0, y1];
+    }
+    this.cam.position.set(0, d * Math.sin(e), d * Math.cos(e)); this.cam.lookAt(0, 0, 0); this.cam.updateMatrixWorld();
+    let y0 = 9, y1 = -9; for (const p of pts) { const v = p.clone().project(this.cam); y0 = Math.min(y0, v.y); y1 = Math.max(y1, v.y); }
+    const off = ((top + bot) / 2 - (y0 + y1) / 2) / 2 * H;
+    this.cam.setViewOffset(W, H, 0, off, W, H); this.camPos = this.cam.position.clone();
+  }
+  intro() { this.k = 0; tween(1500, p => this.k = ease(p)); }
+  setPosition(b) {
+    for (const sq in this.pieces) this.root.remove(this.pieces[sq]);
+    this.pieces = {}; this.pos = { ...b };
+    for (const sq in b) { const g = piece(b[sq][1], b[sq][0] === 'w' ? M.ivory : M.obsid); g.position.copy(sqPos(sq)); g.userData.sq = sq; this.root.add(g); this.pieces[sq] = g; }
+  }
+  move(from, to, cb, lift = true) {
+    const g = this.pieces[from]; if (!g) { cb && cb(); return; }
+    const cap = this.pieces[to], a = g.position.clone(), b = sqPos(to), hop = this.pos[from][1] === 'N' ? 1.1 : .45;
+    delete this.pieces[from]; this.pieces[to] = g; g.userData.sq = to;
+    const p = this.pos[from]; delete this.pos[from]; this.pos[to] = p;
+    tween(520, q => { const e = ease(q); g.position.lerpVectors(a, b, e); g.position.y = b.y + Math.sin(Math.PI * e) * hop * (lift ? 1 : 0) + (a.y - TOP) * (1 - e); if (cap && q > .6) { const s = Math.max(.01, 1 - (q - .6) / .4); cap.scale.setScalar(s); cap.position.y = TOP - (1 - s) * .3; } },
+      () => { if (cap) this.root.remove(cap); g.scale.set(1.04, .93, 1.04); tween(220, q => g.scale.set(1.04 - .04 * q, .93 + .07 * q, 1.04 - .04 * q)); cb && cb(); });
+  }
+  liftTo(sq, y, ms = 260) { const g = this.pieces[sq]; if (!g) return; const y0 = g.position.y; tween(ms, q => g.position.y = y0 + (y - y0) * ease(q)); }
+  hoverOver(from, to) {
+    const g = this.pieces[from], a = g.position.clone(), b = sqPos(to, TOP + .75); const hv = this.hover = { g, from, to, moving: true };
+    tween(620, q => { const e = ease(q); g.position.lerpVectors(a, b, e); g.position.y += Math.sin(Math.PI * e) * .5; }, () => hv.moving = false);
+    this.under = glow(0xFF7D5C, 1.1); this.under.position.copy(sqPos(to, TOP + .05)); this.fx.add(this.under);
+  }
+  dropHover(back, cb) {
+    const h = this.hover; if (!h) return; this.hover = null; if (this.under) { this.fx.remove(this.under); this.under = null; }
+    const a = h.g.position.clone(), b = sqPos(back ? h.from : h.to);
+    if (back) { tween(560, q => { const e = ease(q); h.g.position.lerpVectors(a, b, e); h.g.position.y = b.y + (a.y - b.y) * (1 - e) + Math.sin(Math.PI * e) * .4; }, cb); }
+    else { this.pieces[h.from] = h.g; this.move(h.from, h.to, cb, false); }
+  }
+  mark(sq, kind) {
+    const C = { last: [0xE6C27A, .42], sel: [0xF4EFE6, .25], held: [0xFF7D5C, .55], att: [0xFF7D5C, .5], def: [0x5CF2C0, .45], good: [0x5CF2C0, .4], hint: [0x5CF2C0, .35] }[kind];
+    const m = new T.Mesh(new T.PlaneGeometry(.98, .98), new T.MeshBasicMaterial({ color: C[0], transparent: true, opacity: C[1], depthWrite: false, blending: kind === 'last' ? T.NormalBlending : T.AdditiveBlending }));
+    m.rotation.x = -Math.PI / 2; m.position.copy(sqPos(sq, TOP + .004)); m.userData.kind = kind; m.userData.base = C[1]; this.marks.add(m); return m;
+  }
+  dot(sq, cap) {
+    const geo = cap ? new T.RingGeometry(.38, .46, 48) : new T.CircleGeometry(.13, 32);
+    const m = new T.Mesh(geo, new T.MeshBasicMaterial({ color: 0xF4EFE6, transparent: true, opacity: cap ? .6 : .5, depthWrite: false }));
+    m.rotation.x = -Math.PI / 2; m.position.copy(sqPos(sq, TOP + .006)); m.userData.kind = 'dot'; this.marks.add(m);
+  }
+  clear(kinds) { [...this.marks.children].forEach(m => { if (!kinds || kinds.includes(m.userData.kind)) this.marks.remove(m); }); }
+  beam(from, to, color, delay = 0) {
+    const a = sqPos(from, TOP + .12), b = sqPos(to, TOP + .12), mid = a.clone().lerp(b, .5); mid.y += .35 + a.distanceTo(b) * .28;
+    const curve = new T.QuadraticBezierCurve3(a, mid, b.clone().lerp(mid, .12));
+    const g = new T.Group(), segs = 64;
+    const mk = (r, op) => { const geo = new T.TubeGeometry(curve, segs, r, 10, false); const m = new T.Mesh(geo, new T.MeshBasicMaterial({ color, transparent: true, opacity: op, blending: T.AdditiveBlending, depthWrite: false, depthTest: false })); m.renderOrder = 10; geo.setDrawRange(0, 0); g.add(m); return geo; };
+    const core = mk(.045, 1), halo = mk(.13, .32);
+    const head = new T.Mesh(new T.ConeGeometry(.12, .3, 20), new T.MeshBasicMaterial({ color, transparent: true, opacity: .95, blending: T.AdditiveBlending, depthWrite: false, depthTest: false })); head.renderOrder = 10;
+    const end = curve.getPoint(1), tan = curve.getTangent(1); head.position.copy(end); head.quaternion.setFromUnitVectors(new T.Vector3(0, 1, 0), tan); head.visible = false; g.add(head);
+    const fl = glow(color, .9); fl.position.copy(b); fl.visible = false; g.add(fl);
+    this.fx.add(g);
+    const total = core.index.count;
+    setTimeout(() => tween(520, q => { const n = Math.floor(total * ease(q) / 6) * 6; core.setDrawRange(0, n); halo.setDrawRange(0, Math.floor(halo.index.count * ease(q) / 6) * 6); if (q === 1) { head.visible = true; fl.visible = true; } }), delay);
+    return g;
+  }
+  clearFx() { [...this.fx.children].forEach(c => { if (c !== this.under) this.fx.remove(c); }); }
+  project(sq, y = 1) { const v = sqPos(sq, y).applyMatrix4(this.root.matrixWorld).project(this.cam); return [(v.x + 1) / 2 * this.el.clientWidth, (1 - v.y) / 2 * this.el.clientHeight + this.el.offsetTop]; }
+  pick(e) {
+    if (!this.onSquare) return;
+    const rc = this.r.domElement.getBoundingClientRect();
+    this.ptr.set((e.clientX - rc.left) / rc.width * 2 - 1, -(e.clientY - rc.top) / rc.height * 2 + 1);
+    this.ray.setFromCamera(this.ptr, this.cam);
+    const hits = this.ray.intersectObjects([...this.tiles, ...Object.values(this.pieces)], true);
+    for (const h of hits) { let o = h.object; while (o && !o.userData.sq) o = o.parent; if (o) { this.onSquare(o.userData.sq); return; } }
+  }
+  frame(dt, t) {
+    if (this.k < 1 && this.camPos) { const k = this.k, p = this.camPos.clone().applyAxisAngle(new T.Vector3(0, 1, 0), (1 - k) * -.9).multiplyScalar(1 + (1 - k) * .55); p.y += (1 - k) * 4; this.cam.position.copy(p); this.cam.lookAt(0, 0, 0); }
+    else if (this.camPos && !this.cam.position.equals(this.camPos)) { this.cam.position.copy(this.camPos); this.cam.lookAt(0, 0, 0); }
+    if (this.hover && !this.hover.moving) this.hover.g.position.y = TOP + .75 + Math.sin(t * 2.4) * .06;
+    if (this.under) this.under.material.opacity = .4 + Math.sin(t * 4) * .15;
+    this.marks.children.forEach(m => { if (m.userData.kind === 'att' || m.userData.kind === 'held') m.material.opacity = m.userData.base * (.7 + .3 * Math.sin(t * 5)); });
+    if (this.wisp) { this.wisp.position.lerp(this.wTarget, Math.min(1, dt * 3)); this.wisp.position.y += Math.sin(t * 2) * .003; this.wisp.children[2].material.opacity = .18 + Math.sin(t * 3) * .06; }
+    this.r.render(this.sc, this.cam);
+  }
+}
+
+/* ---------- navigation ---------- */
+let homeStage, galStage, game, rev, cur = 'home';
+const lazy = { gallery: initGallery, match: initGame, review: initReview };
+function go(id) {
+  if (id === 'match' && cur !== 'match' && !matchStarted) return versus();
+  if (lazy[id]) { lazy[id](); lazy[id] = null; }
+  $$('.scr').forEach(s => s.classList.toggle('on', s.id === id)); cur = id;
+  $$('#jump button').forEach(b => b.classList.toggle('on', b.dataset.go === id));
+  views.forEach(v => v.fit && v.fit());
+}
+document.addEventListener('click', e => { const b = e.target.closest('[data-go]'); if (b) go(b.dataset.go); });
+let matchStarted = false;
+function versus() {
+  const o = OPP[gi]; $('#vsOpp').src = portraits[o.id]; $('#pMarco').src = portraits[o.id]; $('#oppName').textContent = o.name; $('#oppSub').innerHTML = `<span class="num">${o.elo}</span> · ${o.style}`; $('#vsName').textContent = o.name; $('#vsElo').textContent = o.elo + ' · ' + o.style;
+  const v = $('#vs'); v.classList.add('on'); requestAnimationFrame(() => requestAnimationFrame(() => v.classList.add('go')));
+  setTimeout(() => { matchStarted = true; go('match'); game.intro(); v.classList.remove('on', 'go'); }, RM ? 300 : 1900);
+}
+
+/* ---------- home ---------- */
+function initHome() {
+  homeStage = new Stage($('#glHome'), { dist: 9.2, look: 1.1 }); homeStage.set(OPP[3], true); homeStage.active = () => cur === 'home';
+  const vals = [0,.1,.2,.1,.3,.4,.5,.4,.6,.8,.9,1.1,1.2,1,1.3,1.5,1.6,1.8,1.4,1.5,1.3,1.2,-.8,-1.2,-1.5,-1.9,-2.3,-2.6,-3,-3.4,-3.9,-4.3,-4.8,-5];
+  $('#miniRib').setAttribute('d', vals.map((v, i) => (i ? 'L' : 'M') + (i / 33 * 118 + 1).toFixed(1) + ' ' + (11 - v * 1.8).toFixed(1)).join(''));
+}
+
+/* ---------- gallery ---------- */
+let gi = 3;
+function initGallery() {
+  galStage = new Stage($('#glGal'), { dist: 10.4, look: 1.05, fov: 25 }); galStage.active = () => cur === 'gallery';
+  $('#roster').innerHTML = OPP.map((o, i) => `<button data-i="${i}" style="--acc:${o.acc}" aria-label="${o.name}"><img src="${portraits[o.id]}" alt=""><span>${o.elo}</span></button>`).join('');
+  $('#roster').addEventListener('click', e => { const b = e.target.closest('button'); if (b) showOpp(+b.dataset.i); });
+  $('#prev').onclick = () => showOpp((gi + 4) % 5); $('#next').onclick = () => showOpp((gi + 1) % 5);
+  showOpp(gi, true);
+}
+function showOpp(i, instant) {
+  gi = i; const o = OPP[i], first = o.name.split(' ')[0];
+  galStage.set(o, instant); $('#galSpot').style.setProperty('--sp', o.sp); $('#gallery').style.setProperty('--acc', o.acc);
+  $$('#roster button').forEach((b, k) => b.classList.toggle('on', k === i));
+  $('#oName').textContent = o.name; $('#oStyle').textContent = o.style; $('#oStyle').style.color = o.acc; $('#oElo').textContent = o.elo; $('#oDesc').textContent = o.desc;
+  $('#oMeters').innerHTML = ['Attack', 'Tactics', 'Solidity', 'Patience'].map((l, k) => `<div class="mt">${l}<div>${Array.from({ length: 10 }, (_, j) => `<i class="${j < o.st[k] ? 'f' : ''}"></i>`).join('')}</div></div>`).join('');
+  $('#oRec').innerHTML = [['Wins', o.rec[0]], ['Losses', o.rec[1]], ['Draws', o.rec[2]]].map(([l, v]) => `<div><b class="num">${v}</b><small>${l}</small></div>`).join('');
+  $('#oNoticeImg').src = portraits[o.id]; $('#oNoticeK').textContent = `What ${first} has noticed`; $('#oNotice').textContent = o.note;
+  $('#oGo').textContent = `Challenge ${first}`;
+}
+
+/* ---------- game ---------- */
+const START = 'r1bq1rk1/ppp2ppp/2np1n2/2b1p3/2B1P3/2PP1N2/PP3PPP/RNBQ1RK1';
+const G = { b: null, hist: [], sel: null, legal: [], held: null, busy: false, level: 1, clk: { w: 832, b: 861 }, turn: 'w', last: ['d7', 'd6'], moves: ['1.e4','e5','2.Nf3','Nc6','3.Bc4','Bc5','4.c3','Nf6','5.d3','O-O','6.O-O','d6'], n: 7 };
+const LV = ['Subtle', 'Guided', 'Direct'];
+function initGame() {
+  game = new Board3D($('#glGame'), { elev: .84, top: 156, bot: 166, wisp: true, fov: 28, wide: 2.1 }); game.active = () => cur === 'match';
+  G.b = parseFen(START); game.setPosition(G.b); lastMarks(); renderMoves();
+  game.onSquare = onSquare;
+  $('#lvl').onclick = () => { G.level = (G.level + 1) % 3; $('#lvlT').textContent = 'Coached · ' + LV[G.level]; toast(['Subtle: a nudge, only for blunders', 'Guided: questions that make you look', 'Direct: clear explanations and better moves'][G.level]); if (G.held) coachHeld(); };
+  $('#aBack').onclick = takeback; $('#aHint').onclick = hint; $('#aFlip').onclick = () => { const r0 = game.root.rotation.y; tween(800, p => game.root.rotation.y = r0 + Math.PI * ease(p)); };
+  $('#aMore').onclick = () => toast('Full move list opens here');
+  $('#moreBtn').onclick = () => $('#more').classList.add('on');
+  $('#more').onclick = e => { const b = e.target.closest('[data-m]'); if (e.target.id === 'more' || (b && b.dataset.m === 'close')) $('#more').classList.remove('on'); if (b && b.dataset.m === 'draw') { $('#more').classList.remove('on'); toast(`${OPP[gi].name.split(' ')[0]} declines the draw.`); } if (b && b.dataset.m === 'resign') { $('#more').classList.remove('on'); go('review'); } };
+  setInterval(() => { if (cur !== 'match' || G.held) return; G.clk[G.turn] = Math.max(0, G.clk[G.turn] - 1); paintClocks(); }, 1000);
+}
+const fmt = s => Math.floor(s / 60) + ':' + String(s % 60).padStart(2, '0');
+function paintClocks() { $('#clkW').textContent = fmt(G.clk.w); $('#clkB').textContent = fmt(G.clk.b); $('#clkW').classList.toggle('on', G.turn === 'w'); $('#clkB').classList.toggle('on', G.turn === 'b'); }
+function renderMoves(pending) {
+  const items = G.moves.slice(-8).map((m, i, a) => `<span class="${i === a.length - 1 && !pending ? 'l' : ''}">${m}</span>`);
+  if (pending) items.push(`<span class="h">${pending}</span>`);
+  $('#mv').innerHTML = items.join('');
+}
+function lastMarks() { game.clear(['last']); if (G.last) G.last.forEach(s => game.mark(s, 'last')); }
+function deselect() { if (G.sel) game.liftTo(G.sel, TOP, 200); G.sel = null; G.legal = []; game.clear(['sel', 'dot']); }
+function onSquare(sq) {
+  if (G.busy || G.held || G.turn !== 'w') return;
+  const m = G.legal.find(x => x.to === sq);
+  if (G.sel && m) { const from = G.sel; G.sel = null; G.legal = []; game.clear(['sel', 'dot']); return tryMove(m, from); }
+  if (G.b[sq] && G.b[sq][0] === 'w' && sq !== G.sel) {
+    deselect(); G.sel = sq; G.legal = gen(G.b, 'w').filter(x => x.from === sq && !(x.cap && x.cap[1] === 'K'));
+    game.liftTo(sq, TOP + .22); game.mark(sq, 'sel'); G.legal.forEach(x => game.dot(x.to, !!x.cap));
+  } else deselect();
+}
+function tryMove(m) {
+  game.pieces[m.from].position.y = TOP;
+  G.busy = true;
+  setTimeout(() => {
+    const after = apply(G.b, m);
+    const mine = -nega(after, 'b', 2, -1e9, 1e9);
+    const best = bestMove(G.b, 'w', 3).v;
+    const loss = best - mine;
+    const thr = [3, 1.8, 1.4][G.level];
+    if (loss >= thr) {
+      const rep = bestMove(after, 'b', 2).m;
+      const victim = rep && rep.cap ? rep.to : m.to;
+      G.held = { m, victim, att: attackersOf(after, victim, 'b'), def: defendersOf(after, victim, 'w'), piece: after[victim], shown: false };
+      G.busy = false; renderMoves(`${G.n}.${san(m)}?`);
+      game.hoverOver(m.from, m.to); game.mark(m.to, 'held');
+      game.wTarget = sqPos(m.to, 2).add(new T.Vector3(.9, 0, .3));
+      coachHeld();
+    } else { G.busy = false; commit(m); }
+  }, 30);
+}
+function coachUp(k, s, html, btns) {
+  $('#cK').textContent = k; $('#cS').textContent = s; $('#cT').innerHTML = html;
+  $('#cR').innerHTML = btns.map(([cls, txt, id]) => `<button class="${cls}" data-c="${id}">${txt}</button>`).join('');
+  $('#coach').classList.add('up'); $('#act').classList.add('low'); $('#meCap').classList.add('low');
+}
+function coachDown() { $('#coach').classList.remove('up'); $('#act').classList.remove('low'); $('#meCap').classList.remove('low'); $('#lab').classList.remove('on'); }
+$('#cR').addEventListener('click', e => { const b = e.target.closest('[data-c]'); if (!b) return; ({ re: reconsider, show: showMe, any: playAnyway, ok: () => { coachDown(); game.wTarget = game.wHome.clone(); game.clear(['hint']); game.clearFx(); }, tb: () => { coachDown(); takeback(); }, reveal: revealHint })[b.dataset.c](); });
+const pn = sq => NAMES[(G.held && G.held.piece || G.b[sq] || 'xP')[1]];
+function coachHeld() {
+  const h = G.held, nm = NAMES[h.piece[1]], A = h.att.length, D = h.def.length, lv = G.level;
+  const list = h.att.map(s => `${NAMES[(G.held.m.to === s ? 'wP' : apply(G.b, h.m)[s])[1]]} on ${s}`);
+  if (lv === 0) coachUp('Coach', 'Subtle', `Take another look at <b>${h.victim}</b> before you let go.`, [['btn-em', 'Reconsider', 're'], ['btn-txt', 'Play anyway', 'any']]);
+  if (lv === 1) coachUp('Coach', 'Move held · Guided', h.shown ? `<span class="c">${A} attacker${A > 1 ? 's' : ''}</span> (${list.join(', ')}) and <span class="g">${D} defender${D === 1 ? '' : 's'}</span>. Your ${nm} would be lost.` : `Before you let go: how many Black pieces attack <b>${h.victim}</b>, and how many of yours defend it?`, h.shown ? [['btn-em', 'Reconsider', 're'], ['btn-txt', 'Play anyway', 'any']] : [['btn-em', 'Reconsider', 're'], ['btn-line', 'Show me', 'show'], ['btn-txt', 'Play anyway', 'any']]);
+  if (lv === 2) { coachUp('Coach', 'Move held · Direct', `${san(h.m)} loses your ${nm}: <span class="c">${list.join(', ')}</span> attack ${h.victim}, and only <span class="g">${D}</span> of your pieces defend it.`, [['btn-em', 'Reconsider', 're'], ['btn-txt', 'Play anyway', 'any']]); if (!h.shown) showMe(); }
+}
+function showMe() {
+  const h = G.held; h.shown = true; game.clearFx();
+  h.att.forEach((s, i) => { game.beam(s, h.victim, 0xFF7D5C, i * 180); game.mark(s, 'att'); });
+  h.def.forEach((s, i) => { game.beam(s, h.victim, 0x5CF2C0, 300 + i * 180); game.mark(s, 'def'); });
+  setTimeout(() => { const [x, y] = game.project(h.victim, 1.7); const l = $('#lab'); l.style.left = x + 'px'; l.style.top = y + 'px'; l.innerHTML = `<span class="c">${h.att.length} attack</span> · <span class="g">${h.def.length} defend${h.def.length === 1 ? 's' : ''}</span>`; l.classList.add('on'); }, 700);
+  if (G.level === 1) coachHeld();
+}
+function reconsider() {
+  const h = G.held; G.held = null; game.clear(['held', 'att', 'def']); game.clearFx(); $('#lab').classList.remove('on');
+  game.dropHover(true, () => {}); game.wTarget = game.wHome.clone(); renderMoves();
+  const undeveloped = [['b1', 'N'], ['g1', 'N'], ['c1', 'B'], ['f1', 'B']].filter(([s, t]) => G.b[s] === 'w' + t).map(([s, t]) => `${NAMES[t]} on ${s}`);
+  coachUp('Coach', 'Good call', undeveloped.length ? `Your ${undeveloped.join(' and ')} ${undeveloped.length > 1 ? 'are' : 'is'} still at home. Which one wants to join the game?` : 'Look for a move that keeps every piece protected.', [['btn-line', 'Got it', 'ok']]);
+  undeveloped.length && [['b1'], ['c1'], ['g1'], ['f1']].forEach(([s]) => { if (undeveloped.some(u => u.endsWith(s))) game.mark(s, 'hint'); });
+}
+function playAnyway() {
+  const h = G.held; G.held = null; game.clear(['held', 'att', 'def']); game.clearFx(); $('#lab').classList.remove('on'); coachDown(); game.wTarget = game.wHome.clone();
+  G.busy = true; game.dropHover(false, () => { G.busy = false; finishMove(h.m, true); });
+}
+function commit(m) { G.busy = true; game.move(m.from, m.to, () => { G.busy = false; finishMove(m); }); }
+function finishMove(m, risky) {
+  G.hist.push({ b: G.b, last: G.last, moves: G.moves.slice(), n: G.n });
+  G.b = apply(G.b, m); G.last = [m.from, m.to]; lastMarks(); game.clear(['hint']);
+  G.moves.push(`${G.n}.${san(m)}`); renderMoves(); G.turn = 'b'; paintClocks();
+  $('#oppCap').classList.add('think'); $('#oppSub').innerHTML = 'thinking…';
+  setTimeout(() => {
+    const r = bestMove(G.b, 'b', 3, .12).m; $('#oppCap').classList.remove('think'); $('#oppSub').innerHTML = `<span class="num">${OPP[gi].elo}</span> · ${OPP[gi].style}`;
+    if (!r) return;
+    game.move(r.from, r.to, () => {
+      G.b = apply(G.b, r); G.last = [r.from, r.to]; lastMarks(); G.moves.push(san(r)); G.n++; renderMoves(); G.turn = 'w'; paintClocks();
+      if (risky && r.cap) coachUp('Coach', 'That cost you', `${OPP[gi].name.split(' ')[0]} took your ${NAMES[r.cap[1]]}. Takebacks are on in coached games. Want to try that position again?`, [['btn-em', 'Take back', 'tb'], ['btn-txt', 'Play on', 'ok']]);
+    });
+  }, 900 + Math.random() * 700);
+}
+function takeback() {
+  if (G.busy || G.held || !G.hist.length) return toast(G.hist.length ? 'Wait for Marco' : 'Nothing to take back yet');
+  const s = G.hist.pop(); G.b = s.b; G.last = s.last; G.moves = s.moves; G.n = s.n; G.turn = 'w';
+  deselect(); game.setPosition(G.b); lastMarks(); renderMoves(); paintClocks(); game.clearFx(); toast('Position restored');
+}
+function hint() {
+  if (G.busy || G.held || G.turn !== 'w') return;
+  const m = bestMove(G.b, 'w', 3).m; if (!m) return; G.hintMove = m;
+  game.clear(['hint']); game.mark(m.from, 'hint'); game.wTarget = sqPos(m.from, 1.9).add(new T.Vector3(.7, 0, .2));
+  coachUp('Coach', 'Hint', G.level === 2 ? `Look at your <b>${NAMES[m.piece[1]]} on ${m.from}</b>. It has a strong move.` : `Your <b>${NAMES[m.piece[1]]}</b> could do more. Where would it be happiest?`, [['btn-line', 'Show the move', 'reveal'], ['btn-txt', 'I’ll find it', 'ok']]);
+}
+function revealHint() { const m = G.hintMove; game.beam(m.from, m.to, 0x5CF2C0); game.mark(m.to, 'hint'); coachUp('Coach', 'Hint', `<b>${san(m)}</b>. ${m.cap ? 'It wins material.' : 'It improves your worst-placed piece.'}`, [['btn-line', 'Got it', 'ok']]); }
+
+/* ---------- review ---------- */
+const MOM = [
+  { n: 1, mv: 7, kind: 'Good habit · move 7', col: '#5CF2C0', fen: START, played: ['b1', 'd2'], pl: 'You played Nbd2', better: null,
+    t: 'You developed your last knight instead of moving a piece twice. That’s the opening habit we’ve been working on.' },
+  { n: 2, mv: 18, kind: 'Missed chance · move 18', col: '#E6C27A', fen: 'r4rk1/pp3ppp/2qpb3/3Np3/4P3/1B6/PPP2PPP/R2Q1RK1', played: ['c2', 'c4'], pl: 'You played c4', better: ['d5', 'e7'], bl: 'Better · Ne7+', fork: ['g8', 'c6'],
+    t: 'c4 protects your knight, which is sensible. But a check was available, and checks come first.', tb: 'Ne7+ attacks the king and the queen at once, a <span class="chip">fork</span>. Once the king steps aside, Nxc6 wins the queen.' },
+  { n: 3, mv: 23, kind: 'Turning point · move 23', col: '#FF7D5C', fen: 'r4rk1/pp3ppp/2qp4/4p3/2P1P3/1B6/PP3PPP/R2Q1RK1', played: ['d1', 'f3'], pl: 'You played Qf3', better: ['d1', 'd3'], bl: 'Better · Qd3', guard: 'b3',
+    t: 'After Qf3 your bishop on b3 has no defender. Tomasz answered Qb6, hitting b3 and f2 together.', tb: 'Qd3 keeps an eye on the bishop along the third rank, so Qb6 no longer wins anything.' }
+];
+const ADV = [0,.1,.2,.1,.3,.4,.5,.4,.6,.8,.9,1.1,1.2,1,1.3,1.5,1.6,1.8,1.4,1.5,1.3,1.2,-.8,-1.2,-1.5,-1.9,-2.3,-2.6,-3,-3.4,-3.9,-4.3,-4.8,-5];
+let mi = 1, view = 'better';
+function initReview() {
+  rev = new Board3D($('#glRev'), { elev: 1.0, top: 4, bot: 4, fov: 28 }); rev.active = () => cur === 'review';
+  const rib = $('#rib'), W = 358, H = 100, cy = 54, sc = 8;
+  const x = i => (i / 33) * (W - 8) + 4, y = v => cy - v * sc;
+  const line = ADV.map((v, i) => `${i ? 'L' : 'M'}${x(i).toFixed(1)} ${y(v).toFixed(1)}`).join('');
+  rib.innerHTML = `<svg viewBox="0 0 ${W} ${H}" preserveAspectRatio="none" aria-hidden="true">
+    <defs><linearGradient id="ga" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#E6C27A" stop-opacity=".45"/><stop offset=".5" stop-color="#E6C27A" stop-opacity="0"/><stop offset=".5" stop-color="#FF7D5C" stop-opacity="0"/><stop offset="1" stop-color="#FF7D5C" stop-opacity=".45"/></linearGradient>
+    <clipPath id="up"><rect x="0" y="0" width="${W}" height="${cy}"/></clipPath><clipPath id="dn"><rect x="0" y="${cy}" width="${W}" height="${H}"/></clipPath>
+    <filter id="gl"><feGaussianBlur stdDeviation="2.5"/></filter></defs>
+    <line x1="0" x2="${W}" y1="${cy}" y2="${cy}" stroke="rgba(255,255,255,.12)" stroke-dasharray="2 4"/>
+    <path d="${line}L${x(33)} ${cy}L${x(0)} ${cy}Z" fill="url(#ga)"/>
+    <path d="${line}" fill="none" stroke="#E6C27A" stroke-width="5" opacity=".35" filter="url(#gl)" clip-path="url(#up)"/>
+    <path d="${line}" fill="none" stroke="#FF7D5C" stroke-width="5" opacity=".35" filter="url(#gl)" clip-path="url(#dn)"/>
+    <path d="${line}" fill="none" stroke="#F7E7C4" stroke-width="1.8" clip-path="url(#up)"/>
+    <path d="${line}" fill="none" stroke="#FFB39E" stroke-width="1.8" clip-path="url(#dn)"/>
+    <line id="scrub" x1="0" x2="0" y1="0" y2="${H}" stroke="rgba(255,255,255,.5)"/>
+  </svg><span class="ax" style="top:24px">You better</span><span class="ax" style="bottom:2px">Tomasz better</span>` +
+  MOM.map((m, i) => `<button class="pin" data-i="${i}" style="left:${(x(m.mv - 1) / W * 100).toFixed(1)}%;top:${Math.max(0, y(ADV[m.mv - 1]) - 40)}px;background:${m.col};color:${m.col}" aria-label="Moment ${m.n}"><span style="color:#0b0b0b">${m.n}</span></button>`).join('');
+  rib.addEventListener('click', e => { const b = e.target.closest('.pin'); if (b) showMoment(+b.dataset.i); });
+  $('#sPlayed').onclick = () => { view = 'played'; showMoment(mi); }; $('#sBetter').onclick = () => { view = 'better'; showMoment(mi); };
+  $('#mNext').onclick = () => { view = MOM[(mi + 1) % 3].better ? 'better' : 'played'; showMoment((mi + 1) % 3); };
+  $('#mSave').onclick = () => toast('Saved to Revisit · Coach tab');
+  showMoment(1);
+}
+let revTimer;
+function showMoment(i) {
+  mi = i; const m = MOM[i]; if (!m.better) view = 'played';
+  $$('.rib .pin').forEach((p, k) => p.classList.toggle('on', k === i));
+  const sx = (m.mv - 1) / 33 * 350 + 4; $('#scrub').setAttribute('x1', sx); $('#scrub').setAttribute('x2', sx);
+  $('#mK').textContent = m.kind; $('#mK').style.color = m.col; $('#mN').textContent = `${i + 1} of 3`;
+  $('#sPlayed').textContent = m.pl; $('#sBetter').textContent = m.bl || 'Engine agrees';
+  $('#sPlayed').classList.toggle('on', view === 'played'); $('#sBetter').classList.toggle('on', view === 'better'); $('#sBetter').disabled = !m.better; $('#sBetter').style.opacity = m.better ? 1 : .45;
+  $('#mT').innerHTML = view === 'better' ? m.tb : m.t;
+  $('#mNext').textContent = i < 2 ? `Next · move ${MOM[i + 1].mv}` : 'Back to first moment';
+  clearTimeout(revTimer); rev.clear(); rev.clearFx();
+  const b = parseFen(m.fen); rev.setPosition(b);
+  const mv = view === 'better' ? m.better : m.played, col = view === 'better' || i === 0 ? 0x5CF2C0 : 0xFF7D5C;
+  revTimer = setTimeout(() => {
+    rev.beam(mv[0], mv[1], col);
+    revTimer = setTimeout(() => rev.move(mv[0], mv[1], () => {
+      rev.mark(mv[0], 'last'); rev.mark(mv[1], 'last');
+      if (view === 'better' && m.fork) m.fork.forEach((s, k) => { rev.beam(mv[1], s, 0xFF7D5C, 150 + k * 220); rev.mark(s, 'att'); });
+      if (view === 'better' && m.guard) { rev.beam(mv[1], m.guard, 0x5CF2C0, 150); rev.mark(m.guard, 'def'); }
+      if (view === 'played' && m.guard) rev.mark(m.guard, 'att');
+    }), 650);
+  }, 350);
+}
+
+/* ---------- boot ---------- */
+function fitPhone() { const p = $('#phone'); if (innerWidth <= 820) { p.style.transform = ''; return; } p.style.transform = `scale(${Math.min(1, (innerHeight - 40) / 844)})`; }
+addEventListener('resize', fitPhone); fitPhone();
+makePortraits();
+['pDana', 'pDana2', 'vsMe'].forEach(id => $('#' + id).src = portraits.dana); $('#pMarco').src = portraits.marco;
+initHome();
+let lt = performance.now();
+function loop(now) {
+  const dt = Math.min(.05, (now - lt) / 1000), t = now / 1000; lt = now;
+  for (let i = tweens.length - 1; i >= 0; i--) { const w = tweens[i], p = Math.min(1, (now - w.t0) / w.ms); if (p < 0) continue; w.fn(p, p); if (p >= 1) { tweens.splice(i, 1); w.done && w.done(); } }
+  views.forEach(v => { if (v.active && v.active()) v.frame(dt, t); });
+  requestAnimationFrame(loop);
+}
+requestAnimationFrame(loop);
+const h = location.hash.slice(1); if (['gallery', 'review'].includes(h)) go(h); if (h === 'match') { matchStarted = true; go('match'); }
+setTimeout(() => $('#boot').classList.add('off'), 150);
+window.CM = { go, tap: sq => game && game.onSquare(sq) };
+}
+</script>
+</body>
+</html>
