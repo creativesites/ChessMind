@@ -8,6 +8,8 @@ android { namespace = "app.chessmind.core.testing" }
 dependencies {
     api(project(":core:auth"))
     api(project(":core:datastore"))
+    api(project(":core:data"))
+    api(project(":core:engine"))
     api(libs.junit)
     api(libs.kotlinx.coroutines.test)
 }

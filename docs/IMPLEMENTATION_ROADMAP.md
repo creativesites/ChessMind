@@ -1,6 +1,6 @@
 # ChessMind — Implementation Roadmap
 
-Status: **M1 (engineering foundation) in progress.** See "Current status" below.
+Status: **M1 (engineering foundation) in progress; chess core (M2 engine spike, M3 2D board, the first M4 slice) implemented early, per the product guide's priorities.** See "Current status" below.
 
 ## Status vocabulary (used in every milestone report)
 
@@ -109,7 +109,7 @@ M0 → M1 → M2 → M3 ─┐
 
 M3 and M4 overlap: M4 can start on Board2D while Board3D finishes.
 
-## Current status (M1 in progress)
+## Current status (M1 in progress, chess core started)
 
 | Area | Designed | Implemented | Tested | Integrated | Production-ready |
 |---|---|---|---|---|---|
@@ -118,8 +118,12 @@ M3 and M4 overlap: M4 can start on Board2D while Board3D finishes.
 | `shared/chess` rules library (moves, FEN, SAN, PGN, draws, board facts) | ✅ | ✅ | ✅ perft + unit tests | — | — |
 | Android: build-logic, modules, design system | ✅ | ✅ | Partly (no screenshot tests yet) | — | — |
 | Android: onboarding O1–O6, account (email, Google, reset, verification), Home, Play gallery, Coach/Games empty states, Settings | ✅ | ✅ | ✅ view-model tests | — (needs Firebase project) | — |
-| Android: Board2D (static, marks, arrows, held move, screen-reader text) | ✅ | ✅ | Partly | — | — |
-| Android: playable games, Board3D | ✅ | — | — | — | — |
+| Android: Board2D (tap and drag, legal moves, promotion, check, last-move animation, flip, TalkBack per square) | ✅ | ✅ | Partly (renders; no gesture tests yet) | — | — |
+| On-device Stockfish 19 (NDK build script, own process, UCI wrapper, NNUE install, idle shutdown) | ✅ | ✅ | ✅ wrapper tests, plus real-engine test in CI | — (not yet run on a physical device) | — |
+| Bot policy v0: five personalities, softmax over centipawn loss, style re-ranking, lapses, human think time (`shared/chess`) | ✅ | ✅ | ✅ unit tests | — | — (**ratings uncalibrated**, shown as "provisional") |
+| Coached match vs AI: pre-game sheet, versus intro, clocks with increment, takeback, staged hint, draw offer/claim, resign, game over, resume | ✅ | ✅ | ✅ view-model tests + renders | — | — |
+| Games tab (local records, filters, resume, replay) | ✅ | ✅ | ✅ repository tests + renders | — (Firestore sync with backend) | — |
+| Held-move coaching ("Think before you move"), review, rated games, Board3D | ✅ | — | — | — | — |
 | Backend `chessmind-api` skeleton (ID token, App Check, idempotency, logging, `/v1/me`) | ✅ | ✅ | ✅ | — (not deployed) | — |
 | Firestore + RTDB + Storage rules | ✅ | ✅ | ✅ emulator tests | — | — |
 | CI (GitHub Actions: chess, Android, backend, rules, secret scan) | ✅ | ✅ | First run on push | — | — |
@@ -136,6 +140,18 @@ M3 and M4 overlap: M4 can start on Board2D while Board3D finishes.
 - Move UI copy from Kotlin `Copy` objects to string resources before localisation.
 - Age policy (Q-S1) is not implemented in sign-up yet.
 
+### Chess core: next steps
+
+- Run on physical devices: engine start time, the 98 MB net copy on first match, memory, and the 150 ms held-move check
+  budget (M2 spike exit criteria).
+- Held-move coaching ("Think before you move", G2/G3) on the engine already in the app. Then review (R1) using
+  per-move evaluations.
+- Move the NNUE net into a Play Asset Delivery pack, so the base APK stays small and the engine is the optional offline
+  pack the architecture describes.
+- Calibration harness for the bot policy (§7 of CHESS_ENGINE_ARCHITECTURE.md). Until it passes, ratings stay
+  "provisional".
+- Gesture tests for Board2D (tap, drag, promotion) in instrumented tests.
+
 ### Defaults taken to start M1
 
 | Question | Default applied |
@@ -144,6 +160,9 @@ M3 and M4 overlap: M4 can start on Board2D while Board3D finishes.
 | Q-P1 email verification | Sign-up sends a link; Home asks the player to confirm. AI play is open; online play will require it (enforced by the API in M6). |
 | AD-2 backend language | Kotlin + Ktor, sharing `shared/chess` with the app |
 | Q-G1 region, Q-S1 age policy | Still open: nothing built depends on them yet |
+| Q-P8 32-bit devices | armeabi-v7a Stockfish is built too (it adds 0.4 MB compressed) |
+| Stockfish version | 19 (`sf_19`); the net ships inside the APK until the asset pack exists |
+| Bot strength model | Option C (MultiPV + softmax) first, as planned; the Maia-like model comes later |
 
 ## Decisions that were needed before M1 (see defaults above)
 

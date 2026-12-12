@@ -28,6 +28,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
@@ -55,7 +56,11 @@ import app.chessmind.designsystem.PageTitle
 import app.chessmind.designsystem.Pill
 import app.chessmind.designsystem.Segmented
 import app.chessmind.designsystem.SpotBackground
+import app.chessmind.model.MatchSetup
 import app.chessmind.model.Opponent
+import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.compose.runtime.saveable.rememberSaveable
 import app.chessmind.model.Opponents
 import kotlinx.coroutines.launch
 
@@ -64,10 +69,15 @@ private enum class PlayTab(val label: String) { AI("AI opponents"), ONLINE("Onli
 /** Play tab: the AI opponent gallery (prototype "gallery") and an Online placeholder until M6. */
 @Composable
 fun PlayScreen(
-    onChallenge: (Opponent) -> Unit,
+    onStartMatch: (MatchSetup) -> Unit,
     initialOpponentId: String? = null,
     startOnline: Boolean = false,
+    openSetup: Boolean = false,
+    viewModel: PlayViewModel = hiltViewModel(),
 ) {
+    val coachLevel by viewModel.coachLevel.collectAsStateWithLifecycle()
+    var setupFor by rememberSaveable { mutableStateOf(if (openSetup) initialOpponentId else null) }
+    val onChallenge: (Opponent) -> Unit = { setupFor = it.id }
     var tab by remember { mutableIntStateOf(if (startOnline) 1 else 0) }
     val start = Opponents.all.indexOfFirst { it.id == initialOpponentId }.coerceAtLeast(0)
     val pager = rememberPagerState(initialPage = start) { Opponents.all.size }
@@ -115,6 +125,9 @@ fun PlayScreen(
             Spacer(Modifier.height(110.dp))
         }
     }
+    setupFor?.let(Opponents::byId)?.let { o ->
+        PreGameSheet(o, coachLevel, onStart = { setupFor = null; onStartMatch(it) }, onDismiss = { setupFor = null })
+    }
 }
 
 @Composable
@@ -146,7 +159,8 @@ private fun OpponentSheet(o: Opponent, onChallenge: (Opponent) -> Unit) {
         Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
             Text(o.style, style = CmType.Strong.copy(color = accent))
             Text("${o.rating}", style = CmType.Number.copy(color = CmColors.Gold))
-            Text("calibrated", style = CmType.Small)
+            // Ratings are targets until the calibration pipeline signs them off (CHESS_ENGINE_ARCHITECTURE.md §7).
+            Text("provisional", style = CmType.Small)
         }
         Text(o.description, style = CmType.Lead)
         Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {

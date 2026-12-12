@@ -19,6 +19,10 @@ android {
         versionName = "0.1.0"
     }
     buildFeatures.buildConfig = true
+    // Stockfish is an executable packaged as libstockfish.so. It must be extracted to nativeLibraryDir to be run, and
+    // the NNUE net is stored uncompressed so it copies out quickly (core/engine).
+    packaging.jniLibs.useLegacyPackaging = true
+    androidResources.noCompress += "nnue"
     buildTypes {
         release {
             isMinifyEnabled = true
@@ -33,10 +37,13 @@ dependencies {
     implementation(project(":core:common"))
     implementation(project(":core:auth"))
     implementation(project(":core:datastore"))
+    implementation(project(":core:engine"))
+    implementation(project(":core:data"))
     implementation(project(":feature:onboarding"))
     implementation(project(":feature:auth"))
     implementation(project(":feature:home"))
     implementation(project(":feature:play"))
+    implementation(project(":feature:match"))
     implementation(project(":feature:coach"))
     implementation(project(":feature:history"))
     implementation(project(":feature:settings"))

@@ -33,4 +33,13 @@ object CmIcons {
     val Settings = icon("settings", "M4 6h10M18 6h2M4 12h4M12 12h8M4 18h12M20 18h0", "M14 6a2 2 0 1 0 4 0a2 2 0 1 0 -4 0", "M8 12a2 2 0 1 0 4 0a2 2 0 1 0 -4 0", "M16 18a2 2 0 1 0 4 0a2 2 0 1 0 -4 0")
     val Check = icon("check", "M5 12.5 10 17.5 19 7.5", stroke = 2.2f)
     val Google = icon("google", "M22 12a10 10 0 1 1-10-10", "M12 12h8", stroke = 2.4f)
+    val ChevronDown = icon("chevron-down", "m6 9 6 6 6-6")
+    val More = icon("more", "M5 12h.01M12 12h.01M19 12h.01", stroke = 3.2f)
+    val Takeback = icon("takeback", "M9 14 4 9l5-5", "M4 9h11a5 5 0 0 1 0 10h-3")
+    val Layers = icon("layers", "M12 3 3 8l9 5 9-5zM3 16l9 5 9-5M3 12l9 5 9-5")
+    val Moves = icon("moves", "M4 7h16M4 12h16M4 17h10")
+    val Draw = icon("draw", "M7 11h10M7 15h10", "M12 3a9 9 0 1 0 0 18a9 9 0 1 0 0-18")
+    val Flip = icon("flip", "M20 11a8 8 0 0 0-14.9-3M4 4v4h4M4 13a8 8 0 0 0 14.9 3M20 20v-4h-4")
+    val Resign = icon("resign", "M5 21V4h11l-2 4 2 4H5")
+    val Close = icon("close", "M6 6l12 12M18 6 6 18")
 }

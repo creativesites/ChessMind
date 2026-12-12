@@ -11,6 +11,7 @@ import app.chessmind.model.UserPreferences
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.test.TestDispatcher
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
@@ -94,4 +95,36 @@ class FakeAuthRepository(initial: AuthUser? = null) : AuthRepository {
 class MainDispatcherRule(val dispatcher: TestDispatcher = UnconfinedTestDispatcher()) : TestWatcher() {
     override fun starting(description: Description) = Dispatchers.setMain(dispatcher)
     override fun finished(description: Description) = Dispatchers.resetMain()
+}
+
+class FakeGameRepository : app.chessmind.data.GameRepository {
+    val saved = MutableStateFlow<Map<String, app.chessmind.data.GameRecord>>(emptyMap())
+    var cleared = 0
+    override val games = saved.map { m -> m.values.sortedByDescending { it.updatedAt } }
+    override suspend fun get(id: String) = saved.value[id]
+    override suspend fun save(record: app.chessmind.data.GameRecord) { saved.value = saved.value + (record.id to record) }
+    override suspend fun delete(id: String) { saved.value = saved.value - id }
+    override suspend fun clear() { cleared++; saved.value = emptyMap() }
+}
+
+/**
+ * Engine stand-in. By default ranks every legal move equally (score 0), so bots play a legal move; set [respond] to
+ * script specific analyses, or [failure] to simulate a device without an engine.
+ */
+class FakeEngineGateway : app.chessmind.engine.EngineGateway {
+    var failure: app.chessmind.engine.EngineUnavailableException? = null
+    var calls = 0
+    var respond: (app.chessmind.chess.Game) -> List<app.chessmind.chess.bot.Candidate> = { g ->
+        g.position.legalMoves().take(4).mapIndexed { i, m ->
+            app.chessmind.chess.bot.Candidate(m, app.chessmind.chess.uci.UciScore.Cp(0), i + 1)
+        }
+    }
+
+    override suspend fun analyse(game: app.chessmind.chess.Game, limits: app.chessmind.chess.bot.SearchLimits): app.chessmind.engine.EngineAnalysis {
+        calls++
+        failure?.let { throw it }
+        return app.chessmind.engine.EngineAnalysis(respond(game), limits.depth)
+    }
+
+    override suspend fun newGame() {}
 }

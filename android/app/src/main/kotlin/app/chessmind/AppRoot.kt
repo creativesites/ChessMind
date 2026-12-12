@@ -33,16 +33,20 @@ import app.chessmind.feature.auth.AccountMode
 import app.chessmind.feature.auth.AccountStep
 import app.chessmind.feature.coach.CoachScreen
 import app.chessmind.feature.history.GamesScreen
+import app.chessmind.feature.history.ReplayRoute
+import app.chessmind.feature.history.ReplayScreen
 import app.chessmind.feature.home.HomeScreen
+import app.chessmind.feature.match.MatchRoute
+import app.chessmind.feature.match.MatchScreen
 import app.chessmind.feature.onboarding.OnboardingScreen
 import app.chessmind.feature.play.PlayScreen
 import app.chessmind.feature.settings.SettingsScreen
-import app.chessmind.model.Opponent
+import app.chessmind.model.MatchSetup
 import kotlinx.coroutines.launch
 import kotlinx.serialization.Serializable
 
 @Serializable data object HomeRoute
-@Serializable data class PlayRoute(val opponentId: String? = null, val online: Boolean = false)
+@Serializable data class PlayRoute(val opponentId: String? = null, val online: Boolean = false, val openSetup: Boolean = false)
 @Serializable data object CoachRoute
 @Serializable data object GamesRoute
 @Serializable data object SettingsRoute
@@ -89,7 +93,8 @@ private fun MainShell() {
         dest?.hasRoute<GamesRoute>() == true -> 3
         else -> 0
     }
-    val showDock = dest?.hasRoute<SettingsRoute>() != true
+    val showDock = dest?.hasRoute<SettingsRoute>() != true && dest?.hasRoute<MatchRoute>() != true &&
+        dest?.hasRoute<ReplayRoute>() != true
 
     fun tab(route: Any) = nav.navigate(route) {
         popUpTo(nav.graph.findStartDestination().id) { saveState = true }
@@ -97,10 +102,8 @@ private fun MainShell() {
         restoreState = true
     }
 
-    // Matches are built in M3/M4. Until then say so plainly rather than open a fake game.
-    val comingSoon: (Opponent) -> Unit = { o ->
-        scope.launch { snackbar.showSnackbar("Games against ${o.firstName} arrive in the next build.") }
-    }
+    val startMatch: (MatchSetup) -> Unit = { setup -> nav.navigate(MatchRoute.from(setup)) }
+    val leaveMatch: () -> Unit = { if (!nav.popBackStack()) tab(HomeRoute) }
 
     Box(Modifier.fillMaxSize()) {
         NavHost(nav, startDestination = HomeRoute) {
@@ -108,18 +111,32 @@ private fun MainShell() {
                 HomeScreen(
                     onOpenSettings = { nav.navigate(SettingsRoute) },
                     onOpenCoach = { tab(CoachRoute) },
-                    onEnterMatch = comingSoon,
+                    onEnterMatch = { o -> tab(PlayRoute(opponentId = o.id, openSetup = true)) },
                     onPlayOnline = { tab(PlayRoute(online = true)) },
                 )
             }
             composable<PlayRoute> {
                 val r = it.toRoute<PlayRoute>()
-                PlayScreen(onChallenge = comingSoon, initialOpponentId = r.opponentId, startOnline = r.online)
+                PlayScreen(onStartMatch = startMatch, initialOpponentId = r.opponentId, startOnline = r.online, openSetup = r.openSetup)
             }
             composable<CoachRoute> {
                 CoachScreen(onPlayCoached = { tab(PlayRoute()) }, onOpenSettings = { nav.navigate(SettingsRoute) })
             }
-            composable<GamesRoute> { GamesScreen(onPlayFirst = { tab(PlayRoute()) }) }
+            composable<GamesRoute> {
+                GamesScreen(
+                    onPlayFirst = { tab(PlayRoute()) },
+                    onResume = { g -> nav.navigate(MatchRoute.resume(g.opponentId, g.id)) },
+                    onOpen = { g -> nav.navigate(ReplayRoute(g.id)) },
+                )
+            }
+            composable<MatchRoute> {
+                MatchScreen(
+                    onLeave = leaveMatch,
+                    onNewOpponent = { nav.popBackStack(); tab(PlayRoute()) },
+                    onHome = { nav.popBackStack(); tab(HomeRoute) },
+                )
+            }
+            composable<ReplayRoute> { ReplayScreen(onBack = { nav.popBackStack() }) }
             composable<SettingsRoute> {
                 SettingsScreen(onBack = { nav.popBackStack() }, appVersion = BuildConfig.VERSION_NAME)
             }

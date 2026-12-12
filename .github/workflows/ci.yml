@@ -36,6 +36,29 @@ jobs:
       - uses: gradle/actions/setup-gradle@v4
       - name: Install Android platform
         run: yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platforms;android-37.2" > /dev/null
+      - name: Install NDK
+        run: yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "ndk;30.0.16248370" > /dev/null
+      # Stockfish binaries and the NNUE net are build outputs (core/engine/stockfish/build-stockfish.sh).
+      - name: Cache Stockfish build
+        uses: actions/cache@v4
+        with:
+          path: |
+            android/core/engine/src/main/jniLibs
+            android/core/engine/src/main/assets/nnue
+            android/core/engine/build/stockfish/nn-*.nnue
+          key: stockfish-${{ hashFiles('android/core/engine/stockfish/build-stockfish.sh') }}
+      - name: Build Stockfish for Android
+        run: ANDROID_NDK_HOME="$ANDROID_HOME/ndk/30.0.16248370" bash core/engine/stockfish/build-stockfish.sh
+      # A host build lets the engine wrapper be tested against the real engine.
+      - name: Build Stockfish for the test host
+        run: |
+          src=core/engine/build/stockfish/src/src
+          if [ ! -d "$src" ]; then git -c advice.detachedHead=false clone --quiet --depth 1 --branch sf_19 https://github.com/official-stockfish/Stockfish.git core/engine/build/stockfish/src; fi
+          cp core/engine/src/main/assets/nnue/*.nnue "$src/"
+          make -C "$src" clean > /dev/null
+          make -C "$src" -j4 build ARCH=x86-64-sse41-popcnt EXTRACXXFLAGS=-DNNUE_EMBEDDING_OFF > /dev/null
+          echo "STOCKFISH_BINARY=$PWD/$src/stockfish" >> "$GITHUB_ENV"
+          echo "STOCKFISH_NNUE=$(ls $PWD/core/engine/src/main/assets/nnue/*.nnue)" >> "$GITHUB_ENV"
       # No google-services.json in CI: the debug build uses local test accounts (core/auth AuthModule).
       - name: Unit tests
         run: ./gradlew testDebugUnitTest :core:model:test -PwarningsAsErrors=true

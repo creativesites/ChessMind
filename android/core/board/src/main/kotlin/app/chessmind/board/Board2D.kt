@@ -1,33 +1,60 @@
 package app.chessmind.board
 
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.gestures.detectDragGestures
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.scale
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.onClick
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.zIndex
+import app.chessmind.chess.Move
+import app.chessmind.chess.PieceType
 import app.chessmind.chess.Position
 import app.chessmind.chess.Side
 import app.chessmind.chess.Squares
@@ -37,6 +64,7 @@ import app.chessmind.designsystem.CmType
 import app.chessmind.model.BoardTheme
 import kotlin.math.atan2
 import kotlin.math.cos
+import kotlin.math.roundToInt
 import kotlin.math.sin
 
 /** What a square highlight means. Colours follow the semantic roles: coral = threat, emerald = coach/safety, gold = you. */
@@ -55,8 +83,8 @@ data class BoardArrow(val from: Int, val to: Int, val kind: MarkKind)
 data class GhostMove(val from: Int, val to: Int)
 
 /**
- * Static 2D board (docs/UI_REFERENCE.md §3 "Board2D"). Interaction (tap-to-move, drag) is added in M3 on top of this.
- * Squares are drawn on a Canvas; pieces are images so they scale crisply.
+ * The 2D board (docs/UI_REFERENCE.md §4). Static by default; pass [onMove] and [movableSide] to let the player move
+ * pieces by tapping or dragging. Only legal moves are ever reported. Promotions ask which piece first.
  */
 @Composable
 fun Board2D(
@@ -68,9 +96,72 @@ fun Board2D(
     arrows: List<BoardArrow> = emptyList(),
     ghost: GhostMove? = null,
     showCoordinates: Boolean = true,
+    lastMove: Move? = null,
+    /** The side the player may move, or null when the board is read-only (opponent thinking, game over). */
+    movableSide: Side? = null,
+    showLegalMoves: Boolean = true,
+    onMove: ((Move) -> Unit)? = null,
 ) {
     val light = Color(theme.light)
     val dark = Color(theme.dark)
+    val haptics = LocalHapticFeedback.current
+    val interactive = onMove != null && movableSide != null && movableSide == position.sideToMove
+    val legal = remember(position, interactive) { if (interactive) position.legalMoves() else emptyList() }
+
+    var selected by remember(position) { mutableStateOf<Int?>(null) }
+    var dragFrom by remember(position) { mutableStateOf<Int?>(null) }
+    var dragPoint by remember { mutableStateOf(Offset.Zero) }
+    var promotion by remember(position) { mutableStateOf<Pair<Int, Int>?>(null) }
+    var droppedMove by remember { mutableStateOf<Move?>(null) }
+
+    val currentOnMove by rememberUpdatedState(onMove)
+    fun commit(from: Int, to: Int, viaDrag: Boolean) {
+        val options = legal.filter { it.from == from && it.to == to }
+        when {
+            options.isEmpty() -> Unit
+            options.size > 1 -> promotion = from to to
+            else -> {
+                if (viaDrag) droppedMove = options.first()
+                haptics.performHapticFeedback(HapticFeedbackType.SegmentTick)
+                currentOnMove?.invoke(options.first())
+            }
+        }
+        selected = null
+    }
+
+    fun tap(square: Int) {
+        if (!interactive || promotion != null) return
+        val piece = position.pieceAt(square)
+        val sel = selected
+        when {
+            sel != null && legal.any { it.from == sel && it.to == square } -> commit(sel, square, viaDrag = false)
+            piece?.side == movableSide && sel != square -> {
+                selected = square
+                haptics.performHapticFeedback(HapticFeedbackType.SegmentFrequentTick)
+            }
+            else -> selected = null
+        }
+    }
+
+    // Slide the last move's piece into place. A dropped piece is already there and doesn't slide.
+    val slide = remember { Animatable(1f) }
+    LaunchedEffect(lastMove) {
+        if (lastMove != null && lastMove != droppedMove) {
+            slide.snapTo(0f)
+            slide.animateTo(1f, tween(190, easing = FastOutSlowInEasing))
+        } else {
+            slide.snapTo(1f)
+        }
+        droppedMove = null
+    }
+    val slides: Map<Int, Int> = remember(lastMove, position) { slidingPieces(position, lastMove) }
+
+    val checkSquare = remember(position) { if (position.isInCheck()) position.kingSquare(position.sideToMove) else null }
+    val targets = remember(selected, dragFrom, legal) {
+        val from = dragFrom ?: selected
+        if (from == null) emptySet() else legal.filter { it.from == from }.map { it.to }.toSet()
+    }
+
     BoxWithConstraints(
         modifier
             .aspectRatio(1f)
@@ -79,35 +170,107 @@ fun Board2D(
             .semantics { contentDescription = BoardDescriber.describe(position, marks, ghost) },
     ) {
         val cell = maxWidth / 8
-        Canvas(Modifier.fillMaxSize()) {
+        val cellPx = with(LocalDensity.current) { cell.toPx() }
+        fun squareAt(p: Offset): Int? {
+            val col = (p.x / cellPx).toInt()
+            val row = (p.y / cellPx).toInt()
+            if (col !in 0..7 || row !in 0..7 || p.x < 0 || p.y < 0) return null
+            return if (orientation == Side.WHITE) Squares.of(col, 7 - row) else Squares.of(7 - col, row)
+        }
+
+        val input = if (!interactive) Modifier else Modifier
+            .pointerInput(position, orientation, cellPx) { detectTapGestures { squareAt(it)?.let(::tap) } }
+            .pointerInput(position, orientation, cellPx) {
+                detectDragGestures(
+                    onDragStart = { start ->
+                        val sq = squareAt(start)
+                        if (sq != null && promotion == null && position.pieceAt(sq)?.side == movableSide) {
+                            dragFrom = sq
+                            selected = sq
+                            dragPoint = start
+                        }
+                    },
+                    onDrag = { change, amount ->
+                        if (dragFrom != null) {
+                            change.consume()
+                            dragPoint += amount
+                        }
+                    },
+                    onDragEnd = {
+                        val from = dragFrom
+                        dragFrom = null
+                        val to = squareAt(dragPoint)
+                        if (from != null && to != null && to != from) commit(from, to, viaDrag = true)
+                    },
+                    onDragCancel = { dragFrom = null },
+                )
+            }
+
+        Canvas(Modifier.fillMaxSize().then(input)) {
             val s = size.width / 8
             for (sq in 0 until 64) {
                 val (x, y) = cellOrigin(sq, orientation)
                 drawRect(if (Squares.isDark(sq)) dark else light, Offset(x * s, y * s), Size(s, s))
             }
-            marks.forEach { m ->
-                val (x, y) = cellOrigin(m.square, orientation)
-                val c = m.kind.color()
-                when (m.kind) {
-                    MarkKind.Target -> drawCircle(c.copy(alpha = 0.55f), s * 0.16f, Offset((x + 0.5f) * s, (y + 0.5f) * s))
-                    else -> {
-                        drawRect(c.copy(alpha = 0.28f), Offset(x * s, y * s), Size(s, s))
-                        drawRect(c.copy(alpha = 0.9f), Offset(x * s + 1.5f, y * s + 1.5f), Size(s - 3f, s - 3f), style = Stroke(3f))
+            lastMove?.let { m ->
+                listOf(m.from, m.to).forEach { sq ->
+                    val (x, y) = cellOrigin(sq, orientation)
+                    drawRect(CmColors.Gold.copy(alpha = 0.30f), Offset(x * s, y * s), Size(s, s))
+                }
+            }
+            checkSquare?.let { sq ->
+                val (x, y) = cellOrigin(sq, orientation)
+                val c = Offset((x + 0.5f) * s, (y + 0.5f) * s)
+                drawRect(
+                    Brush.radialGradient(listOf(CmColors.Coral.copy(alpha = 0.85f), CmColors.Coral.copy(alpha = 0f)), c, s * 0.72f),
+                    Offset(x * s, y * s), Size(s, s),
+                )
+            }
+            (selected ?: dragFrom)?.let { sq ->
+                val (x, y) = cellOrigin(sq, orientation)
+                drawRect(CmColors.Gold.copy(alpha = 0.42f), Offset(x * s, y * s), Size(s, s))
+            }
+            marks.forEach { m -> drawMark(m, s, orientation) }
+            if (showLegalMoves) {
+                targets.forEach { sq ->
+                    val (x, y) = cellOrigin(sq, orientation)
+                    val c = Offset((x + 0.5f) * s, (y + 0.5f) * s)
+                    val ink = Color(0xFF0B0C10)
+                    if (position.pieceAt(sq) != null || legal.any { it.to == sq && position.isEnPassant(it) }) {
+                        drawCircle(ink.copy(alpha = 0.38f), s * 0.46f, c, style = Stroke(s * 0.08f))
+                    } else {
+                        drawCircle(ink.copy(alpha = 0.34f), s * 0.15f, c)
                     }
                 }
             }
         }
+
         for (sq in 0 until 64) {
             val piece = position.pieceAt(sq) ?: continue
-            val (x, y) = cellOrigin(sq, orientation)
+            val dragging = dragFrom == sq
             val lifted = ghost?.from == sq
+            val origin = slides[sq]
+            val (x, y) = cellOrigin(sq, orientation)
+            val pieceModifier = if (dragging) {
+                Modifier
+                    .zIndex(3f)
+                    .offset { IntOffset((dragPoint.x - cellPx / 2).roundToInt(), (dragPoint.y - cellPx * 0.75f).roundToInt()) }
+                    .size(cell)
+                    .scale(1.18f)
+            } else if (origin != null && slide.value < 1f) {
+                val (ox, oy) = cellOrigin(origin, orientation)
+                val t = slide.value
+                Modifier
+                    .zIndex(2f)
+                    .offset { IntOffset(((ox + (x - ox) * t) * cellPx).roundToInt(), ((oy + (y - oy) * t) * cellPx).roundToInt()) }
+                    .size(cell)
+            } else {
+                Modifier.offset(cell * x, cell * y).size(cell).alpha(if (lifted) 0.3f else 1f)
+            }
             Image(
                 painterResource(CmImages.piece(pieceKey(piece.side, piece.fenChar))),
                 contentDescription = null,
-                modifier = Modifier
-                    .offset(cell * x, cell * y)
-                    .size(cell)
-                    .alpha(if (lifted) 0.3f else 1f),
+                modifier = pieceModifier,
             )
         }
         ghost?.let { g ->
@@ -125,24 +288,125 @@ fun Board2D(
                 arrows.forEach { drawArrow(it, s, orientation) }
             }
         }
-        if (showCoordinates) {
-            val coordStyle = CmType.Label.copy(fontSize = (cell.value * 0.2f).coerceIn(8f, 11f).sp)
-            for (i in 0 until 8) {
-                val file = if (orientation == Side.WHITE) i else 7 - i
-                val rank = if (orientation == Side.WHITE) 7 - i else i
-                val fileSq = Squares.of(file, if (orientation == Side.WHITE) 0 else 7)
-                val rankSq = Squares.of(if (orientation == Side.WHITE) 0 else 7, rank)
-                Text(
-                    ('a' + file).toString(),
-                    style = coordStyle.copy(color = if (Squares.isDark(fileSq)) light else dark),
-                    modifier = Modifier.offset(cell * i + cell * 0.78f, cell * 7 + cell * 0.66f),
-                )
-                Text(
-                    ('1' + rank).toString(),
-                    style = coordStyle.copy(color = if (Squares.isDark(rankSq)) light else dark),
-                    modifier = Modifier.offset(cell * 0.06f, cell * i + cell * 0.02f),
-                )
-            }
+        if (showCoordinates) Coordinates(cell, orientation, light, dark)
+        if (interactive) SquareSemantics(cell, orientation, position, selected, targets, ::tap)
+        promotion?.let { (from, to) ->
+            PromotionPicker(
+                cell = cell,
+                file = cellOrigin(to, orientation).first,
+                side = position.sideToMove,
+                fromTop = cellOrigin(to, orientation).second == 0,
+                onPick = { type ->
+                    promotion = null
+                    haptics.performHapticFeedback(HapticFeedbackType.SegmentTick)
+                    currentOnMove?.invoke(Move(from, to, type))
+                },
+                onDismiss = { promotion = null },
+            )
+        }
+    }
+}
+
+/** Squares whose piece should slide in: the mover, plus the rook when castling. Value = square it came from. */
+private fun slidingPieces(position: Position, lastMove: Move?): Map<Int, Int> {
+    lastMove ?: return emptyMap()
+    val moved = position.pieceAt(lastMove.to) ?: return emptyMap()
+    val result = mutableMapOf(lastMove.to to lastMove.from)
+    val files = Squares.file(lastMove.to) - Squares.file(lastMove.from)
+    if (moved.type == PieceType.KING && kotlin.math.abs(files) == 2) {
+        val rank = Squares.rank(lastMove.to)
+        if (files > 0) result[Squares.of(5, rank)] = Squares.of(7, rank) else result[Squares.of(3, rank)] = Squares.of(0, rank)
+    }
+    return result
+}
+
+@Composable
+private fun Coordinates(cell: Dp, orientation: Side, light: Color, dark: Color) {
+    val coordStyle = CmType.Label.copy(fontSize = (cell.value * 0.2f).coerceIn(8f, 11f).sp)
+    for (i in 0 until 8) {
+        val file = if (orientation == Side.WHITE) i else 7 - i
+        val rank = if (orientation == Side.WHITE) 7 - i else i
+        val fileSq = Squares.of(file, if (orientation == Side.WHITE) 0 else 7)
+        val rankSq = Squares.of(if (orientation == Side.WHITE) 0 else 7, rank)
+        Text(
+            ('a' + file).toString(),
+            style = coordStyle.copy(color = if (Squares.isDark(fileSq)) light else dark),
+            modifier = Modifier.offset(cell * i + cell * 0.78f, cell * 7 + cell * 0.66f),
+        )
+        Text(
+            ('1' + rank).toString(),
+            style = coordStyle.copy(color = if (Squares.isDark(rankSq)) light else dark),
+            modifier = Modifier.offset(cell * 0.06f, cell * i + cell * 0.02f),
+        )
+    }
+}
+
+/** One accessibility node per square, so TalkBack users can select and move pieces square by square. */
+@Composable
+private fun SquareSemantics(
+    cell: Dp,
+    orientation: Side,
+    position: Position,
+    selected: Int?,
+    targets: Set<Int>,
+    onTap: (Int) -> Unit,
+) {
+    for (sq in 0 until 64) {
+        val (x, y) = cellOrigin(sq, orientation)
+        val piece = position.pieceAt(sq)
+        val label = buildString {
+            append(Squares.name(sq))
+            if (piece != null) append(", ").append(if (piece.side == Side.WHITE) "white " else "black ").append(piece.type.name.lowercase())
+            if (sq in targets) append(", legal move")
+        }
+        Box(
+            Modifier
+                .offset(cell * x, cell * y)
+                .size(cell)
+                .semantics {
+                    contentDescription = label
+                    this.selected = selected == sq
+                    onClick(label = null) { onTap(sq); true }
+                },
+        )
+    }
+}
+
+@Composable
+private fun PromotionPicker(
+    cell: Dp,
+    file: Int,
+    side: Side,
+    fromTop: Boolean,
+    onPick: (PieceType) -> Unit,
+    onDismiss: () -> Unit,
+) {
+    Box(
+        Modifier
+            .fillMaxSize()
+            .zIndex(5f)
+            .background(Color(0x99050608))
+            .pointerInput(Unit) { detectTapGestures { onDismiss() } },
+    )
+    Move.PROMOTION_TYPES.forEachIndexed { i, type ->
+        val row = if (fromTop) i else 7 - i
+        val fen = if (side == Side.WHITE) type.letter.uppercaseChar() else type.letter
+        Box(
+            Modifier
+                .zIndex(6f)
+                .offset(cell * file, cell * row)
+                .size(cell)
+                .padding(2.dp)
+                .clip(CircleShape)
+                .background(Color(0xFFF1E6CF))
+                .semantics { contentDescription = "Promote to ${type.name.lowercase()}" }
+                .pointerInput(type) { detectTapGestures { onPick(type) } },
+        ) {
+            Image(
+                painterResource(CmImages.piece(pieceKey(side, fen))),
+                contentDescription = null,
+                modifier = Modifier.fillMaxSize(),
+            )
         }
     }
 }
@@ -161,6 +425,18 @@ private fun MarkKind.color(): Color = when (this) {
     MarkKind.Support -> CmColors.Emerald
     MarkKind.Selected, MarkKind.LastMove -> CmColors.Gold
     MarkKind.Target -> Color(0xFF15161A)
+}
+
+private fun DrawScope.drawMark(m: SquareMark, s: Float, orientation: Side) {
+    val (x, y) = cellOrigin(m.square, orientation)
+    val c = m.kind.color()
+    when (m.kind) {
+        MarkKind.Target -> drawCircle(c.copy(alpha = 0.55f), s * 0.16f, Offset((x + 0.5f) * s, (y + 0.5f) * s))
+        else -> {
+            drawRect(c.copy(alpha = 0.28f), Offset(x * s, y * s), Size(s, s))
+            drawRect(c.copy(alpha = 0.9f), Offset(x * s + 1.5f, y * s + 1.5f), Size(s - 3f, s - 3f), style = Stroke(3f))
+        }
+    }
 }
 
 private fun DrawScope.drawArrow(a: BoardArrow, s: Float, orientation: Side) {

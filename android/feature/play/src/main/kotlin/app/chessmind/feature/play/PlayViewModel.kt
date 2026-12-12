@@ -1,0 +1,19 @@
+package app.chessmind.feature.play
+
+import androidx.lifecycle.ViewModel
+import androidx.lifecycle.viewModelScope
+import app.chessmind.datastore.UserPreferencesRepository
+import app.chessmind.model.CoachLevel
+import dagger.hilt.android.lifecycle.HiltViewModel
+import javax.inject.Inject
+import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.stateIn
+
+@HiltViewModel
+class PlayViewModel @Inject constructor(prefs: UserPreferencesRepository) : ViewModel() {
+    /** The coach level chosen in onboarding or settings, preselected in the pre-game sheet. */
+    val coachLevel: StateFlow<CoachLevel> = prefs.preferences.map { it.coachLevel }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), CoachLevel.GUIDED)
+}

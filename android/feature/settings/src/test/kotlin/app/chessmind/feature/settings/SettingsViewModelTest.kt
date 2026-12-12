@@ -12,6 +12,7 @@ import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
+import app.chessmind.testing.FakeGameRepository
 import org.junit.Rule
 import org.junit.Test
 
@@ -19,7 +20,8 @@ class SettingsViewModelTest {
     @get:Rule val main = MainDispatcherRule()
     private val auth = FakeAuthRepository().apply { setUser(userFor("dana@example.com", verified = true)) }
     private val prefs = FakeUserPreferencesRepository(UserPreferences(onboardingComplete = true, seedRating = 1180))
-    private val vm by lazy { SettingsViewModel(auth, prefs) }
+    private val games = FakeGameRepository()
+    private val vm by lazy { SettingsViewModel(auth, prefs, games) }
 
     @Test
     fun updatesPreferences() = runTest(main.dispatcher) {
@@ -33,6 +35,7 @@ class SettingsViewModelTest {
         vm.signOut()
         assertNull(auth.currentUser.value)
         assertEquals(UserPreferences(), prefs.state.value)
+        assertEquals(1, games.cleared)
     }
 
     @Test

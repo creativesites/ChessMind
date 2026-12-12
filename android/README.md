@@ -8,22 +8,40 @@ build-logic/            Convention plugins (SDK levels, Kotlin, Compose, Hilt, f
 core/model              Plain Kotlin models (opponents, preferences, rating seed)
 core/common             AppResult/AppError, dispatchers, input validation
 core/designsystem       Night Match tokens, fonts, art, components (GoldButton, GlassCard, Segmented, Dock, CoachOrb…)
-core/board              Board2D (static; interaction in M3) + screen-reader description
+core/board              Board2D: tap/drag moves, legal-move dots, promotion, check, animation, per-square TalkBack
+core/engine             EngineGateway → Stockfish in its own process over UCI (UciEngine, NNUE install)
+core/data               GameRepository: games on this device (JSON files), resumable
 core/datastore          UserPreferencesRepository (DataStore)
 core/auth               AuthRepository: Firebase, or a local test stand-in on debug builds without Firebase config
 core/testing            Fakes for unit tests
-feature/*               onboarding, auth, home, play, coach, history, settings
+feature/*               onboarding, auth, home, play (gallery + pre-game), match, coach, history (games + replay), settings
 ../shared/chess         Rules library (included build), shared with the backend
 ```
 
 ## Build
 
-Requirements: JDK 21, Android SDK platform 37.2 (`sdkmanager "platforms;android-37.2"`).
+Requirements: JDK 21, Android SDK platform 37.2 (`sdkmanager "platforms;android-37.2"`), and an NDK
+(`sdkmanager "ndk;30.0.16248370"`, r27c or newer) for Stockfish.
 
 ```
 ./gradlew assembleDebug            # app/build/outputs/apk/debug/app-debug.apk
 ./gradlew testDebugUnitTest :core:model:test
 ```
+
+### Stockfish
+
+The engine is built from source, not committed. On the first build, `:core:engine:buildStockfish` runs
+`core/engine/stockfish/build-stockfish.sh`. The script clones Stockfish `sf_19` (pinned to its commit) and fetches the
+NNUE net, checking its SHA-256. It cross-compiles `libstockfish.so` for arm64-v8a, armeabi-v7a and x86_64 into
+`core/engine/src/main/jniLibs/`. The net goes to `core/engine/src/main/assets/nnue/`. Later builds reuse the outputs.
+
+- It needs bash, git, curl and make (Linux, macOS or WSL). On Windows outside WSL, run the script once from WSL or
+  Git Bash, or build with `-PskipStockfish`. The app then runs, and a match says the engine is unavailable.
+- The binary runs as a separate process from `nativeLibraryDir` (`packaging.jniLibs.useLegacyPackaging = true`).
+- To test the UCI wrapper against a real engine, build Stockfish for your machine and set `STOCKFISH_BINARY` and
+  `STOCKFISH_NNUE` before `./gradlew :core:engine:testDebugUnitTest`. CI does this.
+- The net is about 98 MB, so the debug APK is about 119 MB. Before release it moves to a Play Asset Delivery pack
+  (CHESS_ENGINE_ARCHITECTURE.md §3).
 
 ## Firebase
 

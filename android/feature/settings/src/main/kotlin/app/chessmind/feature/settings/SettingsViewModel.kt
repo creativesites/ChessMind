@@ -8,6 +8,7 @@ import app.chessmind.common.AppError
 import app.chessmind.common.AppResult
 import app.chessmind.common.AuthFailure
 import app.chessmind.common.message
+import app.chessmind.data.GameRepository
 import app.chessmind.datastore.UserPreferencesRepository
 import app.chessmind.model.AuthUser
 import app.chessmind.model.UserPreferences
@@ -34,6 +35,7 @@ data class SettingsUiState(
 class SettingsViewModel @Inject constructor(
     private val auth: AuthRepository,
     private val prefs: UserPreferencesRepository,
+    private val games: GameRepository,
 ) : ViewModel() {
     private val delete = MutableStateFlow<DeleteState?>(null)
 
@@ -46,7 +48,13 @@ class SettingsViewModel @Inject constructor(
     /** Sign-out also clears this device's preferences so the next person starts fresh. */
     fun signOut() = viewModelScope.launch {
         auth.signOut()
+        clearLocalData()
+    }
+
+    /** Local data belongs to the signed-in account and goes with it (SECURITY_AND_PRIVACY.md). */
+    private suspend fun clearLocalData() {
         prefs.clear()
+        games.clear()
     }
 
     fun askDelete() = delete.update { DeleteState() }
@@ -58,7 +66,7 @@ class SettingsViewModel @Inject constructor(
         viewModelScope.launch {
             when (val r = auth.deleteAccount()) {
                 is AppResult.Ok -> {
-                    prefs.clear()
+                    clearLocalData()
                     delete.value = null
                 }
                 is AppResult.Err -> delete.value = DeleteState(
