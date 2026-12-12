@@ -1,0 +1,12 @@
+**/build
+**/.gradle
+**/node_modules
+android
+docs
+infra
+.git
+**/.env*
+**/*.keystore
+**/*.jks
+**/service-account*.json
+**/google-services.json
