@@ -26,3 +26,6 @@ firebase-debug.log
 # Stockfish build outputs (android/core/engine/stockfish/build-stockfish.sh)
 android/core/engine/src/main/jniLibs/
 android/core/engine/src/main/assets/nnue/
+
+# Built APKs handed out for testing
+*.apk
