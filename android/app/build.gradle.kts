@@ -57,5 +57,6 @@ dependencies {
     implementation(libs.androidx.hilt.navigation.compose)
     implementation(libs.kotlinx.serialization.json)
 
+    testImplementation(project(":core:board"))
     testImplementation(project(":core:testing"))
 }

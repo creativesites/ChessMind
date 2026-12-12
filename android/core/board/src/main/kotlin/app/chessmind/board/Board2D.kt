@@ -1,13 +1,17 @@
 package app.chessmind.board
 
 import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.CubicBezierEasing
+import androidx.compose.animation.core.VectorConverter
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
-import androidx.compose.foundation.gestures.detectDragGestures
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.gestures.waitForUpOrCancellation
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -25,12 +29,14 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.SideEffect
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.scale
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
@@ -55,6 +61,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.zIndex
 import app.chessmind.chess.Move
+import app.chessmind.chess.Piece
 import app.chessmind.chess.PieceType
 import app.chessmind.chess.Position
 import app.chessmind.chess.Side
@@ -67,6 +74,8 @@ import kotlin.math.atan2
 import kotlin.math.cos
 import kotlin.math.roundToInt
 import kotlin.math.sin
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 
 /** What a square highlight means. Colours follow the semantic roles: coral = threat, emerald = coach/safety, gold = you. */
 enum class MarkKind { Threat, Support, Selected, LastMove, Target }
@@ -113,60 +122,61 @@ fun Board2D(
     val light = Color(theme.light)
     val dark = Color(theme.dark)
     val haptics = LocalHapticFeedback.current
+    val scope = rememberCoroutineScope()
     val interactive = onMove != null && movableSide != null && movableSide == position.sideToMove
     val legal = remember(position, interactive) { if (interactive) position.legalMoves() else emptyList() }
 
     var selected by remember(position) { mutableStateOf<Int?>(null) }
-    var dragFrom by remember(position) { mutableStateOf<Int?>(null) }
-    var dragPoint by remember { mutableStateOf(Offset.Zero) }
     var promotion by remember(position) { mutableStateOf<Pair<Int, Int>?>(null) }
-    var droppedMove by remember { mutableStateOf<Move?>(null) }
-
     val currentOnMove by rememberUpdatedState(onMove)
-    fun commit(from: Int, to: Int, viaDrag: Boolean) {
-        val options = legal.filter { it.from == from && it.to == to }
-        when {
-            options.isEmpty() -> Unit
-            options.size > 1 -> promotion = from to to
-            else -> {
-                if (viaDrag) droppedMove = options.first()
-                haptics.performHapticFeedback(HapticFeedbackType.SegmentTick)
-                currentOnMove?.invoke(options.first())
-            }
-        }
-        selected = null
+    val currentLastMove by rememberUpdatedState(lastMove)
+    val currentGhost by rememberUpdatedState(ghost)
+
+    // The previous position, so a move that just happened can be animated (and a takeback isn't replayed as a move).
+    val previous = remember { mutableStateOf<Position?>(null) }
+    val before = remember(position) { previous.value }
+    SideEffect { previous.value = position }
+    val playedMove = remember(position, lastMove) {
+        lastMove?.takeIf { m -> before != null && runCatching { before.play(m) == position }.getOrDefault(false) }
     }
 
-    fun tap(square: Int) {
-        if (!interactive || promotion != null) return
-        val piece = position.pieceAt(square)
-        val sel = selected
-        when {
-            sel != null && legal.any { it.from == sel && it.to == square } -> commit(sel, square, viaDrag = false)
-            piece?.side == movableSide && sel != square -> {
-                selected = square
-                haptics.performHapticFeedback(HapticFeedbackType.SegmentFrequentTick)
-            }
-            else -> selected = null
-        }
-    }
+    // ---- The piece in hand: dragged, flying to or from a square, or hovering as the coach's held move ----
+    var hand by remember { mutableStateOf<Hand?>(null) }
+    /** The last move the board carried to its square itself; it doesn't slide in again when the position catches up. */
+    var carried by remember { mutableStateOf<Move?>(null) }
+    var dragging by remember { mutableStateOf(false) }
+    var finger by remember { mutableStateOf(Offset.Zero) }
+    var grab by remember { mutableStateOf(Offset.Zero) }
+    val flight = remember { Animatable(Offset.Zero, Offset.VectorConverter) }
+    val raise = remember { Animatable(0f) } // lift above the board, in cells
+    val grow = remember { Animatable(1f) }
+    val handApplied = hand?.move != null && hand?.move == lastMove
 
-    // Slide the last move's piece into place. A dropped piece is already there and doesn't slide.
+    // Opponent moves (and anything the board didn't carry itself) slide in; a captured piece fades as it's taken.
     val slide = remember { Animatable(1f) }
-    LaunchedEffect(lastMove) {
-        if (lastMove != null && lastMove != droppedMove) {
+    LaunchedEffect(playedMove) {
+        if (playedMove != null) {
             slide.snapTo(0f)
-            slide.animateTo(1f, tween(190, easing = FastOutSlowInEasing))
+            slide.animateTo(1f, tween(SLIDE_MS, easing = EaseInOutCubic))
         } else {
             slide.snapTo(1f)
         }
-        droppedMove = null
     }
-    val slides: Map<Int, Int> = remember(lastMove, position) { slidingPieces(position, lastMove) }
+    val slides: Map<Int, Int> = remember(playedMove, position, carried) {
+        val all = slidingPieces(position, playedMove)
+        if (playedMove != null && playedMove == carried) all - playedMove.to else all // only a castling rook still slides
+    }
+    val taken = remember(playedMove, carried) {
+        val m = playedMove?.takeIf { it != carried } ?: return@remember null
+        val b = before ?: return@remember null
+        val piece = b.capturedPiece(m) ?: return@remember null
+        val square = if (b.isEnPassant(m)) Squares.of(Squares.file(m.to), Squares.rank(m.from)) else m.to
+        square to piece
+    }
 
     val checkSquare = remember(position) { if (position.isInCheck()) position.kingSquare(position.sideToMove) else null }
-    val targets = remember(selected, dragFrom, legal) {
-        val from = dragFrom ?: selected
+    val targets = remember(selected, legal) {
+        val from = selected
         if (from == null) emptySet() else legal.filter { it.from == from }.map { it.to }.toSet()
     }
 
@@ -180,42 +190,176 @@ fun Board2D(
         val cell = maxWidth / 8
         val cellPx = with(LocalDensity.current) { cell.toPx() }
         fun squareAt(p: Offset): Int? {
+            if (p.x < 0 || p.y < 0) return null
             val col = (p.x / cellPx).toInt()
             val row = (p.y / cellPx).toInt()
-            if (col !in 0..7 || row !in 0..7 || p.x < 0 || p.y < 0) return null
+            if (col !in 0..7 || row !in 0..7) return null
             return if (orientation == Side.WHITE) Squares.of(col, 7 - row) else Squares.of(7 - col, row)
         }
+        fun topLeft(sq: Int): Offset = cellOrigin(sq, orientation).let { (x, y) -> Offset(x * cellPx, y * cellPx) }
+        fun handPoint(): Offset = if (dragging) finger - grab else flight.value
+
+        fun lift(to: Float, scale: Float, ms: Int) {
+            scope.launch { raise.animateTo(to, tween(ms, easing = FastOutSlowInEasing)) }
+            scope.launch { grow.animateTo(scale, tween(ms, easing = FastOutSlowInEasing)) }
+        }
+
+        /** Glides the piece in hand back to its square, then lets go of it. */
+        fun returnHome(ms: Int = RETURN_MS) {
+            val h = hand ?: return
+            val from = handPoint()
+            dragging = false
+            lift(0f, 1f, ms)
+            scope.launch {
+                flight.snapTo(from)
+                flight.animateTo(topLeft(h.from), tween(ms, easing = EaseInOutCubic))
+                if (hand === h) hand = null
+            }
+        }
+
+        /** The parent took the move (position changed) or holds it (ghost); otherwise the piece goes home. */
+        fun resolve() {
+            val h = hand ?: return
+            if (dragging || h.move == null) return
+            val g = currentGhost
+            when {
+                currentLastMove == h.move -> if (!flight.isRunning) {
+                    lift(0f, 1f, SETTLE_MS)
+                    scope.launch {
+                        delay(SETTLE_MS.toLong())
+                        if (hand === h) hand = null
+                    }
+                }
+                g != null && g.from == h.move.from && g.to == h.move.to -> if (!h.ghost) {
+                    hand = h.copy(ghost = true)
+                    lift(HOVER, 1.04f, SETTLE_MS)
+                }
+                else -> returnHome()
+            }
+        }
+
+        /** Carries the piece in hand to [move]'s square (from the finger, or from its own square for a tap). */
+        fun land(h: Hand, move: Move?, to: Int, ms: Int) {
+            val from = handPoint()
+            val landed = h.copy(move = move, to = to)
+            hand = landed
+            dragging = false
+            lift(0f, 1f, ms)
+            scope.launch {
+                flight.snapTo(from)
+                flight.animateTo(topLeft(to), tween(ms, easing = if (ms > DROP_MS) EaseInOutCubic else FastOutSlowInEasing))
+                if (move == null) return@launch // promotion: wait for the choice
+                resolve()
+                // A parent that neither played nor held the move (e.g. recording a candidate) gets the piece back.
+                delay(UNCLAIMED_MS)
+                if (hand === landed && currentLastMove != move && currentGhost?.let { it.from == move.from && it.to == move.to } != true) returnHome()
+            }
+        }
+
+        fun play(h: Hand, move: Move, ms: Int) {
+            carried = move
+            land(h, move, move.to, ms)
+            haptics.performHapticFeedback(HapticFeedbackType.SegmentTick)
+            currentOnMove?.invoke(move)
+        }
+
+        fun tap(square: Int) {
+            if (!interactive || promotion != null) return
+            val sel = selected
+            val options = if (sel == null) emptyList() else legal.filter { it.from == sel && it.to == square }
+            when {
+                sel != null && options.size > 1 -> {
+                    val piece = position.pieceAt(sel) ?: return
+                    land(Hand(sel, piece), null, square, TAP_MOVE_MS)
+                    promotion = sel to square
+                }
+                sel != null && options.size == 1 -> {
+                    val piece = position.pieceAt(sel) ?: return
+                    play(Hand(sel, piece), options.first(), TAP_MOVE_MS)
+                }
+                position.pieceAt(square)?.side == movableSide && sel != square -> {
+                    selected = square
+                    haptics.performHapticFeedback(HapticFeedbackType.SegmentFrequentTick)
+                }
+                else -> selected = null
+            }
+            if (promotion == null) selected = selected.takeIf { it == square && position.pieceAt(square)?.side == movableSide }
+        }
+
+        fun drop(from: Int, to: Int?) {
+            val h = hand ?: return
+            val options = if (to == null) emptyList() else legal.filter { it.from == from && it.to == to }
+            when {
+                options.isEmpty() -> {
+                    returnHome()
+                    if (to != from) selected = null
+                }
+                options.size > 1 -> {
+                    land(h, null, to!!, DROP_MS)
+                    promotion = from to to
+                }
+                else -> {
+                    selected = null
+                    play(h, options.first(), DROP_MS)
+                }
+            }
+        }
+
+        // The parent answered a move the board carried: played, held or ignored.
+        LaunchedEffect(position, ghost, arrows, movableSide) { resolve() }
 
         val currentOnTapSquare by rememberUpdatedState(onTapSquare)
-        val input = if (!interactive && onTapSquare == null) Modifier else if (!interactive) Modifier
-            .pointerInput(position, orientation, cellPx) { detectTapGestures { p -> squareAt(p)?.let { currentOnTapSquare?.invoke(it) } } }
-        else Modifier
-            .pointerInput(position, orientation, cellPx) { detectTapGestures { squareAt(it)?.let(::tap) } }
-            .pointerInput(position, orientation, cellPx) {
-                detectDragGestures(
-                    onDragStart = { start ->
-                        val sq = squareAt(start)
-                        if (sq != null && promotion == null && position.pieceAt(sq)?.side == movableSide) {
-                            dragFrom = sq
-                            selected = sq
-                            dragPoint = start
+        val input = when {
+            interactive -> Modifier.pointerInput(position, orientation, cellPx) {
+                awaitEachGesture {
+                    val down = awaitFirstDown()
+                    val sq = squareAt(down.position)
+                    if (sq == null || promotion != null) return@awaitEachGesture
+                    val piece = position.pieceAt(sq)
+                    if (piece == null || piece.side != movableSide) {
+                        if (waitForUpOrCancellation() != null) tap(sq)
+                        return@awaitEachGesture
+                    }
+                    // Own piece: it's in hand from the first touch and follows the finger with no dead zone.
+                    val wasSelected = selected == sq
+                    selected = sq
+                    hand = Hand(sq, piece)
+                    grab = down.position - topLeft(sq)
+                    finger = down.position
+                    dragging = true
+                    lift(PICK, 1.06f, PICK_MS)
+                    if (!wasSelected) haptics.performHapticFeedback(HapticFeedbackType.SegmentFrequentTick)
+                    var moved = false
+                    while (true) {
+                        val change = awaitPointerEvent().changes.firstOrNull { it.id == down.id }
+                        if (change == null) {
+                            returnHome()
+                            return@awaitEachGesture
                         }
-                    },
-                    onDrag = { change, amount ->
-                        if (dragFrom != null) {
+                        if (!change.pressed) {
                             change.consume()
-                            dragPoint += amount
+                            if (!moved) {
+                                returnHome(SETTLE_MS)
+                                if (wasSelected) selected = null
+                            } else {
+                                drop(sq, squareAt(change.position))
+                            }
+                            return@awaitEachGesture
                         }
-                    },
-                    onDragEnd = {
-                        val from = dragFrom
-                        dragFrom = null
-                        val to = squareAt(dragPoint)
-                        if (from != null && to != null && to != from) commit(from, to, viaDrag = true)
-                    },
-                    onDragCancel = { dragFrom = null },
-                )
+                        if (!moved && (change.position - down.position).getDistance() > viewConfiguration.touchSlop) {
+                            moved = true
+                            lift(DRAG_LIFT, 1.14f, PICK_MS)
+                        }
+                        finger = change.position
+                        change.consume()
+                    }
+                }
             }
+            onTapSquare != null -> Modifier.pointerInput(position, orientation, cellPx) {
+                detectTapGestures { p -> squareAt(p)?.let { currentOnTapSquare?.invoke(it) } }
+            }
+            else -> Modifier
+        }
 
         Canvas(Modifier.fillMaxSize().then(input)) {
             val s = size.width / 8
@@ -237,7 +381,7 @@ fun Board2D(
                     Offset(x * s, y * s), Size(s, s),
                 )
             }
-            (selected ?: dragFrom)?.let { sq ->
+            selected?.let { sq ->
                 val (x, y) = cellOrigin(sq, orientation)
                 drawRect(CmColors.Gold.copy(alpha = 0.42f), Offset(x * s, y * s), Size(s, s))
             }
@@ -256,41 +400,73 @@ fun Board2D(
             }
         }
 
+        val h = hand
+        // A ghost the board didn't carry itself (e.g. restored state) is drawn still, without the hover animation.
+        val staticGhost = ghost?.takeIf { g -> h?.move?.let { it.from == g.from && it.to == g.to } != true }
         for (sq in 0 until 64) {
             val piece = position.pieceAt(sq) ?: continue
-            val dragging = dragFrom == sq
-            val lifted = ghost?.from == sq
-            val origin = slides[sq]
+            var alpha = if (staticGhost?.from == sq) 0.3f else 1f
+            if (h != null) {
+                val to = h.to
+                if (handApplied && sq == to) continue
+                if (!handApplied) {
+                    if (sq == h.from) {
+                        if (h.ghost) alpha = 0.3f else continue
+                    }
+                    if (!h.ghost && to != null && sq == to) continue
+                }
+            }
             val (x, y) = cellOrigin(sq, orientation)
-            val pieceModifier = if (dragging) {
-                Modifier
-                    .zIndex(3f)
-                    .offset { IntOffset((dragPoint.x - cellPx / 2).roundToInt(), (dragPoint.y - cellPx * 0.75f).roundToInt()) }
-                    .size(cell)
-                    .scale(1.18f)
-            } else if (origin != null && slide.value < 1f) {
+            val origin = slides[sq]
+            val pieceModifier = if (origin != null && slide.value < 1f) {
                 val (ox, oy) = cellOrigin(origin, orientation)
-                val t = slide.value
                 Modifier
                     .zIndex(2f)
-                    .offset { IntOffset(((ox + (x - ox) * t) * cellPx).roundToInt(), ((oy + (y - oy) * t) * cellPx).roundToInt()) }
+                    .offset {
+                        val t = slide.value
+                        IntOffset(((ox + (x - ox) * t) * cellPx).roundToInt(), ((oy + (y - oy) * t) * cellPx).roundToInt())
+                    }
                     .size(cell)
             } else {
-                Modifier.offset(cell * x, cell * y).size(cell).alpha(if (lifted) 0.3f else 1f)
+                Modifier.offset(cell * x, cell * y).size(cell).alpha(alpha)
             }
+            Image(painterResource(CmImages.piece(pieceKey(piece.side, piece.fenChar))), contentDescription = null, modifier = pieceModifier)
+        }
+        // The captured piece fades out as the mover arrives.
+        taken?.takeIf { slide.value < 1f }?.let { (sq, piece) ->
+            val (x, y) = cellOrigin(sq, orientation)
             Image(
                 painterResource(CmImages.piece(pieceKey(piece.side, piece.fenChar))),
                 contentDescription = null,
-                modifier = pieceModifier,
+                modifier = Modifier.zIndex(1f).offset(cell * x, cell * y).size(cell).graphicsLayer { this.alpha = (1f - slide.value * 1.4f).coerceIn(0f, 1f) },
             )
         }
-        ghost?.let { g ->
+        staticGhost?.let { g ->
             val piece = position.pieceAt(g.from) ?: return@let
             val (x, y) = cellOrigin(g.to, orientation)
             Image(
                 painterResource(CmImages.piece(pieceKey(piece.side, piece.fenChar))),
                 contentDescription = null,
-                modifier = Modifier.offset(cell * x, cell * y - cell * 0.12f).size(cell).alpha(0.85f),
+                modifier = Modifier.zIndex(3f).offset(cell * x, cell * y - cell * HOVER).size(cell).alpha(0.85f),
+            )
+        }
+        h?.let {
+            val shown = (if (handApplied) it.to?.let(position::pieceAt) else null) ?: it.piece
+            Image(
+                painterResource(CmImages.piece(pieceKey(shown.side, shown.fenChar))),
+                contentDescription = null,
+                modifier = Modifier
+                    .zIndex(4f)
+                    .offset {
+                        val p = handPoint()
+                        IntOffset(p.x.roundToInt(), (p.y - raise.value * cellPx).roundToInt())
+                    }
+                    .size(cell)
+                    .graphicsLayer {
+                        scaleX = grow.value
+                        scaleY = grow.value
+                        alpha = if (it.ghost) 0.88f else 1f
+                    },
             )
         }
         if (arrows.isNotEmpty()) {
@@ -314,14 +490,37 @@ fun Board2D(
                 fromTop = cellOrigin(to, orientation).second == 0,
                 onPick = { type ->
                     promotion = null
+                    val move = Move(from, to, type)
+                    hand?.let { held -> hand = held.copy(move = move) }
+                    carried = move
                     haptics.performHapticFeedback(HapticFeedbackType.SegmentTick)
-                    currentOnMove?.invoke(Move(from, to, type))
+                    currentOnMove?.invoke(move)
                 },
-                onDismiss = { promotion = null },
+                onDismiss = {
+                    promotion = null
+                    hand?.let { held -> hand = held.copy(move = null, to = null) }
+                    returnHome()
+                },
             )
         }
     }
 }
+
+/** The piece the board is carrying. [to] is where it was put down; [move] once the move is final. */
+@Immutable
+private data class Hand(val from: Int, val piece: Piece, val move: Move? = null, val to: Int? = null, val ghost: Boolean = false)
+
+private val EaseInOutCubic = CubicBezierEasing(0.65f, 0f, 0.35f, 1f)
+private const val SLIDE_MS = 260
+private const val TAP_MOVE_MS = 240
+private const val DROP_MS = 110
+private const val RETURN_MS = 200
+private const val SETTLE_MS = 140
+private const val PICK_MS = 90
+private const val UNCLAIMED_MS = 700L
+private const val PICK = 0.08f
+private const val DRAG_LIFT = 0.30f
+private const val HOVER = 0.12f
 
 /** Squares whose piece should slide in: the mover, plus the rook when castling. Value = square it came from. */
 private fun slidingPieces(position: Position, lastMove: Move?): Map<Int, Int> {
