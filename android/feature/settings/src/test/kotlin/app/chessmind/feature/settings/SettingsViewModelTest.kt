@@ -21,7 +21,8 @@ class SettingsViewModelTest {
     private val auth = FakeAuthRepository().apply { setUser(userFor("dana@example.com", verified = true)) }
     private val prefs = FakeUserPreferencesRepository(UserPreferences(onboardingComplete = true, seedRating = 1180))
     private val games = FakeGameRepository()
-    private val vm by lazy { SettingsViewModel(auth, prefs, games) }
+    private var learningCleared = 0
+    private val vm by lazy { SettingsViewModel(auth, prefs, games) { learningCleared++ } }
 
     @Test
     fun updatesPreferences() = runTest(main.dispatcher) {
@@ -36,6 +37,7 @@ class SettingsViewModelTest {
         assertNull(auth.currentUser.value)
         assertEquals(UserPreferences(), prefs.state.value)
         assertEquals(1, games.cleared)
+        assertEquals(1, learningCleared)
     }
 
     @Test

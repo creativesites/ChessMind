@@ -968,6 +968,9 @@ class MatchViewModel @Inject constructor(
 
     fun consumeMessage(id: Long) = _state.update { if (it.message?.id == id) it.copy(message = null) else it }
 
+    /** The finished game's id, once it has enough moves to review. */
+    fun gameId(): String? = gameId.takeIf { it.isNotEmpty() && _state.value.outcome != null && _state.value.game.moves.size >= REVIEW_MIN_PLIES }
+
     fun say(text: String) = _state.update { it.copy(message = MatchUiState.Message(++messageId, text)) }
 
     // ---- Saving -----------------------------------------------------------------------------------------------------
@@ -1004,6 +1007,8 @@ class MatchViewModel @Inject constructor(
     }
 
     internal companion object {
+        /** Matches ReviewService.MIN_PLIES: shorter games have nothing to review. */
+        const val REVIEW_MIN_PLIES = 6
         const val VERSUS_MS = 1_900L
         const val TICK_MS = 100L
         const val OVER_DELAY_MS = 900L

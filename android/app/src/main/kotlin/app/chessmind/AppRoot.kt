@@ -34,6 +34,9 @@ import app.chessmind.feature.auth.AccountStep
 import app.chessmind.feature.coach.CoachScreen
 import app.chessmind.feature.history.GamesScreen
 import app.chessmind.feature.history.ReplayRoute
+import app.chessmind.feature.review.ReviewRoute
+import app.chessmind.feature.review.ReviewScreen
+import app.chessmind.review.ReviewService
 import app.chessmind.feature.history.ReplayScreen
 import app.chessmind.feature.home.HomeScreen
 import app.chessmind.feature.match.MatchRoute
@@ -94,7 +97,7 @@ private fun MainShell() {
         else -> 0
     }
     val showDock = dest?.hasRoute<SettingsRoute>() != true && dest?.hasRoute<MatchRoute>() != true &&
-        dest?.hasRoute<ReplayRoute>() != true
+        dest?.hasRoute<ReplayRoute>() != true && dest?.hasRoute<ReviewRoute>() != true
 
     fun tab(route: Any) = nav.navigate(route) {
         popUpTo(nav.graph.findStartDestination().id) { saveState = true }
@@ -126,7 +129,10 @@ private fun MainShell() {
                 GamesScreen(
                     onPlayFirst = { tab(PlayRoute()) },
                     onResume = { g -> nav.navigate(MatchRoute.resume(g.opponentId, g.id)) },
-                    onOpen = { g -> nav.navigate(ReplayRoute(g.id)) },
+                    // Finished games open their review; short or unfinished ones the plain replay.
+                    onOpen = { g ->
+                        if (g.isFinished && g.moves.size >= ReviewService.MIN_PLIES) nav.navigate(ReviewRoute(g.id)) else nav.navigate(ReplayRoute(g.id))
+                    },
                 )
             }
             composable<MatchRoute> {
@@ -134,9 +140,11 @@ private fun MainShell() {
                     onLeave = leaveMatch,
                     onNewOpponent = { nav.popBackStack(); tab(PlayRoute()) },
                     onHome = { nav.popBackStack(); tab(HomeRoute) },
+                    onReview = { id -> nav.navigate(ReviewRoute(id)) { popUpTo<MatchRoute> { inclusive = true } } },
                 )
             }
             composable<ReplayRoute> { ReplayScreen(onBack = { nav.popBackStack() }) }
+            composable<ReviewRoute> { ReviewScreen(onBack = { if (!nav.popBackStack()) tab(GamesRoute) }) }
             composable<SettingsRoute> {
                 SettingsScreen(onBack = { nav.popBackStack() }, appVersion = BuildConfig.VERSION_NAME)
             }

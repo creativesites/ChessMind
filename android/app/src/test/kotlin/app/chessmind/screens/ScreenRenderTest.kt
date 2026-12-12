@@ -58,6 +58,13 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 import java.io.File
+import app.chessmind.chess.Move
+import app.chessmind.chess.bot.Candidate
+import app.chessmind.chess.review.GameReviewer
+import app.chessmind.chess.uci.UciScore
+import app.chessmind.feature.review.ReviewContent
+import app.chessmind.feature.review.ReviewUiState
+import app.chessmind.review.ReviewStatus
 
 /**
  * Renders the real screens with Robolectric's native graphics and writes PNGs to `app/build/screens/`, for comparison
@@ -73,9 +80,9 @@ class ScreenRenderTest {
     private val prefs = FakeUserPreferencesRepository(UserPreferences(onboardingComplete = true, seedRating = 1180))
     private val auth = FakeAuthRepository().apply { setUser(userFor("dana@example.com", verified = false)) }
 
-    private fun render(name: String, content: @Composable () -> Unit) {
+    private fun render(name: String, ms: Long = 1_000, content: @Composable () -> Unit) {
         compose.setContent { ChessMindTheme(content) }
-        compose.mainClock.advanceTimeBy(1_000)
+        compose.mainClock.advanceTimeBy(ms)
         val bitmap = compose.onRoot().captureToImage().asAndroidBitmap()
         val dir = File("build/screens").apply { mkdirs() }
         File(dir, "$name.png").outputStream().use { bitmap.compress(Bitmap.CompressFormat.PNG, 100, it) }
@@ -129,7 +136,7 @@ class ScreenRenderTest {
             ReplayScreen({}, viewModel = ReplayViewModel(SavedStateHandle(mapOf("gameId" to "g1")), repo, prefs))
         }
     }
-    @Test fun settings() = render("settings") { SettingsScreen({}, "0.1.0", viewModel = SettingsViewModel(auth, prefs, FakeGameRepository())) }
+    @Test fun settings() = render("settings") { SettingsScreen({}, "0.1.0", viewModel = SettingsViewModel(auth, prefs, FakeGameRepository()) {}) }
 
     // ---- Match (stateless content with hand-made states) ----
 
@@ -279,5 +286,46 @@ class ScreenRenderTest {
             moves = moves.take(plies),
             result = result, termination = t,
         )
+    }
+
+    // ---- review ----------------------------------------------------------------------------------------------------
+
+    /** The Fried Liver line with Black, scores shaped like a real game (as in GameReviewTest). */
+    private fun friedLiver(): Pair<GameRecord, app.chessmind.chess.review.Review> {
+        val uci = listOf("e2e4", "e7e5", "g1f3", "b8c6", "f1c4", "g8f6", "f3g5", "d7d5", "e4d5", "f6d5", "g5f7")
+        val game = Game.fromUciMoves(uci)
+        val positions = (0..uci.size).map(game::positionAt)
+        val cps = listOf(
+            listOf("e2e4" to 20, "d2d4" to 18), listOf("e7e5" to -20, "c7c5" to -25), listOf("g1f3" to 25, "b1c3" to 15),
+            listOf("b8c6" to -25, "d7d6" to -40), listOf("f1c4" to 30, "f1b5" to 30), listOf("g8f6" to -30, "f8e7" to -170),
+            listOf("f3g5" to 30, "d2d3" to 25), listOf("d7d5" to -30, "f8c5" to -120), listOf("e4d5" to 30, "c4d5" to -60),
+            listOf("c6a5" to -30, "f6d5" to -250), listOf("g5f7" to 250, "d2d4" to 220), listOf("e8f7" to -250),
+        )
+        val analyses = cps.map { l -> l.mapIndexed { k, (m, cp) -> Candidate(Move.fromUci(m), UciScore.Cp(cp), k + 1) } }
+        val review = GameReviewer.review(positions, uci.map(Move::fromUci), analyses, Side.BLACK)
+        val record = GameRecord(
+            id = "g1", opponentId = Opponents.marco.id, playerSide = "b", startedAt = 0, updatedAt = 0,
+            moves = uci, result = "1-0", termination = Termination.RESIGNATION,
+        )
+        return record to review
+    }
+
+    private fun review(name: String, state: ReviewUiState, ms: Long = 1_000) = render(name, ms) {
+        ReviewContent(state, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {})
+    }
+
+    @Test fun r1ReviewMoment() {
+        val (record, r) = friedLiver()
+        review("r1_review", ReviewUiState(record = record, opponent = Opponents.marco, status = ReviewStatus.Ready(r), moment = 1), ms = 2_400)
+    }
+
+    @Test fun r2ReviewPlayed() {
+        val (record, r) = friedLiver()
+        review("r2_review_played", ReviewUiState(record = record, opponent = Opponents.marco, status = ReviewStatus.Ready(r), moment = 1, showBetter = false), ms = 2_400)
+    }
+
+    @Test fun r0ReviewAnalysing() {
+        val (record, _) = friedLiver()
+        review("r0_review_analysing", ReviewUiState(record = record, opponent = Opponents.marco, status = ReviewStatus.Analysing(5, 12)))
     }
 }

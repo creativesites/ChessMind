@@ -11,11 +11,21 @@ import androidx.core.splashscreen.SplashScreen.Companion.installSplashScreen
 import app.chessmind.board.LocalBoardSounds
 import app.chessmind.board.SoundPoolBoardSounds
 import app.chessmind.designsystem.ChessMindTheme
+import app.chessmind.review.ReviewService
 import dagger.hilt.android.AndroidEntryPoint
 import dagger.hilt.android.HiltAndroidApp
+import javax.inject.Inject
 
 @HiltAndroidApp
-class ChessMindApplication : Application()
+class ChessMindApplication : Application() {
+    @Inject lateinit var reviews: ReviewService
+
+    override fun onCreate() {
+        super.onCreate()
+        // Finished games are reviewed on the phone in the background, so a review is ready when it's opened.
+        reviews.start()
+    }
+}
 
 @AndroidEntryPoint
 class MainActivity : ComponentActivity() {

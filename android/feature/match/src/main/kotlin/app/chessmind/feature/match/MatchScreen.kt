@@ -118,6 +118,7 @@ fun MatchScreen(
     onLeave: () -> Unit,
     onNewOpponent: () -> Unit,
     onHome: () -> Unit,
+    onReview: (String) -> Unit = {},
     viewModel: MatchViewModel = hiltViewModel(),
 ) {
     val s by viewModel.state.collectAsStateWithLifecycle()
@@ -136,6 +137,7 @@ fun MatchScreen(
         onRematch = viewModel::rematch,
         onNewOpponent = onNewOpponent,
         onHome = onHome,
+        onReview = { viewModel.gameId()?.let(onReview) ?: viewModel.say("This game is too short to review.") },
         onSay = viewModel::say,
         onMessageShown = viewModel::consumeMessage,
         onView = viewModel::toggleBoardStyle,
@@ -160,6 +162,7 @@ fun MatchContent(
     onHome: () -> Unit,
     onSay: (String) -> Unit,
     onMessageShown: (Long) -> Unit,
+    onReview: () -> Unit = {},
     onView: () -> Unit = {},
 ) {
     var menu by rememberSaveable { mutableStateOf(false) }
@@ -317,7 +320,7 @@ fun MatchContent(
             Versus(s, accent)
         }
         AnimatedVisibility(s.phase == MatchPhase.OVER, enter = fadeIn(tween(500)), exit = fadeOut()) {
-            GameOver(s, accent, onRematch, onNewOpponent, onHome, onReview = { onSay("Reviews arrive with the coach, in the next milestone.") })
+            GameOver(s, accent, onRematch, onNewOpponent, onHome, onReview = onReview)
         }
     }
 }

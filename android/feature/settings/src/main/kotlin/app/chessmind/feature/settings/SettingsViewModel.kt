@@ -9,6 +9,7 @@ import app.chessmind.common.AppResult
 import app.chessmind.common.AuthFailure
 import app.chessmind.common.message
 import app.chessmind.data.GameRepository
+import app.chessmind.review.LearningData
 import app.chessmind.datastore.UserPreferencesRepository
 import app.chessmind.model.AuthUser
 import app.chessmind.model.UserPreferences
@@ -36,6 +37,7 @@ class SettingsViewModel @Inject constructor(
     private val auth: AuthRepository,
     private val prefs: UserPreferencesRepository,
     private val games: GameRepository,
+    private val learning: LearningData,
 ) : ViewModel() {
     private val delete = MutableStateFlow<DeleteState?>(null)
 
@@ -55,6 +57,7 @@ class SettingsViewModel @Inject constructor(
     private suspend fun clearLocalData() {
         prefs.clear()
         games.clear()
+        learning.clear()
     }
 
     fun askDelete() = delete.update { DeleteState() }

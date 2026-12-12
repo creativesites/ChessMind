@@ -58,6 +58,8 @@ dependencies {
     implementation(project(":feature:coach"))
     implementation(project(":feature:history"))
     implementation(project(":feature:settings"))
+    implementation(project(":feature:review"))
+    implementation(project(":core:review"))
 
     implementation(libs.androidx.core.ktx)
     implementation(libs.androidx.core.splashscreen)
