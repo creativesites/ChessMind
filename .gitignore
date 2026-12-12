@@ -1,0 +1,24 @@
+# Gradle / build
+.gradle/
+build/
+.kotlin/
+local.properties
+*.iml
+.idea/
+captures/
+.externalNativeBuild/
+.cxx/
+
+# Secrets and per-developer config (SECURITY_AND_PRIVACY.md §6)
+.env
+.env.*
+*.keystore
+*.jks
+service-account*.json
+**/google-services.json
+!**/google-services.example.json
+
+# Node / Firebase tooling
+node_modules/
+firebase-debug.log
+*-debug.log
