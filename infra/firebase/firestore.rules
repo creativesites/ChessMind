@@ -1,0 +1,123 @@
+rules_version = '2';
+
+// ChessMind Firestore rules (docs/FIREBASE_GCP_ARCHITECTURE.md §6, docs/DATA_MODEL.md §1).
+// Principle: the server (Admin SDK, which bypasses rules) writes everything that matters — games, ratings,
+// entitlements, opponent memory. Clients may read their own data and write only a few validated preference fields.
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    function signedIn() { return request.auth != null; }
+    function isUser(uid) { return signedIn() && request.auth.uid == uid; }
+    function onlyChanges(keys) { return request.resource.data.diff(resource.data).affectedKeys().hasOnly(keys); }
+
+    // ---- users
+
+    match /users/{uid} {
+      allow read: if isUser(uid);
+      // The document is created by the server on first sign-in. The owner may change only these two fields.
+      allow update: if isUser(uid)
+        && onlyChanges(['displayName', 'avatarHue'])
+        && request.resource.data.displayName is string
+        && request.resource.data.displayName.size() >= 1
+        && request.resource.data.displayName.size() <= 40
+        && request.resource.data.avatarHue is int
+        && request.resource.data.avatarHue >= 0
+        && request.resource.data.avatarHue < 360;
+      allow create, delete: if false;
+
+      match /private/settings {
+        allow read: if isUser(uid);
+        allow create, update: if isUser(uid) && validSettings(request.resource.data);
+        allow delete: if false;
+      }
+
+      match /private/devices/{installationId} {
+        allow read, delete: if isUser(uid);
+        allow create, update: if isUser(uid)
+          && request.resource.data.keys().hasOnly(['fcmToken', 'platform', 'updatedAt'])
+          && request.resource.data.fcmToken is string
+          && request.resource.data.fcmToken.size() < 4096
+          && request.resource.data.platform == 'android';
+      }
+
+      // Server-computed coaching data: readable by the owner, never client-written.
+      match /skills/{doc} { allow read: if isUser(uid); allow write: if false; }
+      match /insights/{doc} { allow read: if isUser(uid); allow write: if false; }
+
+      // "Think it through" drills: the server creates them; the owner records attempts.
+      match /drills/{drillId} {
+        allow read: if isUser(uid);
+        allow update: if isUser(uid)
+          && onlyChanges(['attempts', 'completedAt'])
+          && request.resource.data.attempts is int
+          && request.resource.data.attempts >= resource.data.get('attempts', 0)
+          && request.resource.data.attempts <= 50;
+        allow create, delete: if false;
+      }
+    }
+
+    function validSettings(s) {
+      return s.keys().hasOnly(['board', 'theme', 'coordinates', 'showLegal', 'confirmMoves', 'coachLevel',
+                               'thinkItThrough', 'defaultClock', 'defaultMode', 'cloudExplanations',
+                               'consentVersion', 'notifications', 'updatedAt', 'updatedAtMs'])
+        && (!('board' in s) || s.board in ['3d', '2d'])
+        && (!('theme' in s) || s.theme in ['forest', 'walnut', 'slate'])
+        && (!('coachLevel' in s) || s.coachLevel in ['subtle', 'guided', 'direct'])
+        && (!('coordinates' in s) || s.coordinates is bool)
+        && (!('showLegal' in s) || s.showLegal is bool)
+        && (!('confirmMoves' in s) || s.confirmMoves is bool)
+        && (!('thinkItThrough' in s) || s.thinkItThrough is bool)
+        && (!('cloudExplanations' in s) || s.cloudExplanations is bool)
+        && (!('notifications' in s) || (s.notifications is map
+             && s.notifications.keys().hasOnly(['challenges', 'yourMove', 'weekly'])));
+    }
+
+    // ---- server-written, owner/participant-readable
+
+    match /ratings/{uid}/{document=**} { allow read: if isUser(uid); allow write: if false; }
+    match /entitlements/{uid} { allow read: if isUser(uid); allow write: if false; }
+    match /matchTickets/{uid} { allow read: if isUser(uid); allow write: if false; }
+
+    match /games/{gameId} {
+      allow read: if signedIn() && request.auth.uid in resource.data.participants;
+      allow write: if false;
+      match /review/{doc} {
+        allow read: if signedIn() && request.auth.uid in get(/databases/$(database)/documents/games/$(gameId)).data.participants;
+        allow write: if false;
+      }
+    }
+
+    match /challenges/{challengeId} {
+      allow read: if signedIn() && (request.auth.uid == resource.data.from || request.auth.uid == resource.data.to);
+      allow write: if false;
+    }
+
+    // Doc ID is "{botId}_{uid}": only the player it is about may read it.
+    match /opponentMemory/{docId} {
+      allow read: if signedIn() && docId.matches('^[a-z0-9-]+_' + request.auth.uid + '$');
+      allow write: if false;
+    }
+
+    match /aiUsage/{docId} {
+      allow read: if signedIn() && docId.matches('^' + request.auth.uid + '_[0-9]{8}$');
+      allow write: if false;
+    }
+
+    match /friends/{uid}/list/{other} { allow read: if isUser(uid); allow write: if false; }
+
+    // ---- public-to-players reference data
+
+    match /opponents/{botId} {
+      allow read: if signedIn();
+      allow write: if false;
+      // Engine configs and calibration internals stay server-side.
+      match /versions/{v} { allow read, write: if false; }
+      match /knowledge/{doc} { allow read, write: if false; }
+    }
+
+    match /config/app { allow read: if signedIn(); allow write: if false; }
+
+    // Everything else, including idempotency/, handles/ and deletionJobs/, is server-only.
+    match /{document=**} { allow read, write: if false; }
+  }
+}
