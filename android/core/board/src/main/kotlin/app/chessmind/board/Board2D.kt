@@ -523,7 +523,7 @@ private const val DRAG_LIFT = 0.30f
 private const val HOVER = 0.12f
 
 /** Squares whose piece should slide in: the mover, plus the rook when castling. Value = square it came from. */
-private fun slidingPieces(position: Position, lastMove: Move?): Map<Int, Int> {
+fun slidingPieces(position: Position, lastMove: Move?): Map<Int, Int> {
     lastMove ?: return emptyMap()
     val moved = position.pieceAt(lastMove.to) ?: return emptyMap()
     val result = mutableMapOf(lastMove.to to lastMove.from)
@@ -560,6 +560,22 @@ private fun Coordinates(cell: Dp, orientation: Side, light: Color, dark: Color) 
 private fun Callout(c: BoardCallout, cellPx: Float, orientation: Side) {
     val (x, y) = cellOrigin(c.square, orientation)
     val gap = with(LocalDensity.current) { 6.dp.toPx() }
+    CalloutChip(
+        c,
+        Modifier
+            .zIndex(7f)
+            .layout { measurable, constraints ->
+                val p = measurable.measure(constraints.copy(minWidth = 0, minHeight = 0))
+                val left = ((x + 0.5f) * cellPx - p.width / 2f).roundToInt().coerceIn(0, (constraints.maxWidth - p.width).coerceAtLeast(0))
+                val top = (y * cellPx - gap - p.height).roundToInt().coerceAtLeast(0)
+                layout(constraints.maxWidth, constraints.maxHeight) { p.place(left, top) }
+            },
+    )
+}
+
+/** The label of a [BoardCallout]: "3 attack · 1 defends", each part in its mark's colour. Callers position it. */
+@Composable
+fun CalloutChip(c: BoardCallout, modifier: Modifier = Modifier) {
     val text = androidx.compose.ui.text.buildAnnotatedString {
         c.parts.forEachIndexed { i, (t, kind) ->
             if (i > 0) append(" · ")
@@ -572,14 +588,7 @@ private fun Callout(c: BoardCallout, cellPx: Float, orientation: Side) {
         text,
         style = CmType.Strong.copy(fontSize = 12.5.sp, fontWeight = androidx.compose.ui.text.font.FontWeight.ExtraBold),
         maxLines = 1,
-        modifier = Modifier
-            .zIndex(7f)
-            .layout { measurable, constraints ->
-                val p = measurable.measure(constraints.copy(minWidth = 0, minHeight = 0))
-                val left = ((x + 0.5f) * cellPx - p.width / 2f).roundToInt().coerceIn(0, (constraints.maxWidth - p.width).coerceAtLeast(0))
-                val top = (y * cellPx - gap - p.height).roundToInt().coerceAtLeast(0)
-                layout(constraints.maxWidth, constraints.maxHeight) { p.place(left, top) }
-            }
+        modifier = modifier
             .clip(RoundedCornerShape(12.dp))
             .background(Color(0xD10A0C10))
             .border(1.dp, CmColors.Coral.copy(alpha = 0.45f), RoundedCornerShape(12.dp))
@@ -657,7 +666,8 @@ private fun PromotionPicker(
     }
 }
 
-private fun pieceKey(side: Side, fen: Char) = (if (side == Side.WHITE) "w" else "b") + fen.uppercaseChar()
+/** Key of a piece's 2D artwork in [CmImages.piece]: "wK", "bN"… */
+fun pieceKey(side: Side, fen: Char): String = (if (side == Side.WHITE) "w" else "b") + fen.uppercaseChar()
 
 /** Column/row of a square on screen, row 0 at the top. */
 internal fun cellOrigin(square: Int, orientation: Side): Pair<Int, Int> {
@@ -666,7 +676,8 @@ internal fun cellOrigin(square: Int, orientation: Side): Pair<Int, Int> {
     return if (orientation == Side.WHITE) f to 7 - r else 7 - f to r
 }
 
-private fun MarkKind.color(): Color = when (this) {
+/** The colour of a mark or arrow of this kind (shared by the 2D and 3D boards). */
+fun MarkKind.color(): Color = when (this) {
     MarkKind.Threat -> CmColors.Coral
     MarkKind.Support -> CmColors.Emerald
     MarkKind.Selected, MarkKind.LastMove -> CmColors.Gold

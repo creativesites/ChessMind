@@ -76,6 +76,7 @@ fun PlayScreen(
     viewModel: PlayViewModel = hiltViewModel(),
 ) {
     val coachLevel by viewModel.coachLevel.collectAsStateWithLifecycle()
+    val boardStyle by viewModel.boardStyle.collectAsStateWithLifecycle()
     var setupFor by rememberSaveable { mutableStateOf(if (openSetup) initialOpponentId else null) }
     val onChallenge: (Opponent) -> Unit = { setupFor = it.id }
     var tab by remember { mutableIntStateOf(if (startOnline) 1 else 0) }
@@ -126,7 +127,10 @@ fun PlayScreen(
         }
     }
     setupFor?.let(Opponents::byId)?.let { o ->
-        PreGameSheet(o, coachLevel, onStart = { setupFor = null; onStartMatch(it) }, onDismiss = { setupFor = null })
+        PreGameSheet(
+            o, coachLevel, boardStyle, viewModel::setBoardStyle,
+            onStart = { setupFor = null; onStartMatch(it) }, onDismiss = { setupFor = null },
+        )
     }
 }
 

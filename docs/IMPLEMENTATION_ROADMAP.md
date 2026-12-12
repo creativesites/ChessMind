@@ -118,14 +118,15 @@ M3 and M4 overlap: M4 can start on Board2D while Board3D finishes.
 | `shared/chess` rules library (moves, FEN, SAN, PGN, draws, board facts) | ✅ | ✅ | ✅ perft + unit tests | — | — |
 | Android: build-logic, modules, design system | ✅ | ✅ | Partly (no screenshot tests yet) | — | — |
 | Android: onboarding O1–O6, account (email, Google, reset, verification), Home, Play gallery, Coach/Games empty states, Settings | ✅ | ✅ | ✅ view-model tests | — (needs Firebase project) | — |
-| Android: Board2D (tap and drag, legal moves, promotion, check, last-move animation, flip, TalkBack per square) | ✅ | ✅ | Partly (renders; no gesture tests yet) | — | — |
+| Android: Board2D (tap and drag, legal moves, promotion, check, last-move animation, flip, TalkBack per square) | ✅ | ✅ | ✅ renders + touch tests | — | — |
 | On-device Stockfish 19 (NDK build script, own process, UCI wrapper, NNUE install, idle shutdown) | ✅ | ✅ | ✅ wrapper tests, plus real-engine test in CI | — (not yet run on a physical device) | — |
 | Bot policy v0: five personalities, softmax over centipawn loss, style re-ranking, lapses, human think time (`shared/chess`) | ✅ | ✅ | ✅ unit tests | — | — (**ratings uncalibrated**, shown as "provisional") |
 | Coached match vs AI: pre-game sheet, versus intro, clocks with increment, takeback, staged hint, draw offer/claim, resign, game over, resume | ✅ | ✅ | ✅ view-model tests + renders | — | — |
 | Games tab (local records, filters, resume, replay) | ✅ | ✅ | ✅ repository tests + renders | — (Firestore sync with backend) | — |
 | Think Before You Move: held moves at 3 levels (Show me beams and attack/defend label, Reconsider, Play anyway, "That cost you" takeback offer), Think it through at critical moments (Scan, Candidates, Check, Commit), game-over lesson | ✅ | ✅ | ✅ detector unit tests, flow view-model tests + renders | — | — (thresholds untuned on real games) |
 | AI coach (test builds): "Explain more" on coach panels and the post-game "Coach's take", Gemini 4 Hydrogen / 3.5 Flash-Lite (hedged) and Gemini 4 Neon, grounded facts + answer validator | ✅ | ✅ (debug builds, direct test key) | ✅ fake-server tests + opt-in live test | — (gateway not deployed) | — |
-| Review, rated games, Board3D | ✅ | — | — | — | — |
+| Board3D (Filament): prototype set and board generated in Kotlin as glTF, room lighting, key-light shadows, ACES; tap and drag with head-first picking, 520 ms hops, held-move hover, coach marks, arrows, callout, promotion; View switch; falls back to 2D if the renderer can't start or crashed before | ✅ | ✅ | ✅ geometry, camera and touch tests; Filament renders checked off-device (gltf_viewer) | — (not yet run on a physical device) | — |
+| Review, rated games | ✅ | — | — | — | — |
 | Backend `chessmind-api` skeleton (ID token, App Check, idempotency, logging, `/v1/me`) | ✅ | ✅ | ✅ | — (not deployed) | — |
 | Firestore + RTDB + Storage rules | ✅ | ✅ | ✅ emulator tests | — | — |
 | CI (GitHub Actions: chess, Android, backend, rules, secret scan) | ✅ | ✅ | First run on push | — | — |

@@ -31,6 +31,7 @@ import app.chessmind.datastore.UserPreferencesRepository
 import app.chessmind.engine.EngineAnalysis
 import app.chessmind.engine.EngineGateway
 import app.chessmind.engine.EngineUnavailableException
+import app.chessmind.model.BoardStyle
 import app.chessmind.model.CoachLevel
 import app.chessmind.model.Opponent
 import app.chessmind.model.Opponents
@@ -957,6 +958,13 @@ class MatchViewModel @Inject constructor(
     }
 
     fun flip() = _state.update { it.copy(orientation = it.orientation.opposite) }
+
+    /** The View action: 3D stage ⇄ 2D board, remembered for the next game too. */
+    fun toggleBoardStyle() {
+        val next = if (_state.value.prefs.boardStyle == BoardStyle.THREE_D) BoardStyle.TWO_D else BoardStyle.THREE_D
+        _state.update { it.copy(prefs = it.prefs.copy(boardStyle = next)) }
+        viewModelScope.launch { preferences.update { it.copy(boardStyle = next) } }
+    }
 
     fun consumeMessage(id: Long) = _state.update { if (it.message?.id == id) it.copy(message = null) else it }
 

@@ -43,6 +43,18 @@ NNUE net, checking its SHA-256. It cross-compiles `libstockfish.so` for arm64-v8
 - The net is about 98 MB, so the debug APK is about 119 MB. Before release it moves to a Play Asset Delivery pack
   (CHESS_ENGINE_ARCHITECTURE.md §3).
 
+### 3D board
+
+`core:board3d` draws the board with Filament (AD-8). The pieces and board are generated in Kotlin from the prototype's
+profiles, as glTF; the lighting file and two small materials are committed assets, rebuilt as described in
+`core/board3d/materials/README.md`. The 3D board falls back to the 2D board when Filament can't load. It also falls
+back when a renderer started in an earlier run never showed a frame, which suggests a native crash. A reinstall tries
+3D again.
+
+To look at the set off-device, run `CHESSMIND_GLB_OUT=<dir> ./gradlew :core:board3d:testDebugUnitTest` (one file per
+piece, plus the board and the starting position). `CHESSMIND_STAGE_OUT=<dir>` writes real board frames with their
+camera, for Filament's `gltf_viewer`.
+
 ## Firebase
 
 `app/google-services.json` is **not committed** (it is per environment). Download it from the Firebase console

@@ -47,6 +47,8 @@ import app.chessmind.model.TimeControl
 fun PreGameSheet(
     opponent: Opponent,
     defaultCoachLevel: CoachLevel,
+    boardStyle: BoardStyle,
+    onBoardStyle: (BoardStyle) -> Unit,
     onStart: (MatchSetup) -> Unit,
     onDismiss: () -> Unit,
 ) {
@@ -89,9 +91,7 @@ fun PreGameSheet(
                 Segmented(SideChoice.entries, side, { it.label }, { side = it })
             }
             Field("Board") {
-                Segmented(BoardStyle.entries.reversed(), BoardStyle.TWO_D, { it.label }, { style ->
-                    if (style == BoardStyle.THREE_D) note = "The 3D stage is still in development. This match uses the 2D board."
-                })
+                Segmented(BoardStyle.entries.reversed(), boardStyle, { it.label }, onBoardStyle)
             }
             note?.let { Text(it, style = CmType.Small.copy(color = CmColors.Gold)) }
             Spacer(Modifier.height(2.dp))

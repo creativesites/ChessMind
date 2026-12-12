@@ -58,5 +58,6 @@ dependencies {
     implementation(libs.kotlinx.serialization.json)
 
     testImplementation(project(":core:board"))
+    testImplementation(project(":core:board3d"))
     testImplementation(project(":core:testing"))
 }

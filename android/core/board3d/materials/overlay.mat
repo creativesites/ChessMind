@@ -1,0 +1,43 @@
+// Square highlights, legal-move dots and capture rings, drawn on a unit quad lying on the board.
+// Rebuild: see build-materials.sh (matc must match the Filament version in libs.versions.toml).
+material {
+    name : overlay,
+    shadingModel : unlit,
+    blending : transparent,
+    depthWrite : false,
+    doubleSided : true,
+    parameters : [
+        // Linear RGB and fill opacity.
+        { type : float4, name : color },
+        // x: shape (0 square with border, 1 disc, 2 ring, 3 soft glow), y: border/ring opacity, z: radius, w: line width.
+        { type : float4, name : shape }
+    ],
+    requires : [ uv0 ]
+}
+
+fragment {
+    void material(inout MaterialInputs material) {
+        prepareMaterial(material);
+        vec2 p = getUV0() * 2.0 - 1.0;
+        float r = length(p);
+        float aa = 0.035;
+        float kind = materialParams.shape.x;
+        float fill = materialParams.color.a;
+        float line = materialParams.shape.y;
+        float radius = materialParams.shape.z;
+        float width = materialParams.shape.w;
+        float a;
+        if (kind < 0.5) {
+            float d = max(abs(p.x), abs(p.y));
+            a = mix(fill, line, smoothstep(1.0 - width - aa, 1.0 - width, d));
+        } else if (kind < 1.5) {
+            a = fill * (1.0 - smoothstep(radius - aa, radius, r));
+        } else if (kind < 2.5) {
+            float edge = smoothstep(radius - width - aa, radius - width, r) * (1.0 - smoothstep(radius - aa, radius, r));
+            a = line * edge;
+        } else {
+            a = fill * (1.0 - smoothstep(0.0, radius, r)) * (1.0 - smoothstep(0.0, radius, r));
+        }
+        material.baseColor = vec4(materialParams.color.rgb * a, a);
+    }
+}

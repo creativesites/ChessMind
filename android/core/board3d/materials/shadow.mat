@@ -1,0 +1,15 @@
+// Invisible ground under the board that only shows the shadows falling on it.
+material {
+    name : shadowCatcher,
+    shadingModel : unlit,
+    shadowMultiplier : true,
+    blending : transparent,
+    parameters : [ { type : float, name : strength } ]
+}
+
+fragment {
+    void material(inout MaterialInputs material) {
+        prepareMaterial(material);
+        material.baseColor = vec4(0.0, 0.0, 0.0, materialParams.strength);
+    }
+}

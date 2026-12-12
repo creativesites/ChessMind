@@ -60,6 +60,8 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.layout.layout
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.AnnotatedString
@@ -85,6 +87,9 @@ import app.chessmind.board.BoardArrow
 import app.chessmind.board.GhostMove
 import app.chessmind.board.MarkKind
 import app.chessmind.board.SquareMark
+import app.chessmind.board3d.Board3D
+import app.chessmind.board3d.FilamentStageFactory
+import app.chessmind.model.BoardStyle
 import app.chessmind.chess.Side
 import app.chessmind.data.GameRecord.Outcome
 import app.chessmind.designsystem.CmColors
@@ -102,8 +107,8 @@ import app.chessmind.designsystem.TextAction
 import kotlinx.coroutines.delay
 
 /**
- * G0 versus · G1 match (2D board) · G4 hint/takeback · G5 more menu · G7 game over (docs/UI_REFERENCE.md §2).
- * The 3D stage is exploratory (PRODUCT_OVERVIEW.md); the View action says so instead of switching.
+ * G0 versus · G1 match · G4 hint/takeback · G5 more menu · G7 game over (docs/UI_REFERENCE.md §2).
+ * The board is the 3D stage or the 2D board, per the player's setting; the View action switches between them.
  */
 @Composable
 fun MatchScreen(
@@ -130,6 +135,7 @@ fun MatchScreen(
         onHome = onHome,
         onSay = viewModel::say,
         onMessageShown = viewModel::consumeMessage,
+        onView = viewModel::toggleBoardStyle,
     )
 }
 
@@ -151,6 +157,7 @@ fun MatchContent(
     onHome: () -> Unit,
     onSay: (String) -> Unit,
     onMessageShown: (Long) -> Unit,
+    onView: () -> Unit = {},
 ) {
     var menu by rememberSaveable { mutableStateOf(false) }
     var moves by rememberSaveable { mutableStateOf(false) }
@@ -194,23 +201,50 @@ fun MatchContent(
                     if (s.hintRevealed && s.hintMove != null) add(BoardArrow(s.hintMove.from, s.hintMove.to, MarkKind.Support))
                     addAll(s.overlay.arrows)
                 }
-                Board2D(
-                    position = s.game.position,
-                    theme = s.prefs.boardTheme,
-                    orientation = s.orientation,
-                    marks = marks,
-                    arrows = arrows,
-                    ghost = s.pendingMove?.let { GhostMove(it.from, it.to) },
-                    showCoordinates = s.prefs.showCoordinates,
-                    lastMove = s.game.lastMove,
-                    movableSide = if (s.boardMovable) s.playerSide else null,
-                    showLegalMoves = s.prefs.showLegalMoves,
-                    onMove = onMove,
-                    onTapSquare = if (s.scanTappable) onSquareTap else null,
-                    callout = s.overlay.callout,
-                    // No fillMaxWidth: the board stays square inside whatever height is left above the coach panel.
-                    modifier = Modifier.widthIn(max = 560.dp),
-                )
+                val context = LocalContext.current
+                val stage3d = s.prefs.boardStyle == BoardStyle.THREE_D && remember { FilamentStageFactory.supported(context) }
+                if (stage3d) {
+                    Board3D(
+                        position = s.game.position,
+                        theme = s.prefs.boardTheme,
+                        orientation = s.orientation,
+                        marks = marks,
+                        arrows = arrows,
+                        ghost = s.pendingMove?.let { GhostMove(it.from, it.to) },
+                        showCoordinates = s.prefs.showCoordinates,
+                        lastMove = s.game.lastMove,
+                        movableSide = if (s.boardMovable) s.playerSide else null,
+                        showLegalMoves = s.prefs.showLegalMoves,
+                        onMove = onMove,
+                        onTapSquare = if (s.scanTappable) onSquareTap else null,
+                        callout = s.overlay.callout,
+                        // The stage runs edge to edge, past the screen's side padding, as in the prototype.
+                        modifier = Modifier.fillMaxSize().layout { measurable, constraints ->
+                            val bleed = 24.dp.roundToPx()
+                            val w = constraints.maxWidth + bleed
+                            val p = measurable.measure(constraints.copy(minWidth = w, maxWidth = w))
+                            layout(constraints.maxWidth, p.height) { p.place(-bleed / 2, 0) }
+                        },
+                    )
+                } else {
+                    Board2D(
+                        position = s.game.position,
+                        theme = s.prefs.boardTheme,
+                        orientation = s.orientation,
+                        marks = marks,
+                        arrows = arrows,
+                        ghost = s.pendingMove?.let { GhostMove(it.from, it.to) },
+                        showCoordinates = s.prefs.showCoordinates,
+                        lastMove = s.game.lastMove,
+                        movableSide = if (s.boardMovable) s.playerSide else null,
+                        showLegalMoves = s.prefs.showLegalMoves,
+                        onMove = onMove,
+                        onTapSquare = if (s.scanTappable) onSquareTap else null,
+                        callout = s.overlay.callout,
+                        // No fillMaxWidth: the board stays square inside whatever height is left above the coach panel.
+                        modifier = Modifier.widthIn(max = 560.dp),
+                    )
+                }
             }
             if (s.coach != null) {
                 Spacer(Modifier.height(reserve))
@@ -225,10 +259,14 @@ fun MatchContent(
                     thinking = false,
                 )
                 Spacer(Modifier.height(10.dp))
+                val context = LocalContext.current
+                val can3d = remember { FilamentStageFactory.supported(context) }
+                val in3d = s.prefs.boardStyle == BoardStyle.THREE_D && can3d
                 ActionBar(
                     onTakeBack = onTakeBack,
                     onHint = onHint,
-                    onView = { onSay("The 3D stage is still in the workshop. 2D for now.") },
+                    viewLabel = if (in3d) "2D" else "3D",
+                    onView = { if (can3d) onView() else onSay("The 3D stage can’t run on this device, so you’re on the 2D board.") },
                     onMoves = { moves = true },
                 )
                 Spacer(Modifier.height(6.dp))
@@ -391,14 +429,14 @@ private fun MoveStrip(sans: List<String>, held: String?, modifier: Modifier = Mo
 private val TextStyle12Mono = CmType.Number.copy(fontSize = 12.sp, fontWeight = FontWeight.Medium)
 
 @Composable
-private fun ActionBar(onTakeBack: () -> Unit, onHint: () -> Unit, onView: () -> Unit, onMoves: () -> Unit) {
+private fun ActionBar(onTakeBack: () -> Unit, onHint: () -> Unit, viewLabel: String, onView: () -> Unit, onMoves: () -> Unit) {
     val shape = RoundedCornerShape(22.dp)
     Row(
         Modifier.fillMaxWidth().height(64.dp).clip(shape).background(CmColors.Glass).border(1.dp, CmColors.Line, shape),
     ) {
         ActionButton("Takeback", CmIcons.Takeback, onTakeBack)
         ActionButton("Hint", null, onHint) { CoachOrb(20.dp, animate = false) }
-        ActionButton("2D", CmIcons.Layers, onView, description = "Board view: 2D")
+        ActionButton(viewLabel, CmIcons.Layers, onView, description = "Switch to the $viewLabel board")
         ActionButton("Moves", CmIcons.Moves, onMoves)
     }
 }
