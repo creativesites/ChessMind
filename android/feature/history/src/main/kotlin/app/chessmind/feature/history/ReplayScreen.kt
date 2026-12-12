@@ -96,7 +96,7 @@ class ReplayViewModel @Inject constructor(
     fun goTo(ply: Int) = _state.update { it.copy(ply = ply.coerceIn(0, it.game.plyCount)) }
 }
 
-/** A read-only replay of a finished game. The full review with key moments (R1) arrives with the coach. */
+/** A read-only replay of a game (unfinished or too short to review); finished games open the review instead. */
 @Composable
 fun ReplayScreen(onBack: () -> Unit, viewModel: ReplayViewModel = hiltViewModel()) {
     val s by viewModel.state.collectAsStateWithLifecycle()

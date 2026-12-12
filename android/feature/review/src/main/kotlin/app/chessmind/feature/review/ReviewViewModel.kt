@@ -3,7 +3,6 @@ package app.chessmind.feature.review
 import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
-import androidx.navigation.toRoute
 import app.chessmind.ai.AiCoach
 import app.chessmind.ai.ExplainRequest
 import app.chessmind.chess.review.Moment
@@ -71,7 +70,7 @@ class ReviewViewModel @Inject constructor(
     private val prefs: UserPreferencesRepository,
     private val ai: AiCoach,
 ) : ViewModel() {
-    private val gameId = savedState.toRoute<ReviewRoute>().gameId
+    private val gameId = checkNotNull(savedState.get<String>("gameId"))
     private val local = MutableStateFlow(ReviewUiState())
     private var explainJob: Job? = null
 

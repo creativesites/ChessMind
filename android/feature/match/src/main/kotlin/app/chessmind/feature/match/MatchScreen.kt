@@ -141,6 +141,8 @@ fun MatchScreen(
         onSay = viewModel::say,
         onMessageShown = viewModel::consumeMessage,
         onView = viewModel::toggleBoardStyle,
+        onConfirm = viewModel::confirmMove,
+        onCancelConfirm = viewModel::cancelConfirm,
     )
 }
 
@@ -164,6 +166,8 @@ fun MatchContent(
     onMessageShown: (Long) -> Unit,
     onReview: () -> Unit = {},
     onView: () -> Unit = {},
+    onConfirm: () -> Unit = {},
+    onCancelConfirm: () -> Unit = {},
 ) {
     var menu by rememberSaveable { mutableStateOf(false) }
     var moves by rememberSaveable { mutableStateOf(false) }
@@ -275,7 +279,10 @@ fun MatchContent(
                 val context = LocalContext.current
                 val can3d = remember { FilamentStageFactory.supported(context) }
                 val in3d = s.prefs.boardStyle == BoardStyle.THREE_D && can3d
-                ActionBar(
+                val confirming = s.confirming
+                if (confirming != null) {
+                    ConfirmBar(app.chessmind.chess.San.of(s.game.position, confirming), onConfirm, onCancelConfirm)
+                } else ActionBar(
                     onTakeBack = onTakeBack,
                     onHint = onHint,
                     viewLabel = if (in3d) "2D" else "3D",
@@ -440,6 +447,14 @@ private fun MoveStrip(sans: List<String>, held: String?, modifier: Modifier = Mo
 }
 
 private val TextStyle12Mono = CmType.Number.copy(fontSize = 12.sp, fontWeight = FontWeight.Medium)
+
+@Composable
+private fun ConfirmBar(san: String, onConfirm: () -> Unit, onCancel: () -> Unit) {
+    Row(Modifier.fillMaxWidth().height(64.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        TextAction("Cancel", onCancel)
+        GoldButton("Play $san", onConfirm, Modifier.weight(1f))
+    }
+}
 
 @Composable
 private fun ActionBar(onTakeBack: () -> Unit, onHint: () -> Unit, viewLabel: String, onView: () -> Unit, onMoves: () -> Unit) {

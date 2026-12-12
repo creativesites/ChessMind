@@ -126,7 +126,10 @@ M3 and M4 overlap: M4 can start on Board2D while Board3D finishes.
 | Think Before You Move: held moves at 3 levels (Show me beams and attack/defend label, Reconsider, Play anyway, "That cost you" takeback offer), Think it through at critical moments (Scan, Candidates, Check, Commit), game-over lesson | ✅ | ✅ | ✅ detector unit tests, flow view-model tests + renders | — | — (thresholds untuned on real games) |
 | AI coach (test builds): "Explain more" on coach panels and the post-game "Coach's take", Gemini 4 Hydrogen / 3.5 Flash-Lite (hedged) and Gemini 4 Neon, grounded facts + answer validator | ✅ | ✅ (debug builds, direct test key) | ✅ fake-server tests + opt-in live test | — (gateway not deployed) | — |
 | Board3D (Filament): prototype set and board generated in Kotlin as glTF, room lighting, key-light shadows, ACES; tap and drag with head-first picking, 520 ms hops, held-move hover, coach marks, arrows, callout, promotion; View switch; falls back to 2D if the renderer can't start or crashed before | ✅ | ✅ | ✅ geometry, camera and touch tests; Filament renders checked off-device (gltf_viewer) | — (not yet run on a physical device) | — |
-| Review, rated games | ✅ | — | — | — | — |
+| 2D board feel: prototype frame, draw-phase motion (no recomposition per frame), baked shadow sprites, curved beams, move sounds; optimised `internal` test build with a baseline profile | ✅ | ✅ | ✅ composition-count and sound tests + renders | — (not yet profiled on a physical device) | — |
+| Game review on device (interim for the server pipeline): Stockfish lines per position, up to three moments (turning point, missed chance, good move/habit) from board facts, advantage ribbon, Played vs Better, concept sheets, Explain more, Save; auto-review of finished games | ✅ | ✅ | ✅ reviewer unit tests, drill flow tests + renders | — (server review pipeline in M5) | — |
+| Coach tab: weekly focus, skill map, insights, skill pages, Think it through on saved positions (engine-checked candidates), Progress (score by opponent, blunders per game, phases) | ✅ | ✅ | ✅ view-model tests + renders | — (ratings and sync need the backend) | — |
+| Rated games, ratings | ✅ | — | — | — | — |
 | Backend `chessmind-api` skeleton (ID token, App Check, idempotency, logging, `/v1/me`) | ✅ | ✅ | ✅ | — (not deployed) | — |
 | Firestore + RTDB + Storage rules | ✅ | ✅ | ✅ emulator tests | — | — |
 | CI (GitHub Actions: chess, Android, backend, rules, secret scan) | ✅ | ✅ | First run on push | — | — |
@@ -147,7 +150,8 @@ M3 and M4 overlap: M4 can start on Board2D while Board3D finishes.
 
 - Run on physical devices: engine start time, the 98 MB net copy on first match, memory, and the 150 ms held-move check
   budget (M2 spike exit criteria).
-- Review (R1) using per-move evaluations; "Play anyway" and "Think it through" already point the player there.
+- Move review analysis to the server pipeline (M5) and keep the on-device review as the offline fallback; skill
+  scores currently count engine-confirmed errors over the last 12 reviewed games.
 - Tune the coaching thresholds (hold 300/180/140 cp, critical-moment gap 150 cp, "holds up" within 70 cp) on real
   games once there are some, and check the held-move check stays inside its time budget on mid-range phones.
 - Move the NNUE net into a Play Asset Delivery pack, so the base APK stays small and the engine is the optional offline

@@ -35,6 +35,12 @@ import app.chessmind.feature.coach.CoachScreen
 import app.chessmind.feature.history.GamesScreen
 import app.chessmind.feature.history.ReplayRoute
 import app.chessmind.feature.review.ReviewRoute
+import app.chessmind.feature.coach.ProgressRoute
+import app.chessmind.feature.coach.ProgressScreen
+import app.chessmind.feature.coach.SkillRoute
+import app.chessmind.feature.coach.SkillScreen
+import app.chessmind.feature.coach.ThinkRoute
+import app.chessmind.feature.coach.ThinkScreen
 import app.chessmind.feature.review.ReviewScreen
 import app.chessmind.review.ReviewService
 import app.chessmind.feature.history.ReplayScreen
@@ -97,7 +103,8 @@ private fun MainShell() {
         else -> 0
     }
     val showDock = dest?.hasRoute<SettingsRoute>() != true && dest?.hasRoute<MatchRoute>() != true &&
-        dest?.hasRoute<ReplayRoute>() != true && dest?.hasRoute<ReviewRoute>() != true
+        dest?.hasRoute<ReplayRoute>() != true && dest?.hasRoute<ReviewRoute>() != true &&
+        dest?.hasRoute<SkillRoute>() != true && dest?.hasRoute<ProgressRoute>() != true && dest?.hasRoute<ThinkRoute>() != true
 
     fun tab(route: Any) = nav.navigate(route) {
         popUpTo(nav.graph.findStartDestination().id) { saveState = true }
@@ -123,7 +130,13 @@ private fun MainShell() {
                 PlayScreen(onStartMatch = startMatch, initialOpponentId = r.opponentId, startOnline = r.online, openSetup = r.openSetup)
             }
             composable<CoachRoute> {
-                CoachScreen(onPlayCoached = { tab(PlayRoute()) }, onOpenSettings = { nav.navigate(SettingsRoute) })
+                CoachScreen(
+                    onPlayCoached = { tab(PlayRoute()) },
+                    onOpenSettings = { nav.navigate(SettingsRoute) },
+                    onSkill = { skill -> nav.navigate(SkillRoute(skill.name)) },
+                    onProgress = { nav.navigate(ProgressRoute) },
+                    onThink = { skill -> nav.navigate(ThinkRoute(skill?.name)) },
+                )
             }
             composable<GamesRoute> {
                 GamesScreen(
@@ -144,6 +157,15 @@ private fun MainShell() {
                 )
             }
             composable<ReplayRoute> { ReplayScreen(onBack = { nav.popBackStack() }) }
+            composable<SkillRoute> {
+                SkillScreen(
+                    onBack = { nav.popBackStack() },
+                    onOpenGame = { id -> nav.navigate(ReviewRoute(id)) },
+                    onThink = { skill -> nav.navigate(ThinkRoute(skill.name)) },
+                )
+            }
+            composable<ProgressRoute> { ProgressScreen(onBack = { nav.popBackStack() }) }
+            composable<ThinkRoute> { ThinkScreen(onBack = { nav.popBackStack() }) }
             composable<ReviewRoute> { ReviewScreen(onBack = { if (!nav.popBackStack()) tab(GamesRoute) }) }
             composable<SettingsRoute> {
                 SettingsScreen(onBack = { nav.popBackStack() }, appVersion = BuildConfig.VERSION_NAME)

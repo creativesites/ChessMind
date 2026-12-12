@@ -11,7 +11,23 @@ import app.chessmind.designsystem.ChessMindTheme
 import app.chessmind.feature.auth.AccountMode
 import app.chessmind.feature.auth.AccountStep
 import app.chessmind.feature.auth.AccountViewModel
-import app.chessmind.feature.coach.CoachScreen
+import app.chessmind.feature.coach.CoachContent
+import app.chessmind.feature.coach.CoachTabCopy
+import app.chessmind.feature.coach.CoachUiState
+import app.chessmind.feature.coach.ProgressContent
+import app.chessmind.feature.coach.ProgressUiState
+import app.chessmind.feature.coach.SkillContent
+import app.chessmind.feature.coach.SkillUiState
+import app.chessmind.feature.coach.ThinkActions
+import app.chessmind.feature.coach.ThinkContent
+import app.chessmind.feature.coach.ThinkQueue
+import app.chessmind.feature.coach.DrillStep
+import app.chessmind.feature.coach.ThinkUiState
+import app.chessmind.review.ProgressFacts
+import app.chessmind.review.ReviewedGame
+import app.chessmind.review.SavedPosition
+import app.chessmind.review.Skill
+import app.chessmind.review.Skills
 import app.chessmind.feature.history.GamesScreen
 import app.chessmind.feature.history.GamesViewModel
 import app.chessmind.feature.history.ReplayScreen
@@ -113,7 +129,7 @@ class ScreenRenderTest {
     @Test fun p4PreGame() = render("p4_pregame") {
         PlayScreen(onStartMatch = {}, initialOpponentId = "tomasz", openSetup = true, viewModel = PlayViewModel(prefs))
     }
-    @Test fun coach() = render("coach") { CoachScreen(onPlayCoached = {}, onOpenSettings = {}) }
+    @Test fun coach() = render("coach") { CoachContent(CoachUiState(loading = false), {}, {}, {}, {}, {}) }
     @Test fun gamesEmpty() = render("games_empty") { GamesScreen({}, {}, {}, viewModel = GamesViewModel(FakeGameRepository())) }
     @Test fun games() {
         val repo = FakeGameRepository()
@@ -327,5 +343,63 @@ class ScreenRenderTest {
     @Test fun r0ReviewAnalysing() {
         val (record, _) = friedLiver()
         review("r0_review_analysing", ReviewUiState(record = record, opponent = Opponents.marco, status = ReviewStatus.Analysing(5, 12)))
+    }
+
+    // ---- coach ------------------------------------------------------------------------------------------------------
+
+    private fun reviewedGames(): List<ReviewedGame> {
+        val (record, r) = friedLiver()
+        val opps = listOf(Opponents.marco.id, Opponents.ada.id, Opponents.tomasz.id, Opponents.marco.id)
+        return opps.mapIndexed { i, o -> ReviewedGame(record.copy(id = "g$i", opponentId = o, result = if (i == 1) "0-1" else "1-0"), r) }
+    }
+
+    @Test fun c1CoachTab() {
+        val games = reviewedGames()
+        render("c1_coach", ms = 600) {
+            CoachContent(
+                CoachUiState(loading = false, finished = games.size, reviewed = games.size, map = Skills.map(games), blunders = ProgressFacts.blundersPerGame(games)),
+                {}, {}, {}, {}, {},
+            )
+        }
+    }
+
+    @Test fun c2Skill() {
+        val games = reviewedGames()
+        val map = Skills.map(games)
+        val score = map.scores.first { it.skill == Skill.PIECE_SAFETY }
+        val moments = Skills.moments(games, Skill.PIECE_SAFETY)
+        render("c2_skill") {
+            SkillContent(SkillUiState(Skill.PIECE_SAFETY, score, CoachTabCopy.pattern(Skill.PIECE_SAFETY, score, map), moments, moments.size, games.size), {}, {}, {})
+        }
+    }
+
+    @Test fun c3Progress() {
+        val games = reviewedGames()
+        render("c3_progress") {
+            ProgressContent(
+                ProgressUiState(
+                    loading = false, finished = games.size, opponents = CoachTabCopy.opponentScores(games.map { it.record }), reviewed = games.size,
+                    blunders = listOf(2.0, 1.5, 1.0, 1.0), phases = ProgressFacts.phases(games),
+                ),
+                {},
+            )
+        }
+    }
+
+    @Test fun c4Think() {
+        val (record, r) = friedLiver()
+        val m = r.moments.last()
+        val drill = SavedPosition("d", record.id, m.ply, m.fen, "b", record.opponentId, m.played.uci(), m.better?.uci(), Skill.PIECE_SAFETY.name, 0)
+        val position = app.chessmind.chess.Position.fromFen(m.fen)
+        render("c4_think") {
+            ThinkContent(
+                ThinkUiState(
+                    loading = false, queue = listOf(drill, drill), position = position, step = DrillStep.CANDIDATES,
+                    loose = ThinkQueue.loose(position, position.sideToMove), candidates = listOfNotNull(m.better, m.played),
+                    text = "Now pick up to two moves you’re considering. Move a piece to choose; nothing is played yet.",
+                ),
+                {}, ThinkActions(),
+            )
+        }
     }
 }

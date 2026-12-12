@@ -138,6 +138,8 @@ data class MatchUiState(
     /** The player's move while the coach checks it (a fraction of a second). */
     val checking: Move? = null,
     val held: HeldMove? = null,
+    /** With "Confirm moves" on: the move waiting for the player to confirm it. */
+    val confirming: Move? = null,
     val think: ThinkThrough? = null,
     val hints: Int = 0,
     val takebacks: Int = 0,
@@ -159,7 +161,7 @@ data class MatchUiState(
     /** "Tap the piece that's in danger" (Scan step). */
     val scanTappable: Boolean get() = think?.step == ThinkStep.SCAN && think.threat != null && !think.scanSolved
     /** The piece hovering over its target while a move is checked or held. */
-    val pendingMove: Move? get() = held?.hold?.move ?: checking
+    val pendingMove: Move? get() = held?.hold?.move ?: checking ?: confirming
     val coachBusy: Boolean get() = held != null || think != null || checking != null
     val canTakeBack: Boolean get() = phase == MatchPhase.PLAYING && outcome == null && game.moves.any() && !coachBusy &&
         (thinking || game.plyCount >= 2 || (playerSide == Side.WHITE && game.plyCount >= 1))
@@ -306,6 +308,12 @@ class MatchViewModel @Inject constructor(
             pickCandidate(move)
             return
         }
+        // "Confirm moves": the first time, the piece waits over its square; the same move again (or Play) plays it.
+        if (s.prefs.confirmMoves && s.confirming != move) {
+            _state.update { it.copy(confirming = move) }
+            return
+        }
+        if (s.confirming != null) _state.update { it.copy(confirming = null) }
         hintJob?.cancel()
         coachJob?.cancel()
         val game = s.game
@@ -853,7 +861,16 @@ class MatchViewModel @Inject constructor(
 
     // ---- Help (coached games) -----------------------------------------------------------------------------------------
 
+    /** Plays the move waiting for confirmation. */
+    fun confirmMove() {
+        val m = _state.value.confirming ?: return
+        onPlayerMove(m)
+    }
+
+    fun cancelConfirm() = _state.update { it.copy(confirming = null) }
+
     fun takeBack() {
+        if (_state.value.confirming != null) _state.update { it.copy(confirming = null) }
         val s = _state.value
         if (!s.canTakeBack) {
             say(

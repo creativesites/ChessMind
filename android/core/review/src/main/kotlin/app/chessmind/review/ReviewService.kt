@@ -75,6 +75,9 @@ class ReviewService @Inject constructor(
         all.filter { it.isFinished }.mapNotNull { g -> stored[g.id]?.let { s -> build(g, s)?.let { ReviewedGame(g, it) } } }
     }
 
+    /** How many games are being analysed or waiting for the engine. */
+    val analysing: Flow<Int> = progress.map { p -> p.values.count { it is ReviewStatus.Analysing } }
+
     /** Starts reviewing [gameId] unless it's reviewed or already in progress. */
     fun request(gameId: String) {
         val current = progress.value[gameId]

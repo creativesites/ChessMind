@@ -12,15 +12,15 @@ import kotlin.math.exp
 import kotlin.math.roundToInt
 
 /** The eight skills of the skill map (DATA_MODEL.md §1.4 `axes`). */
-enum class Skill(val label: String, val description: String, val unit: String) {
-    TACTICS("Tactics", "Spotting forks, checks and free pieces, for you and against you.", "missed tactics per game"),
-    PIECE_SAFETY("Piece safety", "Keeping every piece protected or out of reach. The most common way games are lost between 1000 and 1300.", "loose pieces per game"),
-    OPENING("Opening", "Developing pieces, fighting for the centre, castling on time.", "opening slips per game"),
-    KING_SAFETY("King safety", "Castling in time and keeping the pawns in front of your king.", "king scares per game"),
-    CALCULATION("Calculation", "Seeing two or three moves ahead before you commit.", "miscalculations per game"),
-    POSITIONAL("Positional", "Good squares, open files and pawn structure.", "positional slips per game"),
-    ENDGAME("Endgame", "Converting advantages and holding worse positions with few pieces left.", "endgame errors per game"),
-    TIME_USE("Time use", "Spending time where the position needs it.", "games lost on time"),
+enum class Skill(val label: String, val description: String, val unit: String, val goal: String) {
+    TACTICS("Tactics", "Spotting forks, checks and free pieces, for you and against you.", "missed tactics per game", "no missed tactics"),
+    PIECE_SAFETY("Piece safety", "Keeping every piece protected or out of reach. The most common way games are lost between 1000 and 1300.", "loose pieces per game", "no loose pieces"),
+    OPENING("Opening", "Developing pieces, fighting for the centre, castling on time.", "opening slips per game", "a clean opening"),
+    KING_SAFETY("King safety", "Castling in time and keeping the pawns in front of your king.", "king scares per game", "no king scares"),
+    CALCULATION("Calculation", "Seeing two or three moves ahead before you commit.", "miscalculations per game", "no big miscalculations"),
+    POSITIONAL("Positional", "Good squares, open files and pawn structure.", "positional slips per game", "no positional slips"),
+    ENDGAME("Endgame", "Converting advantages and holding worse positions with few pieces left.", "endgame errors per game", "a clean endgame"),
+    TIME_USE("Time use", "Spending time where the position needs it.", "games lost on time", "no games lost on time"),
 }
 
 data class SkillScore(

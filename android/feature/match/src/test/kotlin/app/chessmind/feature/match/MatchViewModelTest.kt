@@ -87,6 +87,25 @@ class MatchViewModelTest {
     }
 
     @Test
+    fun `with confirm moves on, a move waits until it is confirmed`() = runTest(main.dispatcher) {
+        prefs.state.value = prefs.state.value.copy(confirmMoves = true)
+        val vm = vm()
+        startPlaying(vm)
+        play(vm, "e4")
+        assertEquals(0, vm.state.value.game.plyCount)
+        assertEquals(Move.fromUci("e2e4"), vm.state.value.pendingMove)
+        play(vm, "d4") // changing your mind replaces it
+        assertEquals(Move.fromUci("d2d4"), vm.state.value.confirming)
+        vm.cancelConfirm()
+        assertEquals(null, vm.state.value.confirming)
+        play(vm, "e4")
+        vm.confirmMove()
+        runCurrent()
+        assertEquals(listOf("e4"), vm.state.value.sans)
+        assertEquals(null, vm.state.value.confirming)
+    }
+
+    @Test
     fun `ignores moves out of turn and illegal moves`() = runTest(main.dispatcher) {
         val vm = vm()
         startPlaying(vm)
