@@ -1,6 +1,6 @@
 # ChessMind — Implementation Roadmap
 
-Status: **Phase 1 planning draft, for review.**
+Status: **M1 (engineering foundation) in progress.** See "Current status" below.
 
 ## Status vocabulary (used in every milestone report)
 
@@ -109,21 +109,43 @@ M0 → M1 → M2 → M3 ─┐
 
 M3 and M4 overlap: M4 can start on Board2D while Board3D finishes.
 
-## Current status (end of Phase 1)
+## Current status (M1 in progress)
 
 | Area | Designed | Implemented | Tested | Integrated | Production-ready |
 |---|---|---|---|---|---|
 | UX + visual design (all screens) | ✅ | — | — | — | — |
 | Interactive prototype (`docs/design/prototype-v3`) | ✅ | ✅ (prototype only) | Manual | — | n/a |
-| Android app | ✅ | — | — | — | — |
-| Backend (api, engine) | ✅ | — | — | — | — |
-| Data model + rules | ✅ | — | — | — | — |
-| AI provider gateway | ✅ | — | — | — | — |
-| Engine / bots / calibration | ✅ | — | — | — | — |
-| Multiplayer | ✅ | — | — | — | — |
-| Security & privacy | ✅ | — | — | — | — |
+| `shared/chess` rules library (moves, FEN, SAN, PGN, draws, board facts) | ✅ | ✅ | ✅ perft + unit tests | — | — |
+| Android: build-logic, modules, design system | ✅ | ✅ | Partly (no screenshot tests yet) | — | — |
+| Android: onboarding O1–O6, account (email, Google, reset, verification), Home, Play gallery, Coach/Games empty states, Settings | ✅ | ✅ | ✅ view-model tests | — (needs Firebase project) | — |
+| Android: Board2D (static, marks, arrows, held move, screen-reader text) | ✅ | ✅ | Partly | — | — |
+| Android: playable games, Board3D | ✅ | — | — | — | — |
+| Backend `chessmind-api` skeleton (ID token, App Check, idempotency, logging, `/v1/me`) | ✅ | ✅ | ✅ | — (not deployed) | — |
+| Firestore + RTDB + Storage rules | ✅ | ✅ | ✅ emulator tests | — | — |
+| CI (GitHub Actions: chess, Android, backend, rules, secret scan) | ✅ | ✅ | First run on push | — | — |
+| Terraform / `dev` + `staging` projects, Cloud Build deploy | ✅ | — | — | — | — |
+| AI provider gateway, engine, bots, multiplayer | ✅ | — | — | — | — |
 
-## Decisions needed before M1 starts
+### M1 remaining
+
+- Firebase/GCP projects and Terraform; deploy the API to `dev` (needs the GCP project and region, Q-G1).
+- `/v1/me` creating the profile document on first call (needs Firestore).
+- Server-side account deletion orchestration. The app currently deletes the Firebase Auth user directly; there is no
+  server data yet to remove.
+- Screenshot tests for design-system components; detekt/ktlint and Gradle dependency verification.
+- Move UI copy from Kotlin `Copy` objects to string resources before localisation.
+- Age policy (Q-S1) is not implemented in sign-up yet.
+
+### Defaults taken to start M1
+
+| Question | Default applied |
+|---|---|
+| Q-P8 minSdk | 26 (compileSdk 37.2 because current Compose requires it; targetSdk 36) |
+| Q-P1 email verification | Sign-up sends a link; Home asks the player to confirm. AI play is open; online play will require it (enforced by the API in M6). |
+| AD-2 backend language | Kotlin + Ktor, sharing `shared/chess` with the app |
+| Q-G1 region, Q-S1 age policy | Still open: nothing built depends on them yet |
+
+## Decisions that were needed before M1 (see defaults above)
 
 These need an answer, or explicit acceptance of the recommended default:
 
