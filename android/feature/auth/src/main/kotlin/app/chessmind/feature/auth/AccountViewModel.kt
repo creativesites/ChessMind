@@ -43,6 +43,11 @@ class AccountViewModel @Inject constructor(private val auth: AuthRepository) : V
     private val _state = MutableStateFlow(AccountUiState(backend = auth.backend))
     val state: StateFlow<AccountUiState> = _state.asStateFlow()
 
+    init {
+        // Already signed in (e.g. the automatic test player on builds that skip sign-in): nothing to ask for.
+        if (auth.currentUser.value != null) _state.update { it.copy(done = SignedIn(created = true, verificationSent = false)) }
+    }
+
     fun setMode(mode: AccountMode) = _state.update { it.copy(mode = mode, emailError = null, passwordError = null, formError = null) }
     fun toggleMode() = setMode(if (_state.value.mode == AccountMode.CREATE) AccountMode.SIGN_IN else AccountMode.CREATE)
     fun onEmail(v: String) = _state.update { it.copy(email = v, emailError = null, formError = null) }

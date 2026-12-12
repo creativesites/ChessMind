@@ -51,9 +51,11 @@ only when the file exists.
 
 - **With the file:** real Firebase Auth. Enable the Email/Password and Google providers, turn on email enumeration
   protection, and add the debug and release SHA-1/SHA-256 fingerprints so Google sign-in works.
-- **Without it, debug build:** accounts are stored only on the device (`LocalDebugAuthRepository`, PBKDF2-hashed).
-  The account screen shows "Test build: accounts stay on this device". Google sign-in reports that the build isn't
-  connected.
+- **Without it, debug build:** sign-in is skipped. A local "Test player" is signed in automatically and onboarding
+  goes straight past the account step (`SKIP_SIGN_IN`, debug builds only). Build with `-Pchessmind.skipSignIn=false`
+  to test the account screens instead; accounts are then stored only on the device (`LocalDebugAuthRepository`,
+  PBKDF2-hashed) and the screen shows "Test build: accounts stay on this device". Google sign-in reports that the build
+  isn't connected.
 - **Without it, release build:** account actions report that the build isn't connected; nothing is stored.
 
 No API keys or service credentials ever go into this project (docs/SECURITY_AND_PRIVACY.md §4).

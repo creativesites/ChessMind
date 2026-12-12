@@ -3,7 +3,16 @@ plugins {
     alias(libs.plugins.chessmind.android.hilt)
 }
 
-android { namespace = "app.chessmind.core.auth" }
+android {
+    namespace = "app.chessmind.core.auth"
+    buildFeatures.buildConfig = true
+    buildTypes {
+        // Test builds skip sign-in with a local test player (LocalDebugAuthRepository). Never in release.
+        val skipSignIn = providers.gradleProperty("chessmind.skipSignIn").orElse("true").get().toBoolean()
+        debug { buildConfigField("boolean", "SKIP_SIGN_IN", skipSignIn.toString()) }
+        release { buildConfigField("boolean", "SKIP_SIGN_IN", "false") }
+    }
+}
 
 dependencies {
     api(project(":core:model"))

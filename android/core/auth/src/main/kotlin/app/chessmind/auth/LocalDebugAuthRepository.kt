@@ -20,8 +20,17 @@ import javax.crypto.spec.PBEKeySpec
  * developed and tested before the Firebase project exists. Accounts live only on this device. It is never selected in
  * a release build (see [AuthModule]); Settings labels it "Local test account".
  */
-class LocalDebugAuthRepository(private val prefs: SharedPreferences) : AuthRepository {
-    private val user = MutableStateFlow(load(prefs.getString(KEY_CURRENT, null)))
+class LocalDebugAuthRepository(
+    private val prefs: SharedPreferences,
+    /**
+     * Test builds that skip sign-in (`SKIP_SIGN_IN`, debug only): a local "Test player" is signed in automatically
+     * whenever the app starts signed out, so testers go straight past the account step.
+     */
+    autoSignIn: Boolean = false,
+) : AuthRepository {
+    private val user = MutableStateFlow(
+        load(prefs.getString(KEY_CURRENT, null) ?: if (autoSignIn) createTester() else null),
+    )
     override val currentUser: StateFlow<AuthUser?> = user.asStateFlow()
     override val backend = AuthBackend.LOCAL_DEBUG
 
@@ -95,7 +104,18 @@ class LocalDebugAuthRepository(private val prefs: SharedPreferences) : AuthRepos
     private fun load(uid: String?): AuthUser? {
         if (uid == null) return null
         val email = prefs.getString("user.$uid.email", null) ?: return null
-        return AuthUser(uid, email, null, prefs.getBoolean("user.$uid.verified", false), signedInWithGoogle = false)
+        return AuthUser(uid, email, prefs.getString("user.$uid.name", null), prefs.getBoolean("user.$uid.verified", false), signedInWithGoogle = false)
+    }
+
+    /** The automatic test account. It has no password, so it can't be signed into from the form. */
+    private fun createTester(): String {
+        prefs.edit()
+            .putString("user.$TESTER_UID.email", TESTER_EMAIL)
+            .putString("user.$TESTER_UID.name", "Test player")
+            .putBoolean("user.$TESTER_UID.verified", true)
+            .putString(KEY_CURRENT, TESTER_UID)
+            .apply()
+        return TESTER_UID
     }
 
     private fun hash(password: String, salt: String): String {
@@ -106,5 +126,7 @@ class LocalDebugAuthRepository(private val prefs: SharedPreferences) : AuthRepos
 
     private companion object {
         const val KEY_CURRENT = "current_uid"
+        const val TESTER_UID = "local-tester"
+        const val TESTER_EMAIL = "tester@chessmind.test"
     }
 }
