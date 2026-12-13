@@ -124,7 +124,12 @@ class ScreenRenderTest {
     @Test fun o5Account() = onboarding("o5_account") { next(); chooseExperience(Experience.CASUAL); next(); next(); next() }
     @Test fun o6FirstOpponent() = onboarding("o6_first_opponent") { alreadyHaveAccount(); back(); next(); chooseExperience(Experience.LEARNING); next(); next(); next(); onSignedIn(true, true) {} }
 
-    @Test fun home() = render("home") { HomeScreen({}, {}, {}, {}, viewModel = HomeViewModel(auth, prefs)) }
+    @Test fun home() = render("home") { HomeScreen({}, {}, {}, {}, {}, viewModel = HomeViewModel(auth, prefs, FakeGameRepository())) }
+    @Test fun homeResume() {
+        val repo = FakeGameRepository()
+        kotlinx.coroutines.runBlocking { repo.save(record("g2", "marco", System.currentTimeMillis(), null, null, 7)) }
+        render("home_resume") { HomeScreen({}, {}, {}, {}, {}, viewModel = HomeViewModel(auth, prefs, repo)) }
+    }
     @Test fun play() = render("play") { PlayScreen(onStartMatch = {}, initialOpponentId = "marco", viewModel = PlayViewModel(prefs)) }
     @Test fun p4PreGame() = render("p4_pregame") {
         PlayScreen(onStartMatch = {}, initialOpponentId = "tomasz", openSetup = true, viewModel = PlayViewModel(prefs))
@@ -143,7 +148,7 @@ class ScreenRenderTest {
                 record("g4", "ada", now - 4 * day, "1/2-1/2", Termination.THREEFOLD_REPETITION, 10),
             ).forEach { repo.save(it) }
         }
-        render("games") { GamesScreen({}, {}, {}, viewModel = GamesViewModel(repo)) }
+        render("games") { GamesScreen({}, {}, {}, viewModel = GamesViewModel(repo, kotlinx.coroutines.flow.flowOf(mapOf("g1" to 71, "g3" to 84)))) }
     }
     @Test fun replay() {
         val repo = FakeGameRepository()

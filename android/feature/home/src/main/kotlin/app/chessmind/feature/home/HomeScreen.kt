@@ -54,6 +54,7 @@ fun HomeScreen(
     onOpenSettings: () -> Unit,
     onOpenCoach: () -> Unit,
     onEnterMatch: (Opponent) -> Unit,
+    onResume: (LiveMatch) -> Unit,
     onPlayOnline: () -> Unit,
     viewModel: HomeViewModel = hiltViewModel(),
 ) {
@@ -70,7 +71,7 @@ fun HomeScreen(
             }
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 Box(Modifier.size(8.dp).clip(CircleShape).background(accent))
-                Text(Copy.NEXT_CHALLENGE, style = CmType.Kicker)
+                Text(state.live?.let { if (it.yourMove) Copy.LIVE_YOURS else Copy.LIVE_THEIRS } ?: Copy.NEXT_CHALLENGE, style = CmType.Kicker)
             }
             Text(state.next.name, style = CmType.display(52), modifier = Modifier.semantics { heading() })
             Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -79,7 +80,12 @@ fun HomeScreen(
             }
             Spacer(Modifier.height(16.dp))
             Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.Top) {
-                GoldButton(Copy.ENTER_MATCH, { onEnterMatch(state.next) }, modifier = Modifier.weight(1f))
+                val live = state.live
+                GoldButton(
+                    if (live != null) Copy.RESUME_MATCH else Copy.ENTER_MATCH,
+                    { if (live != null) onResume(live) else onEnterMatch(state.next) },
+                    modifier = Modifier.weight(1f),
+                )
                 Box(
                     Modifier
                         .size(58.dp)
@@ -166,6 +172,9 @@ private fun VerifyCard(state: HomeUiState, onResend: () -> Unit, onCheck: () -> 
 internal object Copy {
     const val NEXT_CHALLENGE = "Next challenge"
     const val ENTER_MATCH = "Enter match"
+    const val RESUME_MATCH = "Resume match"
+    const val LIVE_YOURS = "Match in progress · your move"
+    const val LIVE_THEIRS = "Match in progress · their move"
     const val PLAY_ONLINE = "Play online"
     const val PROFILE = "Profile and settings"
     const val COACH = "Coach"

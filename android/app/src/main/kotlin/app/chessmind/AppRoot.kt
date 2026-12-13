@@ -122,6 +122,7 @@ private fun MainShell() {
                     onOpenSettings = { nav.navigate(SettingsRoute) },
                     onOpenCoach = { tab(CoachRoute) },
                     onEnterMatch = { o -> tab(PlayRoute(opponentId = o.id, openSetup = true)) },
+                    onResume = { m -> nav.navigate(MatchRoute.resume(m.opponent.id, m.gameId)) },
                     onPlayOnline = { tab(PlayRoute(online = true)) },
                 )
             }

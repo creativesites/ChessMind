@@ -86,7 +86,7 @@ fun GamesScreen(
                 if (s.shown.isEmpty()) {
                     Text("No games match this filter.", style = CmType.Lead, modifier = Modifier.fillMaxWidth().padding(20.dp))
                 }
-                s.shown.forEach { g -> GameRow(g, onClick = { if (g.isFinished) onOpen(g) else onResume(g) }) }
+                s.shown.forEach { g -> GameRow(g, s.accuracy[g.id], onClick = { if (g.isFinished) onOpen(g) else onResume(g) }) }
             }
             Spacer(Modifier.height(110.dp))
         }
@@ -149,11 +149,16 @@ private fun Chips(selected: GamesFilter, onSelect: (GamesFilter) -> Unit) {
 }
 
 @Composable
-private fun GameRow(g: GameRecord, onClick: () -> Unit) {
+private fun GameRow(g: GameRecord, accuracy: Int?, onClick: () -> Unit) {
     val o = Opponents.byId(g.opponentId)
     val moves = (g.moves.size + 1) / 2
     val shape = RoundedCornerShape(20.dp)
-    val sub = "${relativeDay(g.updatedAt)} · $moves move${if (moves == 1) "" else "s"} · AI · coached"
+    val tail = when {
+        !g.isFinished -> "in progress"
+        accuracy != null -> "$accuracy% accuracy"
+        else -> "AI · coached"
+    }
+    val sub = "${relativeDay(g.updatedAt)} · $moves move${if (moves == 1) "" else "s"} · $tail"
     Row(
         Modifier
             .fillMaxWidth()

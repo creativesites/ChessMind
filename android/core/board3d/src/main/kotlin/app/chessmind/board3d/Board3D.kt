@@ -754,13 +754,13 @@ private fun PromotionPicker(camera: StageCamera, square: Int, side: Side, onPick
 
 private val EaseInOutCubic = CubicBezierEasing(0.65f, 0f, 0.35f, 1f)
 /** UI_REFERENCE §4: 3D piece moves take 520 ms, ease-in-out cubic. */
-internal const val HOP_MS = 520
-private const val TAP_MOVE_MS = 420
-private const val DROP_MS = 140
-private const val RETURN_MS = 240
-private const val SETTLE_MS = 160
-private const val SETTLE_SQUASH_MS = 220
-private const val PICK_MS = 110
+internal const val HOP_MS = 640
+private const val TAP_MOVE_MS = 520
+private const val DROP_MS = 180
+private const val RETURN_MS = 300
+private const val SETTLE_MS = 200
+private const val SETTLE_SQUASH_MS = 260
+private const val PICK_MS = 140
 private const val HOVER_MS = 420
 private const val UNCLAIMED_MS = 900L
 /** Heights above the board, in squares. */

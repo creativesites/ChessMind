@@ -642,19 +642,19 @@ private data class Hand(
 @Immutable
 private data class Resting(val square: Int, val piece: Piece, val alpha: Float, val from: Int?)
 
-// Motion. Moves the player makes start at full speed and ease into the square (no wind-up, so they never feel held
-// back); moves that arrive (the opponent's) accelerate briefly, then glide in.
-private val EaseOut = CubicBezierEasing(0.2f, 0.75f, 0.3f, 1f)
-private val SlideEasing = CubicBezierEasing(0.3f, 0.15f, 0.2f, 1f)
+// Motion. Moves the player makes pick up speed gently and take a long, soft landing; moves that arrive (the
+// opponent's) ease in and out so the eye can follow them. Timings are unhurried on purpose: smooth over snappy.
+private val EaseOut = CubicBezierEasing(0.25f, 0.1f, 0.25f, 1f)
+private val SlideEasing = CubicBezierEasing(0.45f, 0.05f, 0.2f, 1f)
 private val EaseInOut = CubicBezierEasing(0.45f, 0f, 0.55f, 1f)
-private const val SLIDE_MS = 230
-private const val TAP_MOVE_MS = 170
-private const val DROP_MS = 70
-private const val RETURN_MS = 170
-private const val SNAP_MS = 80
-private const val SETTLE_MS = 140
-private const val HOLD_MS = 240
-private const val PICK_MS = 110
+private const val SLIDE_MS = 320
+private const val TAP_MOVE_MS = 250
+private const val DROP_MS = 110
+private const val RETURN_MS = 240
+private const val SNAP_MS = 120
+private const val SETTLE_MS = 190
+private const val HOLD_MS = 300
+private const val PICK_MS = 150
 private const val BEAM_MS = 480
 private const val UNCLAIMED_MS = 700L
 private const val DRAG_LIFT = 0.30f

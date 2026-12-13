@@ -6,6 +6,7 @@ android { namespace = "app.chessmind.feature.history" }
 
 dependencies {
     implementation(project(":core:data"))
+    implementation(project(":core:review"))
     implementation(project(":core:board"))
     implementation(project(":core:datastore"))
 }
