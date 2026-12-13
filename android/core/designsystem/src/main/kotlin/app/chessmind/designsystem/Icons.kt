@@ -42,4 +42,11 @@ object CmIcons {
     val Flip = icon("flip", "M20 11a8 8 0 0 0-14.9-3M4 4v4h4M4 13a8 8 0 0 0 14.9 3M20 20v-4h-4")
     val Resign = icon("resign", "M5 21V4h11l-2 4 2 4H5")
     val Close = icon("close", "M6 6l12 12M18 6 6 18")
+    val First = icon("first", "M6 6v12", "m17 18-6-6 6-6")
+    val Last = icon("last", "M18 6v12", "m7 18 6-6-6-6")
+    val PrevKey = icon("prev-key", "m14 18-6-6 6-6", "M19 9.5 21.5 12 19 14.5 16.5 12z")
+    val NextKey = icon("next-key", "m10 18 6-6-6-6", "M5 9.5 7.5 12 5 14.5 2.5 12z")
+    val Autoplay = icon("autoplay", "M8 5.5v13l10.5-6.5z")
+    val Pause = icon("pause", "M9 6v12M15 6v12", stroke = 2.4f)
+    val Report = icon("report", "M4 20h16", "M7 16v-5M12 16V6M17 16v-8")
 }

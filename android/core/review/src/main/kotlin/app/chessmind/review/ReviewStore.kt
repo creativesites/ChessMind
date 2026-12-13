@@ -17,17 +17,37 @@ import kotlinx.coroutines.withContext
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
 
-/** One engine line: a move and its score for the side to move (exactly one of [cp] and [mate] is set). */
+/**
+ * One engine line: a move and its score for the side to move (exactly one of [cp] and [mate] is set), and the line the
+ * engine expects after it ([pv], UCI, starting with [move]; empty in reviews saved before lines were kept).
+ */
 @Serializable
-data class StoredLine(val move: String, val cp: Int? = null, val mate: Int? = null) {
-    fun toCandidate(rank: Int) = Candidate(Move.fromUci(move), if (mate != null) UciScore.Mate(mate) else UciScore.Cp(cp ?: 0), rank)
+data class StoredLine(val move: String, val cp: Int? = null, val mate: Int? = null, val pv: List<String> = emptyList()) {
+    fun toCandidate(rank: Int) = Candidate(
+        Move.fromUci(move),
+        if (mate != null) UciScore.Mate(mate) else UciScore.Cp(cp ?: 0),
+        rank,
+        pv.mapNotNull { runCatching { Move.fromUci(it) }.getOrNull() },
+    )
 
     companion object {
-        fun of(c: Candidate) = when (val s = c.score) {
-            is UciScore.Cp -> StoredLine(c.move.uci(), cp = s.value)
-            is UciScore.Mate -> StoredLine(c.move.uci(), mate = s.moves)
+        /** Lines are kept to [PV_PLIES] moves: enough to show and play out an idea, short enough to stay trustworthy. */
+        const val PV_PLIES = 10
+
+        fun of(c: Candidate): StoredLine {
+            val pv = c.pv.take(PV_PLIES).map { it.uci() }
+            return when (val s = c.score) {
+                is UciScore.Cp -> StoredLine(c.move.uci(), cp = s.value, pv = pv)
+                is UciScore.Mate -> StoredLine(c.move.uci(), mate = s.moves, pv = pv)
+            }
         }
     }
+}
+
+/** How hard the engine looks (Standard on every game; Deep when the player asks for it). */
+enum class AnalysisLevel(val label: String, val limits: app.chessmind.chess.bot.SearchLimits) {
+    STANDARD("Standard", app.chessmind.chess.bot.SearchLimits(multiPv = 3, depth = 14, movetimeMs = 150)),
+    DEEP("Deep", app.chessmind.chess.bot.SearchLimits(multiPv = 3, depth = 20, movetimeMs = 700)),
 }
 
 /**
@@ -44,9 +64,18 @@ data class StoredReview(
     val movetimeMs: Long,
     val createdAt: Long,
     val version: Int = VERSION,
+    /** [AnalysisLevel] name; reviews from before levels were Standard. */
+    val level: String = AnalysisLevel.STANDARD.name,
 ) {
+    val analysisLevel: AnalysisLevel get() = AnalysisLevel.entries.firstOrNull { it.name == level } ?: AnalysisLevel.STANDARD
+
+    /** True when the engine's lines were kept (version 2 on), so best lines can be played out. */
+    val hasLines: Boolean get() = version >= 2
+
     companion object {
-        const val VERSION = 1
+        /** 2: lines ([StoredLine.pv]) and the analysis level. Version 1 reviews still load, without lines. */
+        const val VERSION = 2
+        const val OLDEST = 1
     }
 }
 
@@ -74,7 +103,7 @@ class FileReviewStore(private val dir: File, private val io: CoroutineDispatcher
             dir.mkdirs()
             dir.listFiles { f -> f.extension == "json" }.orEmpty().mapNotNull { f ->
                 runCatching { json.decodeFromString(StoredReview.serializer(), f.readText()) }.getOrNull()
-            }.filter { it.version == StoredReview.VERSION }.associateBy { it.gameId }
+            }.filter { it.version in StoredReview.OLDEST..StoredReview.VERSION }.associateBy { it.gameId }
         }
         cache.value = map
         return map

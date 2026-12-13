@@ -68,6 +68,8 @@ class UciEngineTest {
         assertEquals(listOf("e2e4", "g1f3", "d2d4"), result.candidates.map { it.move.uci() })
         assertEquals(UciScore.Cp(25), result.candidates[0].score)
         assertEquals(listOf(1, 2, 3), result.candidates.map { it.rank })
+        // The whole principal variation is kept, starting with the move.
+        assertEquals(listOf("e2e4", "e7e5"), result.candidates[0].pv.map { it.uci() })
         assertEquals(10, result.depth)
         assertTrue("setoption name Hash value 16" in fake.sent)
         assertTrue("setoption name MultiPV value 3" in fake.sent)
@@ -135,6 +137,7 @@ class UciEngineTest {
             assertEquals(UciScore.Mate(1), result.best!!.score)
             assertTrue(result.candidates.size >= 3)
             assertTrue(result.candidates.zipWithNext().all { (a, b) -> a.score >= b.score })
+            assertTrue(result.candidates.all { it.pv.firstOrNull() == it.move })
         } finally {
             engine.shutdown()
         }

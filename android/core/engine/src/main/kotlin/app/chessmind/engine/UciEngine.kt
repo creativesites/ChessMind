@@ -85,7 +85,7 @@ class UciEngine(
             val candidates = lines.values
                 .filter { it.depth >= depth - 1 }
                 .sortedBy { it.multiPv }
-                .map { Candidate(it.pv.first(), it.score, it.multiPv) }
+                .map { Candidate(it.pv.first(), it.score, it.multiPv, it.pv) }
                 .distinctBy { it.move }
             EngineAnalysis(candidates, depth)
         }

@@ -73,8 +73,17 @@ class GameReviewTest {
         assertEquals(11, r.notes.size)
         assertEquals(MoveQuality.BLUNDER, r.notes[9].quality)
         assertEquals(Move.fromUci("c6a5"), r.notes[9].best)
-        assertEquals(MoveQuality.BEST, r.notes[5].quality)
+        // 3...Nf6 is theory (the Two Knights), so it's a book move; the blunder isn't, even though the line is named.
+        assertEquals(MoveQuality.BOOK, r.notes[5].quality)
+        assertEquals("Italian Game", r.opening.opening?.family)
         assertTrue(r.accuracy(Side.WHITE)!! > r.accuracy(Side.BLACK)!!)
+        // The blunder is the game's turning point, and the only critical moment.
+        val key = r.keyAt(9)
+        assertEquals(Importance.CRITICAL, key?.importance)
+        assertEquals(KeyReason.TURNING_POINT, key?.reason)
+        assertEquals(1, r.keyMoments.count { it.importance == Importance.CRITICAL })
+        assertEquals(Move.fromUci("g5f7"), r.notes[9].reply)
+        assertEquals(4, r.counts(Side.BLACK)[MoveQuality.BOOK]) // 1…e5, 2…Nc6, 3…Nf6, 4…d5
 
         assertNull(r.summary.ledUntilMove)
         assertEquals(6, r.summary.turnedAtMove)
@@ -134,5 +143,55 @@ class GameReviewTest {
         assertEquals(2, turn.ply)
         assertEquals(Move.fromUci("e2e4"), turn.better)
         assertTrue(turn.playedFacts.any { it is Fact.AllowsMate && it.moves == 1 })
+    }
+
+    private val forkStart = Position.fromFen("r3k3/8/8/3N4/8/8/8/4K3 w - - 0 1")
+
+    /** One White move from [forkStart] with the given engine lines (no book: a set-up position). */
+    private fun one(played: String, vararg l: Pair<String, Int>): MoveNote {
+        val g = Game.fromUciMoves(listOf(played), forkStart)
+        val ps = (0..1).map(g::positionAt)
+        val an = listOf(
+            l.mapIndexed { k, (m, cp) -> Candidate(Move.fromUci(m), UciScore.Cp(cp), k + 1) },
+            listOf(Candidate(ps[1].legalMoves().first(), UciScore.Cp(0), 1)),
+        )
+        return GameReviewer.review(ps, listOf(Move.fromUci(played)), an, Side.WHITE).notes.single()
+    }
+
+    @Test
+    fun `a winning fork let go is a missed win and a missed tactic`() {
+        val n = one("e1d2", "d5c7" to 500, "e1d2" to 0)
+        assertEquals(MoveQuality.MISSED_WIN, n.quality)
+        assertTrue(MoveTag.MISSED_TACTIC in n.tags)
+        assertTrue(n.quality.isError)
+    }
+
+    @Test
+    fun `the only move that holds is great, and missing it is a missed draw`() {
+        val found = one("e1d2", "e1d2" to 0, "e1e2" to -300, "e1f2" to -320)
+        assertEquals(MoveQuality.GREAT, found.quality)
+        assertTrue(MoveTag.ONLY_MOVE in found.tags)
+
+        val missed = one("e1e2", "e1d2" to 0, "e1e2" to -300)
+        assertEquals(MoveQuality.MISSED_DRAW, missed.quality)
+    }
+
+    @Test
+    fun `small differences are not dramatised`() {
+        // Second best close behind: the best move is just Best, not Great.
+        assertEquals(MoveQuality.BEST, one("e1d2", "e1d2" to 30, "e1e2" to 10).quality)
+        // A move 20 cp worse than the best is Excellent; 40 cp is Good (60 would be an inaccuracy near equality).
+        assertEquals(MoveQuality.EXCELLENT, one("e1e2", "e1d2" to 30, "e1e2" to 10).quality)
+        assertEquals(MoveQuality.GOOD, one("e1e2", "e1d2" to 30, "e1e2" to -10).quality)
+    }
+
+    @Test
+    fun `key moments are capped and a decided game stays moderate`() {
+        assertEquals(4, GameReviewer.keyLimit(10))
+        assertEquals(10, GameReviewer.keyLimit(60))
+        // Already +8: letting more of it go is never critical.
+        val n = one("e1e2", "d5c7" to 800, "e1e2" to 450)
+        val keys = GameReviewer.keyMoments(listOf(n), app.chessmind.chess.opening.OpeningInfo(null, 0), 1)
+        assertTrue(keys.all { it.importance >= Importance.MODERATE }, "$keys")
     }
 }

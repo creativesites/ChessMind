@@ -13,8 +13,11 @@ import kotlin.math.max
 import kotlin.math.sqrt
 import kotlin.random.Random
 
-/** A move the engine considered, with its score for the side to move. [rank] is 1 for the engine's first choice. */
-data class Candidate(val move: Move, val score: UciScore, val rank: Int)
+/**
+ * A move the engine considered, with its score for the side to move. [rank] is 1 for the engine's first choice.
+ * [pv] is the engine's principal variation starting with [move] (empty when it wasn't kept).
+ */
+data class Candidate(val move: Move, val score: UciScore, val rank: Int, val pv: List<Move> = emptyList())
 
 /** The move a bot decided on, with the facts behind it (for logs and calibration, never shown as "engine says"). */
 data class BotChoice(

@@ -14,6 +14,7 @@ import app.chessmind.chess.review.Moment
 import app.chessmind.chess.review.MomentKind
 import app.chessmind.chess.review.MoveNote
 import app.chessmind.chess.review.MoveQuality
+import app.chessmind.chess.review.MoveTag
 import app.chessmind.chess.review.Review
 
 /** A chess idea the review can open a sheet about (prototype `data-sheet="fork"`). */
@@ -65,8 +66,21 @@ data class MomentScene(
     val marks: List<SquareMark>,
 )
 
-/** What the every-move analysis says about one move. */
-data class MoveCopy(val kicker: String, val label: String, val text: String, val quality: MoveQuality, val mine: Boolean)
+/** What the every-move analysis says about one move: short for routine moves, longer where it mattered. */
+data class MoveCopy(
+    val kicker: String,
+    val label: String,
+    val text: String,
+    val quality: MoveQuality,
+    val mine: Boolean,
+    /** Context labels with evidence behind them ("Only move", "Missed tactical opportunity"). */
+    val tags: List<String> = emptyList(),
+    /** The habit to take away, on the player's own errors. */
+    val takeaway: String? = null,
+)
+
+/** Facts about a whole game for the AI coach, and the only moves it may name. */
+data class GameEvidence(val facts: List<String>, val moves: Set<String>)
 
 object ReviewCopy {
 
@@ -86,31 +100,172 @@ object ReviewCopy {
         }
     }
 
-    fun moveCopy(note: MoveNote, before: Position, evals: List<Int>, player: Side, opponent: String): MoveCopy {
+    /** "Move 18 of 42 · Black's move". */
+    fun indicator(ply: Int, plies: Int, mover: Side): String =
+        "Move ${moveNumber(ply)} of ${moveNumber(plies - 1)} · ${if (mover == Side.WHITE) "White" else "Black"}'s move"
+
+    /** A line in notation from [start] (the position before ply [ply]): "18… Nxe4 19. Bxe4 d5". */
+    fun lineText(start: Position, moves: List<Move>, ply: Int): String = buildString {
+        var p = start
+        moves.forEachIndexed { i, m ->
+            if (m !in p.legalMoves()) return@buildString
+            val white = p.sideToMove == Side.WHITE
+            if (i > 0) append(' ')
+            if (white) append("${p.fullmoveNumber}. ") else if (i == 0) append("${p.fullmoveNumber}… ")
+            append(San.of(p, m))
+            p = p.play(m)
+        }
+    }
+
+    /** "!" for great, "?!" / "?" / "??" for errors, as in printed notation. */
+    fun symbol(q: MoveQuality): String = when (q) {
+        MoveQuality.GREAT -> "!"
+        MoveQuality.INACCURACY -> "?!"
+        MoveQuality.MISTAKE, MoveQuality.MISSED_WIN, MoveQuality.MISSED_DRAW -> "?"
+        MoveQuality.BLUNDER -> "??"
+        else -> ""
+    }
+
+    /** What a move does, from the board: "forks the queen and the rook", "wins the bishop on e5", "gives check". */
+    fun does(position: Position, move: Move, lines: List<app.chessmind.chess.bot.Candidate>): String? {
+        val facts = app.chessmind.chess.review.GameReviewer.factsOf(position, move, lines)
+        val after = position.play(move)
+        val mate = facts.filterIsInstance<Fact.Mates>().firstOrNull()
+        val fork = facts.filterIsInstance<Fact.Fork>().firstOrNull()
+        val capture = facts.filterIsInstance<Fact.Captures>().firstOrNull()
+        val check = Fact.Check in facts
+        return when {
+            mate != null -> "starts a forced mate"
+            fork != null -> "attacks ${targets(after, fork.targets)} at once"
+            capture != null && check -> "takes the ${name(capture.piece.type)} with check"
+            capture != null -> "wins the ${name(capture.piece.type)} on ${Squares.name(capture.square)}"
+            check -> "gives check"
+            else -> null
+        }
+    }
+
+    fun moveCopy(note: MoveNote, before: Position, evals: List<Int>, player: Side, opponent: String, review: Review? = null): MoveCopy {
         val mine = note.mover == player
         val san = San.of(before, note.played)
         val best = note.best?.let { San.of(before, it) }
         val who = if (mine) "You" else opponent
+        val after = before.play(note.played)
+        val replySan = note.reply?.takeIf { it in after.legalMoves() }?.let { San.of(after, it) }
+        val bestDoes = note.best?.let { does(before, it, note.lines) }
+        val bestClause = if (best != null && bestDoes != null) " $best $bestDoes." else ""
+        val opening = review?.opening?.opening
         val text = when (note.quality) {
+            MoveQuality.BOOK -> "$san is opening theory" + (opening?.let { " (${it.family})" } ?: "") + "."
+            MoveQuality.GREAT -> "$san was the only good move here: every other move the engine looked at lost ground." +
+                (if (MoveTag.STRONG_DEFENCE in note.tags) " It held a difficult position." else "")
             MoveQuality.BEST -> if (mine) "$san was the engine’s move." else "$opponent played $san, the engine’s move."
+            MoveQuality.EXCELLENT -> "$san is nearly as good as the engine’s ${best ?: "choice"}."
             MoveQuality.GOOD -> "$san is a good move${best?.let { ". The engine slightly preferred $it" } ?: ""}."
             MoveQuality.INACCURACY -> "$san was an inaccuracy.${best?.let { " $it was more accurate." } ?: ""}"
-            MoveQuality.MISTAKE -> "$san was a mistake.${best?.let { " $it was clearly better." } ?: ""}"
-            MoveQuality.BLUNDER -> "$san was a blunder.${best?.let { " $it was much stronger." } ?: ""}"
+            MoveQuality.MISTAKE -> "$san was a mistake.${best?.let { " $it was clearly better." } ?: ""}$bestClause"
+            MoveQuality.BLUNDER -> "$san was a blunder.${best?.let { " $it was much stronger." } ?: ""}$bestClause"
+            MoveQuality.MISSED_WIN -> "$san let a winning position go.${best?.let { " $it kept a clear advantage." } ?: ""}$bestClause"
+            MoveQuality.MISSED_DRAW -> "$san lost a position that could be held.${best?.let { " $it was the one move that kept the draw." } ?: ""}"
         }
-        val swing = if (note.quality >= MoveQuality.INACCURACY) {
+        val reply = if (note.quality >= MoveQuality.MISTAKE && replySan != null) {
+            val takes = after.capturedPiece(note.reply!!)?.takeIf { it.type != PieceType.KING }
+            " ${if (mine) opponent else "Your"}${if (mine) "’s" else ""} strongest answer is $replySan" +
+                (takes?.let { ", winning the ${name(it.type)}." } ?: ".")
+        } else {
+            ""
+        }
+        val context = buildString {
+            if (MoveTag.PUNISHED in note.tags) append(" It made the previous mistake count.")
+            if (MoveTag.LET_OFF in note.tags) append(" It let the previous mistake go unpunished.")
+        }
+        val swing = if (note.quality.isError) {
             " The position went from ${evalText(evals[note.ply], player)} to ${evalText(evals[note.ply + 1], player)}."
         } else {
             ""
         }
+        val takeaway = if (!mine || note.quality < MoveQuality.MISTAKE) {
+            null
+        } else {
+            val lost = note.reply?.let { r -> r in after.legalMoves() && after.isCapture(r) } == true
+            when {
+                MoveTag.MISSED_TACTIC in note.tags -> Concept.CHECKS_FIRST.habit
+                lost -> Concept.LOOSE_PIECE.habit
+                else -> "Before you commit, find your opponent’s best answer to the move you want to play."
+            }
+        }
+        val tags = note.tags.filter { it != MoveTag.PUNISHED && it != MoveTag.LET_OFF }.map { it.label }
         return MoveCopy(
-            kicker = "Move ${before.fullmoveNumber} · $who · ${note.quality.label}",
-            label = moveLabel(before, note.played, note.ply),
-            text = text + swing,
+            kicker = "${note.quality.label} · ${if (mine) "You" else who}",
+            label = moveLabel(before, note.played, note.ply) + symbol(note.quality),
+            text = text + reply + context + swing,
             quality = note.quality,
             mine = mine,
+            tags = tags,
+            takeaway = takeaway,
         )
     }
+
+    /**
+     * The game in a few sentences (spec §A), every one counted from the review: result, opening, accuracy, the move
+     * that decided it, and the phases. The AI coach gets the same sentences as its only facts.
+     */
+    fun gameEvidence(review: Review, game: app.chessmind.chess.Game, result: String?, player: Side, opponent: String): GameEvidence {
+        val moves = mutableSetOf<String>()
+        val facts = buildList {
+            val n = (game.moves.size + 1) / 2
+            val colour = if (player == Side.WHITE) "White" else "Black"
+            add(
+                when (title(result, player, opponent)) {
+                    "You won" -> "You won in $n moves with $colour."
+                    "A draw" -> "The game was drawn after $n moves; you had $colour."
+                    "Unfinished" -> "The game stopped after $n moves; you had $colour."
+                    else -> "$opponent won in $n moves; you had $colour."
+                },
+            )
+            review.opening.opening?.let { o ->
+                val book = review.opening.bookPlies
+                add("The opening was the ${o.name} (${o.eco})" + (if (book >= 2) ", and both sides followed theory for ${moveNumber(book - 1)} moves." else "."))
+            }
+            val me = review.accuracy(player)
+            val them = review.accuracy(player.opposite)
+            if (me != null && them != null) add("Your accuracy was $me%; $opponent's was $them%.")
+            review.biggestSwing?.let { s ->
+                val before = game.positionAt(s.ply)
+                val label = moveLabel(before, s.played, s.ply)
+                val san = San.of(before, s.played)
+                moves += san
+                val whose = if (s.mover == player) "your" else "$opponent's"
+                val bestSan = s.best?.let { San.of(before, it) }?.also { moves += it }
+                add("The game turned on move ${moveNumber(s.ply)}: $whose $label was ${article(s.quality.label)} ${s.quality.label.lowercase()}" + (bestSan?.let { ", and $it was the move." } ?: "."))
+            }
+            val mine = review.notes.filter { it.mover == player }
+            val errs = mine.count { it.quality >= MoveQuality.MISTAKE }
+            val theirs = review.notes.count { it.mover != player && it.quality >= MoveQuality.MISTAKE }
+            add("You made ${count(errs, "mistake or blunder", "mistakes or blunders")}; $opponent made ${count(theirs, "", "")}".trimEnd() + ".")
+            val phases = app.chessmind.chess.review.Phase.entries.mapNotNull { p ->
+                review.accuracy(player, p)?.takeIf { mine.count { it.phase == p } >= 3 }?.let { p to it }
+            }
+            if (phases.size >= 2) {
+                val best = phases.maxBy { it.second }
+                val worst = phases.minBy { it.second }
+                if (best.second - worst.second >= 8) add("Your best phase was the ${best.first.name.lowercase()} (${best.second}%); the ${worst.first.name.lowercase()} was the hardest (${worst.second}%).")
+            }
+        }
+        return GameEvidence(facts, moves)
+    }
+
+    /** The built-in game summary: the evidence, as prose. */
+    fun summary(review: Review, game: app.chessmind.chess.Game, result: String?, player: Side, opponent: String): String =
+        gameEvidence(review, game, result, player, opponent).facts.joinToString(" ")
+
+    private fun count(n: Int, one: String, many: String): String = when {
+        one.isEmpty() -> if (n == 0) "none" else "$n"
+        n == 0 -> "no $many"
+        n == 1 -> "1 $one"
+        else -> "$n $many"
+    }
+
+    private fun article(word: String) = if (word.first().lowercaseChar() in "aeiou") "an" else "a"
 
     fun moveNumber(ply: Int) = ply / 2 + 1
 

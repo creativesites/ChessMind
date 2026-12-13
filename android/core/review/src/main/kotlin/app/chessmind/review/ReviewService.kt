@@ -38,7 +38,8 @@ import kotlinx.coroutines.sync.withLock
 sealed interface ReviewStatus {
     data object NotStarted : ReviewStatus
     data class Analysing(val done: Int, val total: Int) : ReviewStatus
-    data class Ready(val review: Review) : ReviewStatus
+    /** [level]: how hard the engine looked; [hasLines]: whether its lines were kept (reviews from before 0.7 have none). */
+    data class Ready(val review: Review, val level: AnalysisLevel = AnalysisLevel.STANDARD, val hasLines: Boolean = true) : ReviewStatus
     data class Failed(val message: String) : ReviewStatus
 }
 
@@ -65,7 +66,7 @@ class ReviewService @Inject constructor(
         val record = all.firstOrNull { it.id == gameId }
         val s = stored[gameId]
         when {
-            record != null && s != null -> build(record, s)?.let { ReviewStatus.Ready(it) } ?: ReviewStatus.Failed(BROKEN)
+            record != null && s != null -> build(record, s)?.let { ReviewStatus.Ready(it, s.analysisLevel, s.hasLines) } ?: ReviewStatus.Failed(BROKEN)
             else -> p[gameId] ?: ReviewStatus.NotStarted
         }
     }
@@ -78,12 +79,21 @@ class ReviewService @Inject constructor(
     /** How many games are being analysed or waiting for the engine. */
     val analysing: Flow<Int> = progress.map { p -> p.values.count { it is ReviewStatus.Analysing } }
 
-    /** Starts reviewing [gameId] unless it's reviewed or already in progress. */
-    fun request(gameId: String) {
+    /**
+     * Work on [gameId] that runs while a review is already shown: a deeper analysis in progress (Analysing), or how it
+     * failed (Failed). Null when nothing is running.
+     */
+    fun work(gameId: String): Flow<ReviewStatus?> = progress.map { it[gameId] }.distinctUntilChanged()
+
+    /**
+     * Starts reviewing [gameId] at [level] unless it's already reviewed at that level or deeper, or in progress. A deeper
+     * review replaces the stored one when it finishes; until then the current one stays on screen.
+     */
+    fun request(gameId: String, level: AnalysisLevel = AnalysisLevel.STANDARD) {
         val current = progress.value[gameId]
         if (current is ReviewStatus.Analysing) return
         progress.update { it + (gameId to ReviewStatus.Analysing(0, 0)) }
-        scope.launch { queue.withLock { analyse(gameId) } }
+        scope.launch { queue.withLock { analyse(gameId, level) } }
     }
 
     /** Queues reviews for up to [limit] of the newest finished games that have none (and haven't failed). */
@@ -115,9 +125,10 @@ class ReviewService @Inject constructor(
         store.clear()
     }
 
-    private suspend fun analyse(gameId: String) {
+    private suspend fun analyse(gameId: String, level: AnalysisLevel) {
+        val limits = level.limits
         try {
-            if (store.get(gameId) != null) return
+            store.get(gameId)?.let { if (it.analysisLevel >= level && it.hasLines) { progress.update { p -> p - gameId }; return } }
             val record = games.get(gameId) ?: throw IllegalStateException("No game $gameId")
             val start = Position.fromFen(record.startFen)
             var game = Game.fromUciMoves(emptyList(), start)
@@ -130,7 +141,7 @@ class ReviewService @Inject constructor(
                 val found = if (game.position.legalMoves().isEmpty()) {
                     emptyList()
                 } else {
-                    val a = engine.analyse(game, LIMITS)
+                    val a = engine.analyse(game, limits)
                     depth = minOf(depth, a.depth)
                     a.candidates.map(StoredLine::of)
                 }
@@ -143,8 +154,9 @@ class ReviewService @Inject constructor(
                     lines = lines,
                     engine = ENGINE,
                     depth = if (depth == Int.MAX_VALUE) 0 else depth,
-                    movetimeMs = LIMITS.movetimeMs,
+                    movetimeMs = limits.movetimeMs,
                     createdAt = System.currentTimeMillis(),
+                    level = level.name,
                 ),
             )
             progress.update { it - gameId }
@@ -165,8 +177,8 @@ class ReviewService @Inject constructor(
     }
 
     companion object {
-        /** About 10 s for a 40-move game on a mid-range phone; enough depth to rank the moves a 600–1600 player meets. */
-        val LIMITS = SearchLimits(multiPv = 2, depth = 14, movetimeMs = 140)
+        /** Standard: about 12 s for a 40-move game on a mid-range phone; enough to rank the moves a 600–1600 player meets. */
+        val LIMITS: SearchLimits = AnalysisLevel.STANDARD.limits
         const val ENGINE = "Stockfish 19"
         const val MIN_PLIES = 6
         const val AUTO_LIMIT = 3

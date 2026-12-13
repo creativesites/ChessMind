@@ -322,7 +322,12 @@ class ScreenRenderTest {
             listOf("f3g5" to 30, "d2d3" to 25), listOf("d7d5" to -30, "f8c5" to -120), listOf("e4d5" to 30, "c4d5" to -60),
             listOf("c6a5" to -30, "f6d5" to -250), listOf("g5f7" to 250, "d2d4" to 220), listOf("e8f7" to -250),
         )
-        val analyses = cps.map { l -> l.mapIndexed { k, (m, cp) -> Candidate(Move.fromUci(m), UciScore.Cp(cp), k + 1) } }
+        // Engine lines for the critical moves, as Stockfish gives them (the move, then the expected continuation).
+        val pvs = mapOf(
+            "c6a5" to "c6a5 c4b5 c7c6 d5c6 b7c6", "f6d5" to "f6d5 g5f7 e8f7 d1f3 f7e6", "g5f7" to "g5f7 e8f7 d1f3 f7e6",
+            "e8f7" to "e8f7 d1f3 f7e6",
+        )
+        val analyses = cps.map { l -> l.mapIndexed { k, (m, cp) -> Candidate(Move.fromUci(m), UciScore.Cp(cp), k + 1, pvs[m]?.split(' ')?.map(Move::fromUci).orEmpty()) } }
         val review = GameReviewer.review(positions, uci.map(Move::fromUci), analyses, Side.BLACK)
         val record = GameRecord(
             id = "g1", opponentId = Opponents.marco.id, playerSide = "b", startedAt = 0, updatedAt = 0,
@@ -348,6 +353,22 @@ class ScreenRenderTest {
     @Test fun r3ReviewEveryMove() {
         val (record, r) = friedLiver()
         review("r3_review_moves", ReviewUiState(record = record, opponent = Opponents.marco, status = ReviewStatus.Ready(r), browse = 9, game = record.toGame()), ms = 1_500)
+    }
+
+    @Test fun r4ReviewReport() {
+        val (record, r) = friedLiver()
+        review("r4_review_report", ReviewUiState(record = record, opponent = Opponents.marco, status = ReviewStatus.Ready(r), game = record.toGame(), reportOpen = true), ms = 1_500)
+    }
+
+    @Test fun r5ReviewLine() {
+        val (record, r) = friedLiver()
+        val line = app.chessmind.feature.review.LineView(9, "c6a5 c4b5 c7c6 d5c6 b7c6".split(' ').map(Move::fromUci), 3, "Engine's best line")
+        review("r5_review_line", ReviewUiState(record = record, opponent = Opponents.marco, status = ReviewStatus.Ready(r), browse = 9, game = record.toGame(), line = line), ms = 1_500)
+    }
+
+    @Test fun r6ReviewRetry() {
+        val (record, r) = friedLiver()
+        review("r6_review_retry", ReviewUiState(record = record, opponent = Opponents.marco, status = ReviewStatus.Ready(r), browse = 9, game = record.toGame(), retry = app.chessmind.feature.review.Retry(9, hints = 1)), ms = 1_500)
     }
 
     @Test fun r0ReviewAnalysing() {

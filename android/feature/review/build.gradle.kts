@@ -6,6 +6,7 @@ android { namespace = "app.chessmind.feature.review" }
 
 dependencies {
     implementation(project(":core:review"))
+    implementation(project(":core:engine"))
     implementation(project(":core:board"))
     implementation(project(":core:board3d"))
     implementation(project(":core:datastore"))

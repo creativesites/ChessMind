@@ -122,8 +122,50 @@ fun ReviewScreen(onBack: () -> Unit, viewModel: ReviewViewModel = hiltViewModel(
         onBrowse = viewModel::browse,
         onStep = viewModel::step,
         onExitBrowse = viewModel::exitBrowse,
+        more = ReviewMore(
+            onJump = viewModel::jump,
+            onFirst = viewModel::first,
+            onLast = viewModel::last,
+            onKey = viewModel::key,
+            onAutoplay = viewModel::toggleAutoplay,
+            onSpeed = viewModel::cycleSpeed,
+            onLine = viewModel::showLine,
+            onLineStep = viewModel::lineStep,
+            onCloseLine = viewModel::closeLine,
+            onStartRetry = viewModel::startRetry,
+            onHint = viewModel::hint,
+            onTryMove = viewModel::tryMove,
+            onRetryAgain = viewModel::retryAgain,
+            onCloseRetry = viewModel::closeRetry,
+            onReport = viewModel::openReport,
+            onCloseReport = viewModel::closeReport,
+            onGameTake = viewModel::gameTake,
+            onDeepen = viewModel::deepen,
+        ),
     )
 }
+
+/** The review's navigation, lines, retry and report actions (spec §§D, 6, 7, 8). */
+class ReviewMore(
+    val onJump: (Int) -> Unit = {},
+    val onFirst: () -> Unit = {},
+    val onLast: () -> Unit = {},
+    val onKey: (Boolean) -> Unit = {},
+    val onAutoplay: () -> Unit = {},
+    val onSpeed: () -> Unit = {},
+    val onLine: (Int) -> Unit = {},
+    val onLineStep: (Int) -> Unit = {},
+    val onCloseLine: () -> Unit = {},
+    val onStartRetry: () -> Unit = {},
+    val onHint: () -> Unit = {},
+    val onTryMove: (Move) -> Unit = {},
+    val onRetryAgain: () -> Unit = {},
+    val onCloseRetry: () -> Unit = {},
+    val onReport: () -> Unit = {},
+    val onCloseReport: () -> Unit = {},
+    val onGameTake: () -> Unit = {},
+    val onDeepen: () -> Unit = {},
+)
 
 /** The game review (prototype `#review`): title, the advantage ribbon with its moments, the board and the moment card. */
 @Composable
@@ -143,13 +185,16 @@ fun ReviewContent(
     onBrowse: (Int) -> Unit = {},
     onStep: (Int) -> Unit = {},
     onExitBrowse: () -> Unit = {},
+    more: ReviewMore = ReviewMore(),
 ) {
     val record = s.record
     val player = record?.side ?: Side.WHITE
     val context = LocalContext.current
     val can3d = remember { FilamentStageFactory.supported(context) }
     BackHandler(enabled = s.concept != null) { onConcept(null) }
-    BackHandler(enabled = s.concept == null && s.browse != null && s.moments.isNotEmpty(), onBack = onExitBrowse)
+    BackHandler(enabled = s.concept == null && s.retry != null, onBack = more.onCloseRetry)
+    BackHandler(enabled = s.concept == null && s.retry == null && s.line != null, onBack = more.onCloseLine)
+    BackHandler(enabled = s.concept == null && s.retry == null && s.line == null && s.browse != null && s.moments.isNotEmpty(), onBack = onExitBrowse)
 
     SpotBackground(spot = CmColors.Gold.copy(alpha = 0.08f)) {
         Column(Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding().padding(horizontal = 10.dp)) {
@@ -157,6 +202,10 @@ fun ReviewContent(
             Row(Modifier.fillMaxWidth().padding(horizontal = 6.dp), verticalAlignment = Alignment.CenterVertically) {
                 GlassIconButton(CmIcons.Back, "Back", onBack)
                 Text("Replay", style = CmType.Strong, modifier = Modifier.weight(1f), textAlign = androidx.compose.ui.text.style.TextAlign.Center)
+                if (s.review != null) {
+                    GlassIconButton(CmIcons.Report, "Game report", more.onReport)
+                    Spacer(Modifier.size(8.dp))
+                }
                 GlassIconButton(
                     CmIcons.Layers,
                     if (s.prefs.boardStyle == BoardStyle.THREE_D) "Switch to the 2D board" else "Switch to the 3D board",
@@ -196,25 +245,29 @@ fun ReviewContent(
                 selected = s.moment,
                 onSelect = onSelect,
                 browse = s.browse,
-                onScrub = onBrowse,
+                onScrub = more.onJump,
                 modifier = Modifier.padding(horizontal = 6.dp),
             )
 
             Box(Modifier.weight(1f).fillMaxWidth().padding(vertical = 8.dp), contentAlignment = Alignment.Center) {
-                ReviewBoard(s, player, in3d = can3d && s.prefs.boardStyle == BoardStyle.THREE_D)
+                ReviewBoard(s, player, in3d = can3d && s.prefs.boardStyle == BoardStyle.THREE_D, onTryMove = more.onTryMove)
             }
 
             val note = s.note
             val game = s.game
             val moveCopy = if (note != null && game != null && s.review != null) {
-                remember(note, game) { ReviewCopy.moveCopy(note, game.positionAt(note.ply), s.review!!.evals, player, s.opponent.firstName) }
+                remember(note, game, s.review) { ReviewCopy.moveCopy(note, game.positionAt(note.ply), s.review!!.evals, player, s.opponent.firstName, s.review) }
             } else {
                 null
             }
             val copy = s.copy.takeIf { moveCopy == null }
             val status = s.status
-            if (moveCopy != null) {
-                MoveNav(moveCopy, canBack = note!!.ply > 0, canForward = note.ply < s.notes.size - 1, onStep = onStep, modifier = Modifier.padding(horizontal = 10.dp))
+            if (moveCopy != null && game != null && s.retry == null) {
+                if (s.line == null) {
+                    NotationStrip(s, game, onJump = more.onJump, modifier = Modifier.padding(horizontal = 4.dp))
+                    Spacer(Modifier.height(6.dp))
+                }
+                Transport(s, onStep = onStep, more = more, modifier = Modifier.padding(horizontal = 10.dp))
                 Spacer(Modifier.height(10.dp))
             } else if (copy != null) {
                 MomentSwitch(
@@ -228,7 +281,9 @@ fun ReviewContent(
             }
             GlassCard(Modifier.fillMaxWidth().heightIn(min = 150.dp), radius = 26.dp, padding = androidx.compose.foundation.layout.PaddingValues(horizontal = 16.dp, vertical = 14.dp)) {
                 when {
-                    moveCopy != null -> MoveCard(s, moveCopy, player, onSave, onStep, onExitBrowse)
+                    s.retry != null && game != null && note != null -> RetryCard(s, s.retry, note, game, more)
+                    s.line != null && game != null -> LineCard(s, s.line, game, more)
+                    moveCopy != null -> MoveCard(s, moveCopy, player, onSave, onStep, onExitBrowse, more)
                     copy != null -> MomentCard(s, copy, onExplain, onSave, onNext, onConcept)
                     status is ReviewStatus.Failed -> {
                         Kicker("Review", CmColors.Coral, null)
@@ -268,9 +323,14 @@ fun ReviewContent(
     }
 
     s.concept?.let { ConceptSheet(it) { onConcept(null) } }
+    val review = s.review
+    val game = s.game
+    if (s.reportOpen && review != null && record != null && game != null) {
+        ReportSheet(s, review, record, game, more)
+    }
 }
 
-private val BodyText = CmType.Body.copy(fontSize = 14.5.sp, lineHeight = 21.5.sp)
+internal val BodyText = CmType.Body.copy(fontSize = 14.5.sp, lineHeight = 21.5.sp)
 
 // ---- the advantage ribbon ---------------------------------------------------------------------------------------------
 
@@ -379,14 +439,17 @@ private fun Ribbon(
                 val sx = x((p + 1).coerceAtMost(evals.size - 1))
                 drawLine(Color.White.copy(alpha = 0.5f * reveal.value), Offset(sx, 0f), Offset(sx, h), 1.dp.toPx())
             }
-            // In the move-by-move view, the player's slips are dots on the line.
+            // In the move-by-move view, the key moments (both sides) are dots on the line, coloured by importance.
             if (browse != null) {
-                review?.notes?.forEach { n ->
-                    if (n.mover != player || n.quality < app.chessmind.chess.review.MoveQuality.INACCURACY) return@forEach
-                    val c = qualityColor(n.quality)
-                    val p = Offset(x(n.ply + 1), y(advantage(evals[n.ply + 1], player)))
-                    drawCircle(c.copy(alpha = 0.3f), 6.dp.toPx(), p)
-                    drawCircle(c, 3.dp.toPx(), p)
+                review?.keyMoments?.forEach { k ->
+                    val c = importanceColor(k.importance)
+                    val p = Offset(x(k.ply + 1), y(advantage(evals[(k.ply + 1).coerceAtMost(evals.size - 1)], player)))
+                    if (k.importance == app.chessmind.chess.review.Importance.INFO) {
+                        drawCircle(c, 2.5.dp.toPx(), p)
+                    } else {
+                        drawCircle(c.copy(alpha = 0.3f), 6.dp.toPx(), p)
+                        drawCircle(c, 3.dp.toPx(), p)
+                    }
                 }
                 val p = Offset(x(browse + 1), y(advantage(evals[(browse + 1).coerceAtMost(evals.size - 1)], player)))
                 drawCircle(Color.White, 4.dp.toPx(), p)
@@ -442,9 +505,37 @@ private fun Pin(number: Int, color: Color, on: Boolean, visible: Boolean, label:
  * the piece moving (650 ms later), then the arrows and marks that explain it.
  */
 @Composable
-private fun ReviewBoard(s: ReviewUiState, player: Side, in3d: Boolean) {
+private fun ReviewBoard(s: ReviewUiState, player: Side, in3d: Boolean, onTryMove: (Move) -> Unit = {}) {
     val note = s.note
     val game = s.game
+    val retry = s.retry
+    if (retry != null && game != null && note != null) {
+        // Retry: the position before the player's move, theirs to move; hints mark the piece, then the square.
+        val before = game.positionAt(retry.ply)
+        val best = note.lines.firstOrNull()?.move
+        val tried = retry.tried
+        if (tried == null) {
+            val marks = if (best != null && retry.hints >= 1) listOf(SquareMark(best.from, MarkKind.Support)) else emptyList()
+            val arrows = if (best != null && retry.hints >= 2) listOf(BoardArrow(best.from, best.to, MarkKind.Support)) else emptyList()
+            BoardView(before, if (retry.ply > 0) game.moves[retry.ply - 1] else null, arrows, marks, s, player, in3d, movable = player, onMove = onTryMove)
+        } else {
+            val good = retry.verdict == RetryVerdict.FOUND || retry.verdict == RetryVerdict.ALSO_GOOD
+            val arrows = retry.refutation?.let { listOf(BoardArrow(it.from, it.to, MarkKind.Threat)) }.orEmpty()
+            val marks = listOf(SquareMark(tried.to, if (good) MarkKind.Support else if (retry.verdict == null) MarkKind.Selected else MarkKind.Threat))
+            BoardView(before.play(tried), tried, arrows, marks, s, player, in3d)
+        }
+        return
+    }
+    val line = s.line
+    val linePosition = s.linePosition()
+    if (line != null && linePosition != null) {
+        // A line from the engine, played on top of the game position; the main line is untouched.
+        val last = line.moves.getOrNull(line.shown - 1)
+        val next = line.moves.getOrNull(line.shown)
+        val arrows = next?.let { listOf(BoardArrow(it.from, it.to, MarkKind.Support)) }.orEmpty()
+        BoardView(linePosition, last, arrows, emptyList(), s, player, in3d)
+        return
+    }
     if (note != null && game != null) {
         // Move by move: the position after the move, the engine's choice as an emerald beam when it differed.
         // Stepping forward one move slides the piece; jumps cut straight to the position.
@@ -476,7 +567,17 @@ private fun ReviewBoard(s: ReviewUiState, player: Side, in3d: Boolean) {
 }
 
 @Composable
-private fun BoardView(position: Position, lastMove: Move?, arrows: List<BoardArrow>, marks: List<SquareMark>, s: ReviewUiState, player: Side, in3d: Boolean) {
+private fun BoardView(
+    position: Position,
+    lastMove: Move?,
+    arrows: List<BoardArrow>,
+    marks: List<SquareMark>,
+    s: ReviewUiState,
+    player: Side,
+    in3d: Boolean,
+    movable: Side? = null,
+    onMove: ((Move) -> Unit)? = null,
+) {
     val prefs = s.prefs
     if (in3d) {
         Board3D(
@@ -487,6 +588,8 @@ private fun BoardView(position: Position, lastMove: Move?, arrows: List<BoardArr
             arrows = arrows,
             showCoordinates = prefs.showCoordinates,
             lastMove = lastMove,
+            movableSide = movable,
+            onMove = onMove,
             modifier = Modifier.fillMaxSize(),
         )
     } else {
@@ -498,6 +601,8 @@ private fun BoardView(position: Position, lastMove: Move?, arrows: List<BoardArr
             arrows = arrows,
             showCoordinates = prefs.showCoordinates,
             lastMove = lastMove,
+            movableSide = movable,
+            onMove = onMove,
             modifier = Modifier.widthIn(max = 560.dp),
         )
     }
@@ -546,7 +651,7 @@ private fun SwitchOption(text: String, on: Boolean, better: Boolean, enabled: Bo
 }
 
 @Composable
-private fun Kicker(text: String, color: Color, count: String?) {
+internal fun Kicker(text: String, color: Color, count: String?) {
     Row(Modifier.fillMaxWidth()) {
         Text(text, style = CmType.Kicker.copy(color = color), modifier = Modifier.weight(1f))
         count?.let { Text(it, style = CmType.Kicker.copy(color = CmColors.Dim)) }
@@ -614,13 +719,6 @@ private fun spansText(spans: List<Span>, onConcept: (Concept?) -> Unit): Annotat
     }
 }
 
-internal fun qualityColor(q: app.chessmind.chess.review.MoveQuality): Color = when (q) {
-    app.chessmind.chess.review.MoveQuality.BEST -> CmColors.Emerald
-    app.chessmind.chess.review.MoveQuality.GOOD -> Color(0xFF9FD8C4)
-    app.chessmind.chess.review.MoveQuality.INACCURACY -> CmColors.Gold
-    app.chessmind.chess.review.MoveQuality.MISTAKE -> Color(0xFFFF9B85)
-    app.chessmind.chess.review.MoveQuality.BLUNDER -> CmColors.Coral
-}
 
 /** The way into the move-by-move analysis, with the player's accuracy. */
 @Composable
@@ -642,57 +740,48 @@ private fun EveryMovePill(accuracy: Int?, onClick: () -> Unit) {
     }
 }
 
-/** In place of the played/better switch: previous, the move, next. */
 @Composable
-private fun MoveNav(copy: MoveCopy, canBack: Boolean, canForward: Boolean, onStep: (Int) -> Unit, modifier: Modifier) {
-    val shape = RoundedCornerShape(14.dp)
-    Row(
-        modifier.fillMaxWidth().height(44.dp).clip(shape).background(CmColors.Glass).border(1.dp, CmColors.Line, shape).padding(4.dp),
-        verticalAlignment = Alignment.CenterVertically,
+private fun MoveCard(
+    s: ReviewUiState,
+    copy: MoveCopy,
+    player: Side,
+    onSave: () -> Unit,
+    onStep: (Int) -> Unit,
+    onExitBrowse: () -> Unit,
+    more: ReviewMore,
+) {
+    val note = s.note ?: return
+    val game = s.game ?: return
+    val swipe = with(androidx.compose.ui.platform.LocalDensity.current) { 56.dp.toPx() }
+    Column(
+        // Swipe the card to go through the game.
+        Modifier.pointerInput(note.ply) {
+            var dx = 0f
+            detectHorizontalDragGestures(
+                onDragStart = { dx = 0f },
+                onDragEnd = { if (dx <= -swipe) onStep(1) else if (dx >= swipe) onStep(-1) },
+                onHorizontalDrag = { change, d -> dx += d; change.consume() },
+            )
+        },
+        verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
-        NavArrow("‹", "Previous move", canBack) { onStep(-1) }
-        Row(Modifier.weight(1f), horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically) {
-            Text(copy.label, style = CmType.Number.copy(fontSize = 14.sp))
-            Spacer(Modifier.size(8.dp))
-            Text(copy.quality.label, style = CmType.Label.copy(fontSize = 13.sp, color = qualityColor(copy.quality)))
+        Kicker(copy.kicker, qualityColor(copy.quality), ReviewCopy.indicator(note.ply, s.notes.size, note.mover))
+        Column(Modifier.heightIn(max = 132.dp).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            if (copy.tags.isNotEmpty()) {
+                Text(copy.tags.joinToString(" · "), style = CmType.Small.copy(color = qualityColor(copy.quality), fontWeight = FontWeight.Bold))
+            }
+            Text(copy.text, style = BodyText, modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite })
+            if (s.ready?.hasLines == true) EngineLines(note, game, player, more.onLine)
+            copy.takeaway?.let { Text(it, style = BodyText.copy(color = CmColors.Muted)) }
         }
-        NavArrow("›", "Next move", canForward) { onStep(1) }
-    }
-}
-
-@Composable
-private fun NavArrow(glyph: String, label: String, enabled: Boolean, onClick: () -> Unit) {
-    Box(
-        Modifier
-            .size(width = 52.dp, height = 36.dp)
-            .clip(RoundedCornerShape(10.dp))
-            .background(Color.White.copy(alpha = if (enabled) 0.08f else 0.02f))
-            .clickable(enabled = enabled, role = Role.Button, onClickLabel = label, onClick = onClick)
-            .semantics { contentDescription = label },
-        contentAlignment = Alignment.Center,
-    ) {
-        Text(glyph, style = CmType.Strong.copy(fontSize = 22.sp, color = if (enabled) CmColors.Text else CmColors.Dim))
-    }
-}
-
-@Composable
-private fun MoveCard(s: ReviewUiState, copy: MoveCopy, player: Side, onSave: () -> Unit, onStep: (Int) -> Unit, onExitBrowse: () -> Unit) {
-    val review = s.review
-    val count = review?.let { r ->
-        val me = r.accuracy(player)
-        val them = r.accuracy(player.opposite)
-        if (me != null && them != null) "You $me% · ${s.opponent.firstName} $them%" else null
-    }
-    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        Kicker(copy.kicker, qualityColor(copy.quality), count)
-        Text(copy.text, style = BodyText, modifier = Modifier.heightIn(min = 44.dp).semantics { liveRegion = LiveRegionMode.Polite })
-        val note = s.note
-        val saved = note?.ply in s.savedPlies
+        val saved = note.ply in s.savedPlies
+        val canRetry = note.mover == player && note.quality.isError
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
             if (s.moments.isNotEmpty()) LineButton("Moments", onExitBrowse)
+            if (canRetry) LineButton("Retry", more.onStartRetry, tone = CmColors.Gold)
             if (s.browseError != null) LineButton(if (saved) "Saved" else "Save", { if (!saved) onSave() }, tone = if (saved) CmColors.Muted else CmColors.Emerald)
-            val atEnd = note != null && note.ply >= s.notes.size - 1
-            GoldButton(if (atEnd) "Back to start" else "Next move", { if (atEnd) onStep(-s.notes.size) else onStep(1) }, Modifier.weight(1f))
+            val atEnd = note.ply >= s.notes.size - 1
+            GoldButton(if (atEnd) "Report" else "Next", { if (atEnd) more.onReport() else onStep(1) }, Modifier.weight(1f))
         }
     }
 }
