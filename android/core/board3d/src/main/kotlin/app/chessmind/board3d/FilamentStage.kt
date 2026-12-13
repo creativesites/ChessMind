@@ -1,5 +1,6 @@
 package app.chessmind.board3d
 
+import app.chessmind.model.PieceSet
 import android.content.Context
 import android.view.Choreographer
 import android.view.Surface
@@ -80,6 +81,7 @@ class FilamentStage(
     private var board: FilamentAsset? = null
     private var boardColours = 0L
     private val pieces = HashMap<Pair<PieceType, Side>, PieceGroup>()
+    private var pieceSet = PieceSet.CLASSIC
     private val marks = ArrayList<MarkSlot>()
 
     private var frame: StageFrame? = null
@@ -206,6 +208,12 @@ class FilamentStage(
             board?.let { scene.removeEntities(it.entities); assetLoader.destroyAsset(it) }
             board = load(SetAssets.board(f.light, f.dark)).also { scene.addEntities(it.entities) }
         }
+        // A new piece set swaps every group's mesh asset; groups are rebuilt lazily below.
+        if (f.pieceSet != pieceSet) {
+            pieceSet = f.pieceSet
+            pieces.values.forEach { it.show(0); it.destroy() }
+            pieces.clear()
+        }
         // Pieces: identical pieces are interchangeable, so each group just shows its first n instances.
         val byGroup = f.pieces.groupBy { it.type to it.side }
         for (key in (pieces.keys + byGroup.keys).toSet()) {
@@ -278,7 +286,7 @@ class FilamentStage(
 
         init {
             val slots = arrayOfNulls<FilamentInstance>(PRESET.getValue(type))
-            asset = assetLoader.createInstancedAsset(direct(SetAssets.piece(type, side)), slots) ?: error("piece failed to load")
+            asset = assetLoader.createInstancedAsset(direct(SetAssets.piece(type, side, pieceSet)), slots) ?: error("piece failed to load")
             resourceLoader.loadResources(asset)
             slots.forEach { it?.let { inst -> instances += inst; shadows(inst.entities) } }
         }

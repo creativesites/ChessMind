@@ -6,12 +6,16 @@ import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.emptyPreferences
+import androidx.datastore.preferences.core.floatPreferencesKey
 import androidx.datastore.preferences.core.intPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
 import app.chessmind.model.BoardStyle
 import app.chessmind.model.BoardTheme
+import app.chessmind.model.CameraView
 import app.chessmind.model.CoachLevel
 import app.chessmind.model.Experience
+import app.chessmind.model.MotionProfile
+import app.chessmind.model.PieceSet
 import app.chessmind.model.UserPreferences
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.catch
@@ -62,6 +66,12 @@ internal object PreferencesMapper {
     private val CONFIRM = booleanPreferencesKey("confirm_moves")
     private val SOUNDS = booleanPreferencesKey("move_sounds")
     private val CLOUD = booleanPreferencesKey("cloud_explanations")
+    private val HAPTICS = booleanPreferencesKey("haptics")
+    private val MOTION = stringPreferencesKey("motion")
+    private val PIECES = stringPreferencesKey("piece_set")
+    private val TILT = floatPreferencesKey("camera_tilt")
+    private val TURN = floatPreferencesKey("camera_turn")
+    private val ZOOM = floatPreferencesKey("camera_zoom")
 
     private val defaults = UserPreferences()
 
@@ -77,6 +87,14 @@ internal object PreferencesMapper {
         confirmMoves = p[CONFIRM] ?: defaults.confirmMoves,
         moveSounds = p[SOUNDS] ?: defaults.moveSounds,
         cloudExplanations = p[CLOUD] ?: defaults.cloudExplanations,
+        haptics = p[HAPTICS] ?: defaults.haptics,
+        motion = p[MOTION].enumOrNull<MotionProfile>() ?: defaults.motion,
+        pieceSet = p[PIECES].enumOrNull<PieceSet>() ?: defaults.pieceSet,
+        camera = CameraView(
+            p[TILT] ?: defaults.camera.tilt,
+            p[TURN] ?: defaults.camera.turn,
+            p[ZOOM] ?: defaults.camera.zoom,
+        ).clamped(),
     )
 
     fun write(p: MutablePreferences, u: UserPreferences) {
@@ -91,6 +109,12 @@ internal object PreferencesMapper {
         p[CONFIRM] = u.confirmMoves
         p[SOUNDS] = u.moveSounds
         p[CLOUD] = u.cloudExplanations
+        p[HAPTICS] = u.haptics
+        p[MOTION] = u.motion.name
+        p[PIECES] = u.pieceSet.name
+        p[TILT] = u.camera.tilt
+        p[TURN] = u.camera.turn
+        p[ZOOM] = u.camera.zoom
     }
 
     /** Unknown names (e.g. after an enum is renamed) fall back to defaults instead of crashing. */

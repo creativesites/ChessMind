@@ -23,7 +23,10 @@ import app.chessmind.board.Board2D
 import app.chessmind.board.Board2DStats
 import app.chessmind.board.BoardSound
 import app.chessmind.board.BoardSounds
+import app.chessmind.board.BoardSettings
+import app.chessmind.board.LocalBoardSettings
 import app.chessmind.board.LocalBoardSounds
+import app.chessmind.model.MotionProfile
 import app.chessmind.chess.Move
 import app.chessmind.chess.Position
 import app.chessmind.chess.Side
@@ -52,11 +55,11 @@ class BoardGestureTest {
     private val heard = mutableListOf<BoardSound>()
 
     /** [accept] false: the parent records the move but doesn't play it (like a Think it through candidate). */
-    private fun board(accept: Boolean = true) {
+    private fun board(accept: Boolean = true, settings: BoardSettings = BoardSettings()) {
         compose.setContent {
             ChessMindTheme {
                 Box(Modifier.size(400.dp).testTag("board")) {
-                    CompositionLocalProvider(LocalBoardSounds provides BoardSounds { heard += it }) {
+                    CompositionLocalProvider(LocalBoardSounds provides BoardSounds { heard += it }, LocalBoardSettings provides settings) {
                     Board2D(
                         position = position,
                         lastMove = last,
@@ -108,6 +111,19 @@ class BoardGestureTest {
         assertEquals(listOf("e2e4"), reported)
         assertEquals(Side.BLACK, position.sideToMove)
         snapshot("board_drag_done")
+    }
+
+    @Test
+    fun `with piece movement off, a tapped move is on its square at once`() {
+        board(settings = BoardSettings(motion = MotionProfile.OFF))
+        compose.waitForIdle()
+        compose.mainClock.autoAdvance = false
+        compose.onNodeWithTag("board").performTouchInput { click(center("g1", width.toFloat())) }
+        compose.mainClock.advanceTimeByFrame()
+        compose.onNodeWithTag("board").performTouchInput { click(center("f3", width.toFloat())) }
+        compose.mainClock.advanceTimeBy(50)
+        assertEquals(listOf("g1f3"), reported)
+        snapshot("board_motion_off")
     }
 
     @Test

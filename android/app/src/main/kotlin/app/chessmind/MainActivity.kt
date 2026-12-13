@@ -7,7 +7,10 @@ import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.viewModels
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.getValue
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.core.splashscreen.SplashScreen.Companion.installSplashScreen
+import app.chessmind.board.LocalBoardSettings
 import app.chessmind.board.LocalBoardSounds
 import app.chessmind.board.SoundPoolBoardSounds
 import app.chessmind.designsystem.ChessMindTheme
@@ -40,7 +43,10 @@ class MainActivity : ComponentActivity() {
         val boardSounds = SoundPoolBoardSounds(this) { appViewModel.moveSounds.value }.also { sounds = it }
         setContent {
             ChessMindTheme {
-                CompositionLocalProvider(LocalBoardSounds provides boardSounds) { AppRoot(appViewModel) }
+                val boardSettings by appViewModel.boardSettings.collectAsStateWithLifecycle()
+                CompositionLocalProvider(LocalBoardSounds provides boardSounds, LocalBoardSettings provides boardSettings) {
+                    AppRoot(appViewModel)
+                }
             }
         }
     }

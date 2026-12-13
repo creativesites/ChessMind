@@ -1,5 +1,7 @@
 package app.chessmind.board3d.mesh
 
+import app.chessmind.chess.Side
+import app.chessmind.model.PieceSet
 import app.chessmind.chess.PieceType
 import kotlin.math.PI
 import kotlin.math.cos
@@ -138,10 +140,14 @@ data class SetMaterial(
     val unlitAlpha: Float? = null,
 ) {
     companion object {
-        val IVORY = SetMaterial("ivory", 0xE2D3B8, .34f, clearcoat = 1f, clearcoatRoughness = .14f)
+        val IVORY = SetMaterial("ivory", PieceSet.CLASSIC.white, .34f, clearcoat = 1f, clearcoatRoughness = .14f)
         val OBSIDIAN = SetMaterial("obsidian", 0x121317, .18f, metallic = .05f, clearcoat = 1f, clearcoatRoughness = .06f)
         val GOLD = SetMaterial("gold", 0xD9B46A, .28f, metallic = 1f)
         val FRAME = SetMaterial("frame", 0x101116, .32f, metallic = .2f, clearcoat = 1f, clearcoatRoughness = .2f)
+        /** A side's body in the player's [PieceSet]: the classic finishes, in that set's colours. */
+        fun body(side: Side, set: PieceSet): SetMaterial =
+            if (side == Side.WHITE) IVORY.copy(color = set.white) else OBSIDIAN.copy(color = set.black)
+
         fun lightSquares(color: Int) = SetMaterial("light", color, .42f, clearcoat = .35f, clearcoatRoughness = .3f)
         fun darkSquares(color: Int) = SetMaterial("dark", color, .3f, clearcoat = .6f, clearcoatRoughness = .2f)
     }

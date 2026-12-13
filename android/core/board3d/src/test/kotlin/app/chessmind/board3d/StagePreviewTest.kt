@@ -70,6 +70,16 @@ class StagePreviewTest {
         File(out, "camera.json").writeText(
             """{"eye":[${cam.eye.joinToString(",")}],"up":[${cam.upVector.joinToString(",")}],"focal":$fovFocal,"shift":${cam.shift}}""",
         )
+        // The player's own views: turned and tilted high, and low and zoomed in.
+        for ((name, c) in listOf(
+            "turned" to StageCamera(w, h, elevation = 1.2, turn = 0.6, zoom = 1.0),
+            "low_zoom" to StageCamera(w, h, elevation = 0.5, turn = -0.3, zoom = 1.4),
+        )) {
+            File(out, "$name.glb").writeBytes(scene(frameOf(inputs(Position.START), c, 1f, 1f, Offset.Zero, 0f, 1f, 1f, 0f)))
+            File(out, "${name}_camera.json").writeText(
+                """{"eye":[${c.eye.joinToString(",")}],"up":[${c.upVector.joinToString(",")}],"focal":$fovFocal,"shift":${c.shift}}""",
+            )
+        }
     }
 
     private fun scene(f: StageFrame): ByteArray {
@@ -89,7 +99,7 @@ class StagePreviewTest {
                 m.accent?.let { accent.add(scaled(it, d.scale), Transform.at(d.x, d.y, d.z)) }
             }
             val white = side == Side.WHITE
-            parts += Glb.Part(side.name, body.build(), if (white) SetMaterial.IVORY else SetMaterial.OBSIDIAN)
+            parts += Glb.Part(side.name, body.build(), SetMaterial.body(side, f.pieceSet))
             parts += Glb.Part(side.name + "Eyes", accent.build(), if (white) SetMaterial.OBSIDIAN else SetMaterial.GOLD)
         }
         // Overlays: each mark's shape as real geometry, flat on the squares, in an unlit translucent material.

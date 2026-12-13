@@ -3,13 +3,16 @@ package app.chessmind
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import app.chessmind.auth.AuthRepository
+import app.chessmind.board.BoardSettings
 import app.chessmind.datastore.UserPreferencesRepository
+import app.chessmind.model.CameraView
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.launch
 import javax.inject.Inject
 
 /** Top-level gate (ARCHITECTURE.md §4): no part of the main app is reachable without a signed-in account. */
@@ -21,7 +24,14 @@ sealed interface AppState {
 }
 
 @HiltViewModel
-class AppViewModel @Inject constructor(auth: AuthRepository, prefs: UserPreferencesRepository) : ViewModel() {
+class AppViewModel @Inject constructor(auth: AuthRepository, private val prefs: UserPreferencesRepository) : ViewModel() {
+    private val saveCamera: (CameraView) -> Unit = { v -> viewModelScope.launch { prefs.update { it.copy(camera = v.clamped()) } } }
+
+    /** Board preferences every board reads (motion, haptics, 3D set and view), provided once at the root. */
+    val boardSettings: StateFlow<BoardSettings> = prefs.preferences
+        .map { p -> BoardSettings(p.motion, p.haptics, p.pieceSet, p.camera, saveCamera) }
+        .stateIn(viewModelScope, SharingStarted.Eagerly, BoardSettings(onCameraChange = saveCamera))
+
     /** Read by the board sounds on every play, so the Settings toggle applies at once. */
     val moveSounds: StateFlow<Boolean> = prefs.preferences.map { it.moveSounds }
         .stateIn(viewModelScope, SharingStarted.Eagerly, true)

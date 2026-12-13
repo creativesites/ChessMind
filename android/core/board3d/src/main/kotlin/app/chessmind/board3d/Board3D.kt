@@ -10,9 +10,13 @@ import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.ui.semantics.Role
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.border
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.gestures.calculatePan
+import androidx.compose.foundation.gestures.calculateZoom
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.gestures.waitForUpOrCancellation
 import androidx.compose.foundation.layout.Box
@@ -69,6 +73,10 @@ import app.chessmind.board.BoardArrow
 import app.chessmind.board.BoardCallout
 import app.chessmind.board.BoardDescriber
 import app.chessmind.board.BoardSounds
+import app.chessmind.board.BoardHaptics
+import app.chessmind.board.BoardMotion
+import app.chessmind.board.BoardSound
+import app.chessmind.board.LocalBoardSettings
 import app.chessmind.board.LocalBoardSounds
 import app.chessmind.board.CalloutChip
 import app.chessmind.board.GhostMove
@@ -89,6 +97,8 @@ import app.chessmind.designsystem.CmColors
 import app.chessmind.designsystem.CmImages
 import app.chessmind.designsystem.CmType
 import app.chessmind.model.BoardTheme
+import app.chessmind.model.CameraView
+import app.chessmind.model.PieceSet
 import kotlin.math.PI
 import kotlin.math.atan2
 import kotlin.math.cos
@@ -161,7 +171,11 @@ fun Board3D(
         return
     }
 
-    val haptics = LocalHapticFeedback.current
+    val settings = LocalBoardSettings.current
+    val motion = settings.motion
+    val haptic = LocalHapticFeedback.current
+    val haptics = remember(haptic, settings.haptics) { BoardHaptics(haptic, settings.haptics) }
+    fun timed(base: Int) = BoardMotion.ms(base, motion)
     val scope = rememberCoroutineScope()
     val interactive = onMove != null && movableSide != null && movableSide == position.sideToMove
     val legal = remember(position, interactive) { if (interactive) position.legalMoves() else emptyList() }
@@ -202,14 +216,18 @@ fun Board3D(
     LaunchedEffect(playedMove) {
         if (playedMove != null) {
             slide.snapTo(0f)
-            slide.animateTo(1f, tween(HOP_MS, easing = EaseInOutCubic))
+            slide.animateTo(1f, tween(BoardMotion.travelMs(HOP_MS, motion, playedMove.from, playedMove.to), easing = EaseInOutCubic))
             if (playedMove != carried) {
                 if (sounded != playedMove) {
                     sounded = playedMove
-                    before?.let { sounds.play(BoardSounds.soundOf(it, playedMove)) }
+                    before?.let { b ->
+                        val sound = BoardSounds.soundOf(b, playedMove)
+                        sounds.play(sound)
+                        if (sound == BoardSound.Capture || sound == BoardSound.Check) haptics.performHapticFeedback(HapticFeedbackType.SegmentTick)
+                    }
                 }
                 settle.snapTo(0f)
-                settle.animateTo(1f, tween(SETTLE_SQUASH_MS))
+                settle.animateTo(1f, tween(timed(SETTLE_SQUASH_MS)))
             }
         } else {
             slide.snapTo(1f)
@@ -237,7 +255,18 @@ fun Board3D(
         val w = constraints.maxWidth
         val h = constraints.maxHeight
         val margin = with(density) { 6.dp.toPx() }
-        val camera = remember(w, h, orientation) { StageCamera(w, h, orientation, topPx = margin, bottomPx = margin) }
+        // The player's view: follows the saved one, and two fingers change it live (saved when they lift).
+        var view by remember { mutableStateOf(settings.camera) }
+        var orbiting by remember { mutableStateOf(false) }
+        LaunchedEffect(settings.camera) { if (!orbiting) view = settings.camera }
+        val camera = remember(w, h, orientation, view) {
+            StageCamera(
+                w, h, orientation, elevation = view.tilt.toDouble(), topPx = margin, bottomPx = margin,
+                turn = view.turn.toDouble(), zoom = view.zoom.toDouble(),
+            )
+        }
+        val currentCamera = rememberUpdatedState(camera)
+        val currentOnCameraChange by rememberUpdatedState(settings.onCameraChange)
 
         fun centre(sq: Int): Offset = ChessSet.squareCentre(Squares.file(sq), Squares.rank(sq)).let { (x, z) -> Offset(x, z) }
         fun planeAt(p: Offset): Offset? = camera.onPlane(p.x, p.y)?.let { (x, z) -> Offset(x.toFloat(), z.toFloat()) }
@@ -248,9 +277,10 @@ fun Board3D(
             scope.launch { grow.animateTo(scale, tween(ms, easing = FastOutSlowInEasing)) }
         }
 
-        fun returnHome(ms: Int = RETURN_MS) {
+        fun returnHome(base: Int = RETURN_MS) {
             val held = hand ?: return
             val from = handPoint()
+            val ms = timed(base)
             dragging = false
             lift(0f, 1f, ms)
             scope.launch {
@@ -266,9 +296,9 @@ fun Board3D(
             val g = currentGhost
             when {
                 currentLastMove == held.move -> if (!flight.isRunning) {
-                    lift(0f, 1f, SETTLE_MS)
+                    lift(0f, 1f, timed(SETTLE_MS))
                     scope.launch {
-                        delay(SETTLE_MS.toLong())
+                        delay(timed(SETTLE_MS).toLong())
                         val m = held.move
                         if (sounded != m) {
                             sounded = m
@@ -279,7 +309,7 @@ fun Board3D(
                 }
                 g != null && g.from == held.move.from && g.to == held.move.to -> if (!held.ghost) {
                     hand = held.copy(ghost = true)
-                    lift(HOVER, 1f, HOVER_MS)
+                    lift(HOVER, 1f, timed(HOVER_MS))
                 }
                 else -> returnHome()
             }
@@ -320,12 +350,12 @@ fun Board3D(
             when {
                 sel != null && options.size > 1 -> {
                     val piece = position.pieceAt(sel) ?: return
-                    land(Hand(sel, piece), null, square, TAP_MOVE_MS, centre(sel))
+                    land(Hand(sel, piece), null, square, BoardMotion.travelMs(TAP_MOVE_MS, motion, sel, square), centre(sel))
                     promotion = sel to square
                 }
                 sel != null && options.size == 1 -> {
                     val piece = position.pieceAt(sel) ?: return
-                    play(Hand(sel, piece), options.first(), TAP_MOVE_MS, centre(sel))
+                    play(Hand(sel, piece), options.first(), BoardMotion.travelMs(TAP_MOVE_MS, motion, sel, square), centre(sel))
                 }
                 position.pieceAt(square)?.side == movableSide && sel != square -> {
                     selected = square
@@ -342,15 +372,18 @@ fun Board3D(
             when {
                 options.isEmpty() -> {
                     returnHome()
-                    if (to != from) selected = null
+                    if (to != null && to != from) {
+                        selected = null
+                        haptics.performHapticFeedback(HapticFeedbackType.Reject)
+                    }
                 }
                 options.size > 1 -> {
-                    land(held, null, to!!, DROP_MS)
+                    land(held, null, to!!, timed(DROP_MS))
                     promotion = from to to
                 }
                 else -> {
                     selected = null
-                    play(held, options.first(), DROP_MS)
+                    play(held, options.first(), timed(DROP_MS))
                 }
             }
         }
@@ -359,7 +392,10 @@ fun Board3D(
 
         // ---- The renderer, fed a frame whenever anything it shows changes ----
         val inputs = rememberUpdatedState(
-            Inputs(position, theme, marks, ghost, lastMove, selected, targets, checkSquare, slides, taken, playedMove, carried, hand, showLegalMoves, legal, dragging),
+            Inputs(
+                position, theme, marks, ghost, lastMove, selected, targets, checkSquare, slides, taken, playedMove, carried, hand,
+                showLegalMoves, legal, dragging, settings.pieceSet,
+            ),
         )
         var stage by remember { mutableStateOf<Stage?>(null) }
         AndroidView(
@@ -372,13 +408,13 @@ fun Board3D(
             modifier = Modifier.fillMaxSize(),
         )
         DisposableEffect(Unit) { onDispose { stage?.destroy(); stage = null } }
-        LaunchedEffect(stage, camera) {
+        LaunchedEffect(stage) {
             val s = stage ?: return@LaunchedEffect
-            val colours = theme
-            withContext(Dispatchers.Default) { SetAssets.warm(colours.light.toInt(), colours.dark.toInt()) }
+            val first = inputs.value
+            withContext(Dispatchers.Default) { SetAssets.warm(first.theme.light3d.toInt(), first.theme.dark3d.toInt(), first.pieceSet) }
             snapshotFlow {
                 frameOf(
-                    inputs.value, camera, slide.value, settle.value, handPoint(), raise.value, grow.value, arc.value, arcHeight,
+                    inputs.value, currentCamera.value, slide.value, settle.value, handPoint(), raise.value, grow.value, arc.value, arcHeight,
                 )
             }.collect { s.draw(it) }
         }
@@ -404,11 +440,18 @@ fun Board3D(
                     grab = touch - centre(sq)
                     finger = touch
                     dragging = true
-                    lift(PICK, 1.04f, PICK_MS)
+                    lift(PICK, 1.04f, timed(PICK_MS))
                     if (!wasSelected) haptics.performHapticFeedback(HapticFeedbackType.SegmentFrequentTick)
                     var moved = false
                     while (true) {
-                        val change = awaitPointerEvent().changes.firstOrNull { it.id == down.id }
+                        val event = awaitPointerEvent()
+                        // A second finger means the player is turning the board, not moving this piece.
+                        if (event.changes.count { it.pressed } > 1) {
+                            returnHome(SETTLE_MS)
+                            if (!wasSelected) selected = null
+                            return@awaitEachGesture
+                        }
+                        val change = event.changes.firstOrNull { it.id == down.id }
                         if (change == null) {
                             returnHome()
                             return@awaitEachGesture
@@ -426,7 +469,7 @@ fun Board3D(
                         }
                         if (!moved && (change.position - down.position).getDistance() > viewConfiguration.touchSlop) {
                             moved = true
-                            lift(DRAG_LIFT, 1.06f, PICK_MS)
+                            lift(DRAG_LIFT, 1.06f, timed(PICK_MS))
                         }
                         planeAt(change.position)?.let { finger = it }
                         change.consume()
@@ -438,13 +481,45 @@ fun Board3D(
             }
             else -> Modifier
         }
-        Box(Modifier.fillMaxSize().then(input))
+        // Two fingers turn (sideways), tilt (up and down) and zoom (pinch) the view. One finger stays with the pieces.
+        val orbit = Modifier.pointerInput(Unit) {
+            awaitEachGesture {
+                awaitFirstDown(requireUnconsumed = false)
+                var turning = false
+                while (true) {
+                    val event = awaitPointerEvent()
+                    val pressed = event.changes.count { it.pressed }
+                    if (pressed == 0) break
+                    if (pressed < 2) continue
+                    if (!turning) { turning = true; orbiting = true }
+                    val pan = event.calculatePan()
+                    val pinch = event.calculateZoom()
+                    view = CameraView(
+                        view.tilt + pan.y / size.height * TILT_PER_HEIGHT,
+                        view.turn - pan.x / size.width * TURN_PER_WIDTH,
+                        view.zoom * pinch,
+                    ).clamped()
+                    event.changes.forEach { it.consume() }
+                }
+                if (turning) {
+                    orbiting = false
+                    currentOnCameraChange?.invoke(view)
+                }
+            }
+        }
+        Box(Modifier.fillMaxSize().then(orbit).then(input))
 
         // ---- Overlays drawn flat over the scene ----
         if (arrows.isNotEmpty()) {
             Canvas(Modifier.fillMaxSize()) { arrows.forEach { drawArrow(it, camera) } }
         }
         if (showCoordinates) Coordinates(camera, orientation)
+        if (!view.isDefault && settings.onCameraChange != null) {
+            ResetView(Modifier.align(Alignment.TopEnd).padding(8.dp)) {
+                view = CameraView()
+                currentOnCameraChange?.invoke(view)
+            }
+        }
         if (interactive) {
             SquareSemantics(camera, position, selected, targets, ::tap)
         } else if (onTapSquare != null) {
@@ -521,6 +596,7 @@ internal data class Inputs(
     val showLegalMoves: Boolean,
     val legal: List<Move>,
     val dragging: Boolean,
+    val pieceSet: PieceSet = PieceSet.CLASSIC,
 )
 
 /** Builds the scene for one instant. Pure: the same inputs and clocks always give the same frame. */
@@ -623,7 +699,7 @@ internal fun frameOf(
             }
         }
     }
-    return StageFrame(camera, pieces, marks, s.theme.light.toInt(), s.theme.dark.toInt())
+    return StageFrame(camera, pieces, marks, s.theme.light3d.toInt(), s.theme.dark3d.toInt(), s.pieceSet)
 }
 
 private fun argb(c: Color, alpha: Float): Long = (c.toArgb().toLong() and 0xFFFFFFL) or ((alpha.coerceIn(0f, 1f) * 255).roundToInt().toLong() shl 24)
@@ -763,8 +839,24 @@ private const val SETTLE_SQUASH_MS = 260
 private const val PICK_MS = 140
 private const val HOVER_MS = 420
 private const val UNCLAIMED_MS = 900L
+/** Radians of tilt for two fingers dragged the board's full height, and of turn for its full width. */
+private const val TILT_PER_HEIGHT = 1.4f
+private const val TURN_PER_WIDTH = 3.1f
 /** Heights above the board, in squares. */
 private const val PICK = 0.12f
 private const val DRAG_LIFT = 0.55f
 internal const val HOVER = 0.75f
 private const val CALLOUT_HEIGHT = 1.25
+
+/** Back to the standard view, shown only once the player has turned, tilted or zoomed the board. */
+@Composable
+private fun ResetView(modifier: Modifier, onClick: () -> Unit) {
+    Box(
+        modifier
+            .clip(RoundedCornerShape(999.dp))
+            .background(CmColors.Glass)
+            .border(1.dp, CmColors.Line, RoundedCornerShape(999.dp))
+            .clickable(role = Role.Button, onClickLabel = "Reset the board view", onClick = onClick)
+            .padding(horizontal = 12.dp, vertical = 7.dp),
+    ) { Text("Reset view", style = CmType.Small.copy(color = CmColors.Text)) }
+}

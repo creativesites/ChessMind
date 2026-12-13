@@ -192,7 +192,11 @@ private fun BoardGrid(
 ) {
     val light = Color(theme.light)
     val dark = Color(theme.dark)
-    val haptics = LocalHapticFeedback.current
+    val haptic = LocalHapticFeedback.current
+    val settings = LocalBoardSettings.current
+    val motion = settings.motion
+    val haptics = remember(haptic, settings.haptics) { BoardHaptics(haptic, settings.haptics) }
+    fun timed(base: Int) = BoardMotion.ms(base, motion)
     val sounds = LocalBoardSounds.current
     val resources = LocalContext.current.resources
     val scope = rememberCoroutineScope()
@@ -240,10 +244,15 @@ private fun BoardGrid(
             slide.snapTo(0f)
             sliding = m
             // A move the board carried is already on its square; only a castling rook still slides.
-            slide.animateTo(1f, tween(SLIDE_MS, easing = SlideEasing))
+            slide.animateTo(1f, tween(BoardMotion.travelMs(SLIDE_MS, motion, m.from, m.to), easing = SlideEasing))
             if (m != carried && sounded != m) {
                 sounded = m
-                before?.let { sounds.play(BoardSounds.soundOf(it, m)) }
+                before?.let { b ->
+                    val sound = BoardSounds.soundOf(b, m)
+                    sounds.play(sound)
+                    // The opponent's captures and checks are felt as well as heard; quiet moves aren't.
+                    if (sound == BoardSound.Capture || sound == BoardSound.Check) haptics.performHapticFeedback(HapticFeedbackType.SegmentTick)
+                }
             }
         } else {
             sliding = m
@@ -267,6 +276,14 @@ private fun BoardGrid(
         val from = selected
         if (from == null) emptySet() else legal.filter { it.from == from }.map { it.to }.toSet()
     }
+    // Legal-move dots fade in when a piece is picked (motion spec §3).
+    val dotsIn = remember { Animatable(1f) }
+    LaunchedEffect(selected) {
+        if (selected != null) { dotsIn.snapTo(0f); dotsIn.animateTo(1f, tween(timed(DOTS_MS), easing = EaseOut)) }
+    }
+    // A drop on a square the piece can't reach flashes that square briefly as the piece goes home.
+    val reject = remember { Animatable(0f) }
+    var rejectSquare by remember { mutableStateOf<Int?>(null) }
     val captureTargets = remember(targets, position) {
         targets.filter { sq -> position.pieceAt(sq) != null || legal.any { it.to == sq && position.isEnPassant(it) } }.toSet()
     }
@@ -300,9 +317,10 @@ private fun BoardGrid(
         }
 
         /** Glides the piece in hand back to its square, then lets go of it. */
-        fun returnHome(ms: Int = RETURN_MS) {
+        fun returnHome(base: Int = RETURN_MS) {
             val h = hand ?: return
             val from = handPoint()
+            val ms = timed(base)
             dragging = false
             dragMoved = false
             lift(0f, 1f, ms)
@@ -322,16 +340,16 @@ private fun BoardGrid(
                 currentLastMove == h.move -> if (!flight.isRunning) {
                     val wasHeld = h.ghost
                     if (wasHeld) hand = h.copy(ghost = false)
-                    lift(0f, 1f, if (wasHeld) SETTLE_MS else 0)
+                    lift(0f, 1f, if (wasHeld) timed(SETTLE_MS) else 0)
                     scope.launch {
-                        if (wasHeld) delay(SETTLE_MS.toLong())
+                        if (wasHeld) delay(timed(SETTLE_MS).toLong())
                         h.before?.let { landed(h.move, it) }
                         if (hand?.move == h.move) hand = null
                     }
                 }
                 g != null && g.from == h.move.from && g.to == h.move.to -> if (!h.ghost) {
                     hand = h.copy(ghost = true)
-                    lift(HOVER, PieceSprites.LIFT_SCALE, HOLD_MS)
+                    lift(HOVER, PieceSprites.LIFT_SCALE, timed(HOLD_MS))
                 }
                 else -> returnHome()
             }
@@ -369,12 +387,12 @@ private fun BoardGrid(
             when {
                 sel != null && options.size > 1 -> {
                     val piece = position.pieceAt(sel) ?: return
-                    land(Hand(sel, piece), null, square, TAP_MOVE_MS, topLeft(sel))
+                    land(Hand(sel, piece), null, square, BoardMotion.travelMs(TAP_MOVE_MS, motion, sel, square), topLeft(sel))
                     promotion = sel to square
                 }
                 sel != null && options.size == 1 -> {
                     val piece = position.pieceAt(sel) ?: return
-                    play(Hand(sel, piece), options.first(), TAP_MOVE_MS, topLeft(sel))
+                    play(Hand(sel, piece), options.first(), BoardMotion.travelMs(TAP_MOVE_MS, motion, sel, square), topLeft(sel))
                 }
                 position.pieceAt(square)?.side == movableSide && sel != square -> {
                     selected = square
@@ -391,15 +409,20 @@ private fun BoardGrid(
             when {
                 options.isEmpty() -> {
                     returnHome()
-                    if (to != from) selected = null
+                    if (to != null && to != from) {
+                        selected = null
+                        rejectSquare = to
+                        haptics.performHapticFeedback(HapticFeedbackType.Reject)
+                        scope.launch { reject.snapTo(1f); reject.animateTo(0f, tween(maxOf(MIN_REJECT_MS, timed(REJECT_MS)))) }
+                    }
                 }
                 options.size > 1 -> {
-                    land(h, null, to!!, DROP_MS)
+                    land(h, null, to!!, timed(DROP_MS))
                     promotion = from to to
                 }
                 else -> {
                     selected = null
-                    play(h, options.first(), DROP_MS)
+                    play(h, options.first(), timed(DROP_MS))
                 }
             }
         }
@@ -448,7 +471,7 @@ private fun BoardGrid(
                         }
                         if (!dragMoved && (change.position - down.position).getDistance() > viewConfiguration.touchSlop) {
                             dragMoved = true
-                            lift(DRAG_LIFT, PieceSprites.LIFT_SCALE, PICK_MS)
+                            lift(DRAG_LIFT, PieceSprites.LIFT_SCALE, timed(PICK_MS))
                         }
                         finger.value = change.position
                         change.consume()
@@ -483,15 +506,16 @@ private fun BoardGrid(
                     )
                 }
                 selected?.let { fillSquare(it, s, orientation, SELECTED) }
+                rejectSquare?.let { sq -> if (reject.value > 0f) fillSquare(sq, s, orientation, CmColors.Coral.copy(alpha = 0.5f * reject.value)) }
                 marks.forEach { m -> drawMark(m, s, orientation, pulse?.value ?: 1f) }
                 if (showLegalMoves) {
                     targets.forEach { sq ->
                         val (x, y) = cellOrigin(sq, orientation)
                         val c = Offset((x + 0.5f) * s, (y + 0.5f) * s)
                         if (sq in captureTargets) {
-                            drawCircle(DOT_INK.copy(alpha = 0.35f), s * 0.4075f, c, style = Stroke(s * 0.105f))
+                            drawCircle(DOT_INK.copy(alpha = 0.35f * dotsIn.value), s * (0.36f + 0.0475f * dotsIn.value), c, style = Stroke(s * 0.105f))
                         } else {
-                            drawCircle(DOT_INK.copy(alpha = 0.38f), s * 0.13f, c)
+                            drawCircle(DOT_INK.copy(alpha = 0.38f * dotsIn.value), s * (0.08f + 0.05f * dotsIn.value), c)
                         }
                     }
                 }
@@ -575,7 +599,7 @@ private fun BoardGrid(
         // ---- Layer 3: the coach's beams, drawn in ----
         if (arrows.isNotEmpty()) {
             val drawIn = remember(arrows) { Animatable(0f) }
-            LaunchedEffect(arrows) { drawIn.animateTo(1f, tween(BEAM_MS, easing = SlideEasing)) }
+            LaunchedEffect(arrows) { drawIn.animateTo(1f, tween(timed(BEAM_MS), easing = SlideEasing)) }
             Canvas(Modifier.fillMaxSize().graphicsLayer()) {
                 arrows.forEach { drawBeam(it, cellPx, orientation, drawIn.value) }
             }
@@ -657,6 +681,11 @@ private const val HOLD_MS = 300
 private const val PICK_MS = 150
 private const val BEAM_MS = 480
 private const val UNCLAIMED_MS = 700L
+private const val DOTS_MS = 130
+private const val REJECT_MS = 360
+/** The illegal-drop flash is feedback, not motion: it stays visible with animations off. */
+private const val MIN_REJECT_MS = 200
+
 private const val DRAG_LIFT = 0.30f
 private const val HOVER = 0.16f
 private const val GHOST_ORIGIN = 0.28f

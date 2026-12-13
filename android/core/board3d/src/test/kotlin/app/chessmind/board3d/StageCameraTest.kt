@@ -49,6 +49,33 @@ class StageCameraTest {
     }
 
     @Test
+    fun `the player's own view keeps taps on the right squares`() {
+        val views = listOf(
+            StageCamera(1080, 1250, elevation = 1.2, turn = 0.6),
+            StageCamera(1080, 1250, orientation = Side.BLACK, elevation = 0.5, turn = -1.1, zoom = 1.3),
+            StageCamera(1080, 1250, elevation = 1.45, turn = 3.0, zoom = 0.8),
+        )
+        for (c in views) {
+            var visible = 0
+            for (sq in 0 until 64) {
+                val (x, y) = c.projectSquare(sq) ?: continue
+                if (x !in 0f..1080f || y !in 0f..1250f) continue // zoomed in: off-screen squares can't be tapped
+                visible++
+                assertEquals(Squares.name(sq), sq, c.squareAt(x, y))
+            }
+            assertTrue("most squares stay in view", visible >= 40)
+        }
+    }
+
+    @Test
+    fun `zooming in brings the camera closer and turning moves it around the board`() {
+        val base = StageCamera(1080, 1250)
+        assertTrue(StageCamera(1080, 1250, zoom = 1.5).distance < base.distance)
+        val turned = StageCamera(1080, 1250, turn = Math.PI / 2)
+        assertTrue("a quarter turn looks along the ranks", kotlin.math.abs(turned.eye[2]) < 1e-6 && turned.eye[0] > 0)
+    }
+
+    @Test
     fun `tapping a tall piece's head picks the piece, not the square behind it`() {
         val e2 = Squares.parse("e2")
         val (x, y) = cam.project(0.5, 0.06 + 0.8, 2.5)!! // high up a king on e2

@@ -15,8 +15,8 @@ android {
     namespace = "app.chessmind"
     defaultConfig {
         applicationId = "app.chessmind"
-        versionCode = 5
-        versionName = "0.5.0"
+        versionCode = 6
+        versionName = "0.6.0"
     }
     buildFeatures.buildConfig = true
     // Stockfish is an executable packaged as libstockfish.so. It must be extracted to nativeLibraryDir to be run, and

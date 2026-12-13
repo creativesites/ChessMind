@@ -1,5 +1,7 @@
 package app.chessmind.board3d
 
+import app.chessmind.model.PieceSet
+
 import androidx.compose.runtime.Immutable
 import app.chessmind.chess.PieceType
 import app.chessmind.chess.Side
@@ -15,6 +17,7 @@ data class StageFrame(
     val marks: List<MarkDraw>,
     val light: Int,
     val dark: Int,
+    val pieceSet: PieceSet = PieceSet.CLASSIC,
 )
 
 /** A piece at world position ([x], [y], [z]) — y is the base, the board's surface is [ChessSet.TOP]. */

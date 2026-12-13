@@ -2,6 +2,8 @@ package app.chessmind.feature.settings
 
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -65,6 +67,9 @@ import app.chessmind.designsystem.Segmented
 import app.chessmind.designsystem.SpotBackground
 import app.chessmind.model.BoardStyle
 import app.chessmind.model.BoardTheme
+import app.chessmind.model.CameraView
+import app.chessmind.model.MotionProfile
+import app.chessmind.model.PieceSet
 import app.chessmind.model.CoachLevel
 
 @Composable
@@ -99,17 +104,38 @@ fun SettingsScreen(onBack: () -> Unit, appVersion: String, viewModel: SettingsVi
                         }
                     }
                     Item("Board colours", null) {}
-                    Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.padding(horizontal = 14.dp).padding(bottom = 6.dp)) {
+                    Row(
+                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                        modifier = Modifier.horizontalScroll(rememberScrollState()).padding(horizontal = 14.dp).padding(bottom = 6.dp),
+                    ) {
                         BoardTheme.entries.forEach { t ->
-                            Choice(t.label, selected = p.boardTheme == t, onClick = { viewModel.update { it.copy(boardTheme = t) } }, Modifier.weight(1f)) {
-                                Swatch(t)
+                            Choice(t.label, selected = p.boardTheme == t, onClick = { viewModel.update { it.copy(boardTheme = t) } }, Modifier.width(92.dp)) {
+                                Swatch(t, threeD = p.boardStyle == BoardStyle.THREE_D)
                             }
                         }
                     }
+                    if (p.boardStyle == BoardStyle.THREE_D) {
+                        Item("3D pieces", null) {}
+                        Segmented(
+                            PieceSet.entries, p.pieceSet, { it.label }, { set -> viewModel.update { it.copy(pieceSet = set) } },
+                            modifier = Modifier.padding(horizontal = 14.dp).padding(bottom = 6.dp),
+                        )
+                        Item(
+                            "3D view",
+                            if (p.camera.isDefault) "Two fingers turn, tilt and zoom the 3D board." else "Your own angle. Tap to go back to the standard view.",
+                            onClick = if (p.camera.isDefault) null else ({ viewModel.update { it.copy(camera = CameraView()) } }),
+                        ) {}
+                    }
+                    Item("Piece movement", p.motion.summary) {}
+                    Segmented(
+                        MotionProfile.entries, p.motion, { it.label }, { m -> viewModel.update { it.copy(motion = m) } },
+                        modifier = Modifier.padding(horizontal = 14.dp).padding(bottom = 6.dp),
+                    )
                     ToggleItem("Coordinates", null, p.showCoordinates) { v -> viewModel.update { it.copy(showCoordinates = v) } }
                     ToggleItem("Show legal moves", null, p.showLegalMoves) { v -> viewModel.update { it.copy(showLegalMoves = v) } }
                     ToggleItem("Confirm moves", "Tap twice before a move is played", p.confirmMoves) { v -> viewModel.update { it.copy(confirmMoves = v) } }
                     ToggleItem("Move sounds", null, p.moveSounds) { v -> viewModel.update { it.copy(moveSounds = v) } }
+                    ToggleItem("Haptics", "A light tap as pieces are picked up and land", p.haptics) { v -> viewModel.update { it.copy(haptics = v) } }
                 }
                 Section("Coaching") {
                     Item("Default coach", "For coached games. Rated and online games stay quiet.") {}
@@ -224,20 +250,23 @@ private fun Choice(label: String, selected: Boolean, onClick: () -> Unit, modifi
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
         Box(Modifier.fillMaxWidth().aspectRatio(1f).clip(RoundedCornerShape(10.dp))) { art() }
-        Text(label, style = CmType.Label.copy(color = if (selected) CmColors.Text else CmColors.Muted))
+        Text(label, style = CmType.Label.copy(color = if (selected) CmColors.Text else CmColors.Muted), maxLines = 1, softWrap = false)
     }
 }
 
 @Composable
-private fun Swatch(t: BoardTheme) {
+private fun Swatch(t: BoardTheme, threeD: Boolean) {
+    // The 3D stage uses its own, deeper square colours; show the ones the player will actually see.
+    val light = Color(if (threeD) t.light3d else t.light)
+    val dark = Color(if (threeD) t.dark3d else t.dark)
     Column(Modifier.fillMaxSize()) {
         Row(Modifier.weight(1f)) {
-            Box(Modifier.weight(1f).fillMaxSize().background(Color(t.light)))
-            Box(Modifier.weight(1f).fillMaxSize().background(Color(t.dark)))
+            Box(Modifier.weight(1f).fillMaxSize().background(light))
+            Box(Modifier.weight(1f).fillMaxSize().background(dark))
         }
         Row(Modifier.weight(1f)) {
-            Box(Modifier.weight(1f).fillMaxSize().background(Color(t.dark)))
-            Box(Modifier.weight(1f).fillMaxSize().background(Color(t.light)))
+            Box(Modifier.weight(1f).fillMaxSize().background(dark))
+            Box(Modifier.weight(1f).fillMaxSize().background(light))
         }
     }
 }

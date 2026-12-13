@@ -28,11 +28,15 @@ class StageCamera(
     val bottomPx: Float = 0f,
     /** How wide the board may be in normalised device units (2 = exactly the view's width). */
     val wide: Double = 2.0,
+    /** The player's own rotation around the board (radians), on top of the side they play. */
+    val turn: Double = 0.0,
+    /** How much closer than "the whole board just fits" the camera is (1 = fits). */
+    val zoom: Double = 1.0,
 ) {
     val near = 1.0
     val far = 100.0
-    /** Rotation of the whole view about the board's centre: 0 from White's side, π from Black's. */
-    val yaw = if (orientation == Side.WHITE) 0.0 else PI
+    /** Rotation of the whole view about the board's centre: 0 from White's side, π from Black's, plus [turn]. */
+    val yaw = (if (orientation == Side.WHITE) 0.0 else PI) + turn
     private val aspect = width.toDouble() / height.coerceAtLeast(1)
     private val focal = 1.0 / tan(Math.toRadians(fovDegrees) / 2)
 
@@ -51,11 +55,12 @@ class StageCamera(
     init {
         val top = 1 - 2 * topPx / height.coerceAtLeast(1)
         val bot = -1 + 2 * bottomPx / height.coerceAtLeast(1)
-        // The board's outer corners plus the heads of the far back rank, as seen from the player's side.
+        // The board's outer corners plus the heads of both back ranks, where they really are: from any angle the
+        // player turns to, the whole board and the far pieces fit.
         val points = buildList {
             for (x in listOf(-4.75, 4.75)) for (z in listOf(-4.75, 4.75)) add(doubleArrayOf(x, 0.0, z))
-            add(doubleArrayOf(-4.0, 1.15, -3.5)); add(doubleArrayOf(4.0, 1.15, -3.5))
-        }.map { rotate(it) }
+            for (x in listOf(-4.0, 4.0)) for (z in listOf(-3.5, 3.5)) add(doubleArrayOf(x, 1.15, z))
+        }
         var d = 40.0
         while (d > 6) {
             place(d)
@@ -63,6 +68,7 @@ class StageCamera(
             if (b[1] - b[0] > wide || b[3] - b[2] > top - bot) { d += 0.1; break }
             d -= 0.1
         }
+        d /= zoom.coerceAtLeast(0.1)
         distance = d
         place(d)
         val b = bounds(points, 0.0)
