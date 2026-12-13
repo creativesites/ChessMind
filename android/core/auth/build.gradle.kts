@@ -7,10 +7,17 @@ android {
     namespace = "app.chessmind.core.auth"
     buildFeatures.buildConfig = true
     buildTypes {
-        // Test builds skip sign-in with a local test player (LocalDebugAuthRepository). Never in release.
+        // Test builds (debug, and the app's optimised "internal" build, which uses this library's debug variant) use
+        // device-local accounts and skip sign-in with a local test player (LocalDebugAuthRepository). Never in release.
         val skipSignIn = providers.gradleProperty("chessmind.skipSignIn").orElse("true").get().toBoolean()
-        debug { buildConfigField("boolean", "SKIP_SIGN_IN", skipSignIn.toString()) }
-        release { buildConfigField("boolean", "SKIP_SIGN_IN", "false") }
+        debug {
+            buildConfigField("boolean", "LOCAL_AUTH", "true")
+            buildConfigField("boolean", "SKIP_SIGN_IN", skipSignIn.toString())
+        }
+        release {
+            buildConfigField("boolean", "LOCAL_AUTH", "false")
+            buildConfigField("boolean", "SKIP_SIGN_IN", "false")
+        }
     }
 }
 
