@@ -340,6 +340,11 @@ class ScreenRenderTest {
         review("r2_review_played", ReviewUiState(record = record, opponent = Opponents.marco, status = ReviewStatus.Ready(r), moment = 1, showBetter = false), ms = 2_400)
     }
 
+    @Test fun r3ReviewEveryMove() {
+        val (record, r) = friedLiver()
+        review("r3_review_moves", ReviewUiState(record = record, opponent = Opponents.marco, status = ReviewStatus.Ready(r), browse = 9, game = record.toGame()), ms = 1_500)
+    }
+
     @Test fun r0ReviewAnalysing() {
         val (record, _) = friedLiver()
         review("r0_review_analysing", ReviewUiState(record = record, opponent = Opponents.marco, status = ReviewStatus.Analysing(5, 12)))

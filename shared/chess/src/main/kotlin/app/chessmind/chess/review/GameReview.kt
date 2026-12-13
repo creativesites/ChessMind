@@ -9,6 +9,8 @@ import app.chessmind.chess.Squares
 import app.chessmind.chess.bot.Candidate
 import app.chessmind.chess.uci.UciScore
 import kotlin.math.abs
+import kotlin.math.exp
+import kotlin.math.roundToInt
 
 /**
  * The post-game review (DATA_MODEL.md `games/{id}/review/main`, CHESS_ENGINE_ARCHITECTURE.md §1 "Review analysis"):
@@ -26,11 +28,36 @@ data class Review(
     val errors: List<Moment> = emptyList(),
     /** How many moves the player made. */
     val playerMoves: Int = 0,
+    /** A note on every move of the game, both sides, in order (the move-by-move analysis). */
+    val notes: List<MoveNote> = emptyList(),
 ) {
+    /** 0–100 for [side]'s moves (Lichess-style, from winning chances), or null if it made none. */
+    fun accuracy(side: Side): Int? {
+        val mine = notes.filter { it.mover == side }
+        if (mine.isEmpty()) return null
+        return mine.map { GameReviewer.moveAccuracy(it.winLoss) }.average().roundToInt()
+    }
+
     companion object {
         const val CAP = 1000
     }
 }
+
+/** How good a move was, from the drop in winning chances (Lichess thresholds). */
+enum class MoveQuality(val label: String) { BEST("Best"), GOOD("Good"), INACCURACY("Inaccuracy"), MISTAKE("Mistake"), BLUNDER("Blunder") }
+
+data class MoveNote(
+    val ply: Int,
+    val mover: Side,
+    val played: Move,
+    /** The engine's choice, or null when it agreed with the move played. */
+    val best: Move?,
+    /** Centipawns lost against the best move, for the mover. */
+    val lossCp: Int,
+    /** Winning chances lost, in percentage points (0–100). */
+    val winLoss: Double,
+    val quality: MoveQuality,
+)
 
 enum class MomentKind { GOOD_MOVE, GOOD_HABIT, MISSED_CHANCE, TURNING_POINT }
 
@@ -168,7 +195,35 @@ object GameReviewer {
         val errors = open.filter { it.loss >= MISSED_CP }.map { p ->
             chosen.firstOrNull { it.ply == p.i } ?: moment(positions, moves, analyses, p.i, MomentKind.MISSED_CHANCE, p.best, p.loss)
         }
-        return Review(evals, chosen.take(3).sortedBy { it.ply }, summary(evals, player), errors, plies.size)
+        val notes = moves.indices.map { i -> note(positions, moves, analyses, evals, i) }
+        return Review(evals, chosen.take(3).sortedBy { it.ply }, summary(evals, player), errors, plies.size, notes)
+    }
+
+    /** Winning chances (0–100) for a centipawn score, the curve Lichess uses. */
+    fun winChance(cp: Int): Double = 50 + 50 * (2 / (1 + exp(-0.00368208 * cp)) - 1)
+
+    /** Accuracy of one move from the winning chances it lost (Lichess's formula). */
+    fun moveAccuracy(winLoss: Double): Double = (103.1668 * exp(-0.04354 * winLoss) - 3.1669).coerceIn(0.0, 100.0)
+
+    private fun note(positions: List<Position>, moves: List<Move>, analyses: List<List<Candidate>>, evals: List<Int>, i: Int): MoveNote {
+        val mover = positions[i].sideToMove
+        val sign = if (mover == Side.WHITE) 1 else -1
+        val sorted = analyses[i].sortedByDescending { it.score }
+        val best = sorted.firstOrNull()?.move
+        val bestCp = sorted.firstOrNull()?.let { capped(it.score) } ?: evals[i] * sign
+        val afterCp = evals[i + 1] * sign
+        val agreed = best == null || best == moves[i]
+        val loss = if (agreed) 0 else (bestCp - afterCp).coerceAtLeast(0)
+        val winLoss = if (agreed) 0.0 else (winChance(bestCp) - winChance(afterCp)).coerceAtLeast(0.0)
+        val quality = when {
+            agreed -> MoveQuality.BEST
+            winLoss >= 15 -> MoveQuality.BLUNDER
+            winLoss >= 10 -> MoveQuality.MISTAKE
+            winLoss >= 5 -> MoveQuality.INACCURACY
+            loss <= 10 -> MoveQuality.BEST
+            else -> MoveQuality.GOOD
+        }
+        return MoveNote(i, mover, moves[i], best.takeIf { !agreed }, loss, winLoss, quality)
     }
 
     private fun moment(

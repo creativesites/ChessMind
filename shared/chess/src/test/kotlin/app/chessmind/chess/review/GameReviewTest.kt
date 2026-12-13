@@ -69,6 +69,13 @@ class GameReviewTest {
         assertEquals(sq("f7"), lost.square)
         assertEquals(PieceType.PAWN, lost.piece.type)
 
+        // Every move gets a note; 5...Nxd5 (−220 cp from an equal game) is a blunder, 3...Nf6 the engine's move.
+        assertEquals(11, r.notes.size)
+        assertEquals(MoveQuality.BLUNDER, r.notes[9].quality)
+        assertEquals(Move.fromUci("c6a5"), r.notes[9].best)
+        assertEquals(MoveQuality.BEST, r.notes[5].quality)
+        assertTrue(r.accuracy(Side.WHITE)!! > r.accuracy(Side.BLACK)!!)
+
         assertNull(r.summary.ledUntilMove)
         assertEquals(6, r.summary.turnedAtMove)
     }

@@ -12,6 +12,8 @@ import app.chessmind.chess.Squares
 import app.chessmind.chess.review.Fact
 import app.chessmind.chess.review.Moment
 import app.chessmind.chess.review.MomentKind
+import app.chessmind.chess.review.MoveNote
+import app.chessmind.chess.review.MoveQuality
 import app.chessmind.chess.review.Review
 
 /** A chess idea the review can open a sheet about (prototype `data-sheet="fork"`). */
@@ -63,7 +65,52 @@ data class MomentScene(
     val marks: List<SquareMark>,
 )
 
+/** What the every-move analysis says about one move. */
+data class MoveCopy(val kicker: String, val label: String, val text: String, val quality: MoveQuality, val mine: Boolean)
+
 object ReviewCopy {
+
+    /** "12. Nf3" or "12… Nf6". */
+    fun moveLabel(position: Position, move: Move, ply: Int): String {
+        val n = position.fullmoveNumber
+        return if (position.sideToMove == Side.WHITE) "$n. ${San.of(position, move)}" else "$n… ${San.of(position, move)}"
+    }
+
+    /** Evaluation for [player] as "+1.2", "−0.4", or "winning"/"losing" once it's decided. */
+    fun evalText(whiteCp: Int, player: Side): String {
+        val cp = if (player == Side.WHITE) whiteCp else -whiteCp
+        return when {
+            cp >= 900 -> "winning for you"
+            cp <= -900 -> "losing for you"
+            else -> (if (cp >= 0) "+" else "−") + String.format(java.util.Locale.US, "%.1f", kotlin.math.abs(cp) / 100.0)
+        }
+    }
+
+    fun moveCopy(note: MoveNote, before: Position, evals: List<Int>, player: Side, opponent: String): MoveCopy {
+        val mine = note.mover == player
+        val san = San.of(before, note.played)
+        val best = note.best?.let { San.of(before, it) }
+        val who = if (mine) "You" else opponent
+        val text = when (note.quality) {
+            MoveQuality.BEST -> if (mine) "$san was the engine’s move." else "$opponent played $san, the engine’s move."
+            MoveQuality.GOOD -> "$san is a good move${best?.let { ". The engine slightly preferred $it" } ?: ""}."
+            MoveQuality.INACCURACY -> "$san was an inaccuracy.${best?.let { " $it was more accurate." } ?: ""}"
+            MoveQuality.MISTAKE -> "$san was a mistake.${best?.let { " $it was clearly better." } ?: ""}"
+            MoveQuality.BLUNDER -> "$san was a blunder.${best?.let { " $it was much stronger." } ?: ""}"
+        }
+        val swing = if (note.quality >= MoveQuality.INACCURACY) {
+            " The position went from ${evalText(evals[note.ply], player)} to ${evalText(evals[note.ply + 1], player)}."
+        } else {
+            ""
+        }
+        return MoveCopy(
+            kicker = "Move ${before.fullmoveNumber} · $who · ${note.quality.label}",
+            label = moveLabel(before, note.played, note.ply),
+            text = text + swing,
+            quality = note.quality,
+            mine = mine,
+        )
+    }
 
     fun moveNumber(ply: Int) = ply / 2 + 1
 

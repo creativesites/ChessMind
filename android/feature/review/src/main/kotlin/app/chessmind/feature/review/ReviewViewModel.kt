@@ -52,7 +52,15 @@ data class ReviewUiState(
     val savedPlies: Set<Int> = emptySet(),
     val message: String? = null,
     val missing: Boolean = false,
+    /** Every-move analysis: the index of the move shown, or null in the moments view. */
+    val browse: Int? = null,
+    /** The game, replayed once (positions for every move). */
+    val game: app.chessmind.chess.Game? = null,
 ) {
+    val notes: List<app.chessmind.chess.review.MoveNote> get() = review?.notes.orEmpty()
+    val note: app.chessmind.chess.review.MoveNote? get() = browse?.let { notes.getOrNull(it) }
+    /** The player's own costly move at [browse], if there is one (it can be saved for Think it through). */
+    val browseError: Moment? get() = browse?.let { b -> review?.errors?.firstOrNull { it.ply == b } }
     val review: Review? get() = (status as? ReviewStatus.Ready)?.review
     val moments: List<Moment> get() = review?.moments.orEmpty()
     val current: Moment? get() = moments.getOrNull(moment)
@@ -73,6 +81,12 @@ class ReviewViewModel @Inject constructor(
     private val gameId = checkNotNull(savedState.get<String>("gameId"))
     private val local = MutableStateFlow(ReviewUiState())
     private var explainJob: Job? = null
+    private var replayed: Pair<GameRecord, app.chessmind.chess.Game?>? = null
+
+    private fun replay(record: GameRecord): app.chessmind.chess.Game? {
+        replayed?.let { (r, g) -> if (r == record) return g }
+        return runCatching { record.toGame() }.getOrNull().also { replayed = record to it }
+    }
 
     val state: StateFlow<ReviewUiState> = combine(
         games.games.map { all -> all.firstOrNull { it.id == gameId } },
@@ -83,6 +97,7 @@ class ReviewViewModel @Inject constructor(
     ) { record, status, p, saved, l ->
         l.copy(
             record = record,
+            game = record?.let(::replay),
             opponent = record?.let { Opponents.byId(it.opponentId) } ?: l.opponent,
             status = status,
             prefs = p,
@@ -111,8 +126,25 @@ class ReviewViewModel @Inject constructor(
         if (count == 0) return
         val i = ((index % count) + count) % count
         explainJob?.cancel()
-        local.update { it.copy(moment = i, showBetter = true, explanation = Explanation()) }
+        local.update { it.copy(moment = i, showBetter = true, explanation = Explanation(), browse = null) }
     }
+
+    /** Shows move [ply] in the every-move analysis. */
+    fun browse(ply: Int) {
+        val count = state.value.notes.size
+        if (count == 0) return
+        explainJob?.cancel()
+        local.update { it.copy(browse = ply.coerceIn(0, count - 1), explanation = Explanation()) }
+    }
+
+    /** One move forward or back; from the moments view it starts at the current moment. */
+    fun step(delta: Int) {
+        val s = state.value
+        val from = s.browse ?: s.current?.ply ?: (if (delta > 0) -1 else s.notes.size)
+        browse(from + delta)
+    }
+
+    fun exitBrowse() = local.update { it.copy(browse = null) }
 
     fun next() = select(state.value.moment + 1)
 
@@ -168,7 +200,7 @@ class ReviewViewModel @Inject constructor(
     /** Saves the moment's position for "Think it through". */
     fun save() {
         val s = state.value
-        val m = s.current ?: return
+        val m = (if (s.browse != null) s.browseError else s.current) ?: return
         val record = s.record ?: return
         viewModelScope.launch {
             drills.save(
