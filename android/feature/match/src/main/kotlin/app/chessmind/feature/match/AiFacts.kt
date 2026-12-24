@@ -93,3 +93,27 @@ object AiFacts {
     private fun pieces(position: Position, squares: List<Int>): String =
         squares.joinToString(", ") { sq -> position.pieceAt(sq)?.let { "${CoachCopy.name(it)} on ${Squares.name(sq)}" } ?: Squares.name(sq) }
 }
+
+/** A remark on a move, for "Explain more": the plain facts it was built from, and the moves the answer may name. */
+internal fun remarkFacts(judged: JudgedMove, remark: Remark, level: CoachLevel): ExplainRequest {
+    val before = judged.before
+    val mover = CoachCopy.sideName(before.sideToMove)
+    val san = San.of(before, judged.move)
+    val best = San.of(before, judged.best)
+    val after = before.play(judged.move)
+    val reply = judged.reply?.takeIf { it in after.legalMoves() }?.let { San.of(after, it) }
+    val facts = buildList {
+        add("$mover played $san.")
+        add(remark.text.replace(Regex("""\*\*|\[/?[cg]]"""), "").replace("…", ""))
+        if (judged.best != judged.move) add("The engine preferred $best.")
+        reply?.let { add("The strongest reply to $san is $it.") }
+    }
+    return ExplainRequest(
+        fen = before.toFen(),
+        playerSide = mover,
+        level = level.label,
+        question = "Explain what matters about $san, in words the player can reuse.",
+        facts = facts,
+        moves = setOfNotNull(san, best, reply),
+    )
+}

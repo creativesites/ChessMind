@@ -120,7 +120,11 @@ class CoachingFlowTest {
 
         play(vm, "Re1")
         assertEquals(1, vm.state.value.game.plyCount)
-        assertNull(vm.state.value.coach)
+        // Still being read: moving on doesn't wipe it.
+        assertEquals("Good call", vm.state.value.panel.kicker)
+        advanceTimeBy(15_000)
+        runCurrent()
+        assertTrue(vm.state.value.coach?.kicker != "Good call")
         assertTrue(vm.state.value.lesson.startsWith("You reconsidered 1 held move."))
         assertEquals(1, games.saved.value["g"]!!.reconsidered)
     }
@@ -332,4 +336,24 @@ class CoachingFlowTest {
         assertEquals("You stopped to check Nd4. Keep counting attackers.", vm.state.value.reflection)
         assertTrue(!vm.state.value.reflecting)
     }
+
+    @Test
+    fun `a remark is never cut off, and the next one waits for it`() = runTest(main.dispatcher) {
+        italianLines()
+        val vm = vm(italianFen, "GUIDED")
+        play(vm, "Nd4")
+        vm.onCoach(CoachAct.RECONSIDER)
+        val first = vm.state.value.panel
+        assertTrue(first.readingMs >= 5_000)
+
+        play(vm, "Re1")
+        advanceTimeBy(first.readingMs - 1_500)
+        runCurrent()
+        assertEquals(first.kicker, vm.state.value.panel.kicker)
+
+        // The player can always close it sooner.
+        vm.onCoach(CoachAct.DISMISS)
+        assertTrue(vm.state.value.coach?.kicker != first.kicker)
+    }
+
 }

@@ -14,6 +14,7 @@ import app.chessmind.chess.Squares
 import app.chessmind.chess.coach.Hold
 import app.chessmind.chess.coach.HoldReason
 import app.chessmind.chess.coach.Threats
+import app.chessmind.designsystem.CoachMood
 import app.chessmind.model.CoachLevel
 
 /**
@@ -118,7 +119,7 @@ object CoachCopy {
                 else -> "Your ${naturalJoin(home)} are still at home. Which one wants to join the game?"
             }
         }
-        return CoachPanel(kicker = "Good call", text = text)
+        return CoachPanel(kicker = "Good call", text = text, passive = true, priority = 2, mood = CoachMood.HAPPY)
     }
 
     /** The bot cashed in on a move the player played through (prototype "That cost you"). */
@@ -134,7 +135,7 @@ object CoachCopy {
             kicker = "That cost you",
             text = "$headline Takebacks are on in coached games. Try that position again?",
             actions = listOf(CoachButton(CoachAct.TAKE_BACK, "Take back", primary = true), CoachButton(CoachAct.PLAY_ON, "Play on", quiet = true)),
-            sticky = true,
+            mood = CoachMood.CONCERNED,
         )
     }
 
@@ -143,6 +144,7 @@ object CoachCopy {
     val offer = CoachPanel(
         kicker = "Think it through",
         text = "This is an important moment. Think it through?",
+        mood = CoachMood.THINKING,
         actions = listOf(CoachButton(CoachAct.THINK, "Think it through", primary = true), CoachButton(CoachAct.NOT_NOW, "Not now", quiet = true)),
     )
 
@@ -269,7 +271,9 @@ object CoachCopy {
             "checked the reply before moving. That routine is what stops loose pieces.",
         step = ThinkStep.COMMIT,
         habit = true,
-        sticky = true,
+        passive = true,
+        priority = 2,
+        mood = CoachMood.HAPPY,
     )
 
     // ---- Game over ------------------------------------------------------------------------------------------------------
