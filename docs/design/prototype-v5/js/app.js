@@ -313,7 +313,7 @@
     G.stats.reconsidered++;
     G.held = null;
     G.overlay = { marks: [], arrows: [], callout: null };
-    say({ tag: 'Good call', mood: 'happy', text: line('goodCall', {}, K.goodCall(G.pos, h, G.plies.length)), actions: [{ label: 'Got it', fn: dismiss }] });
+    say({ tag: 'Good call', passive: true, priority: 2, mood: 'happy', text: line('goodCall', {}, K.goodCall(G.pos, h, G.plies.length)), actions: [{ label: 'Got it', fn: dismiss }] });
     save();
   }
 
@@ -344,7 +344,7 @@
     ply.cp = (note.classification.mine.cp) * ply.side;
     ply.badge = false;
     G.lines = null; G.prefetch = null; G.confirming = null; G.hint = null;
-    if (mine && !(G.panel && G.panel.tag === 'Habit')) G.panel = null;
+    if (mine) movedOn();
     G.overlay = { marks: [], arrows: [], callout: null };
     selected = -1;
     showBoard(move);
@@ -382,13 +382,10 @@
       if (n.priority === 1 && gap < 3) return false;
       if (G.level === 'subtle' && n.priority < 2) return false;
     }
-    if (!mine && G.panel && G.panel.tag === 'Habit' && n.priority < 2) return false;
     G.lastTalkPly = G.plies.length;
     G.notes.push(ply);
-    showNote(ply, mine);
-    if (ply.cls === 'brilliant') Sound.play('brilliant');
-    else if (n.priority >= 3 && mine && ['blunder', 'mistake'].includes(ply.cls)) Sound.play('oops');
-    else Sound.play('hoot');
+    const sound = ply.cls === 'brilliant' ? 'brilliant' : n.priority >= 3 && mine && ['blunder', 'mistake'].includes(ply.cls) ? 'oops' : 'hoot';
+    showNote(ply, mine, false, sound);
     return n.priority >= 3 ? 2 : 1;
   }
 
@@ -397,7 +394,7 @@
   const canBranch = (ply) => G.plies.includes(ply) && (branchPoint(ply) < G.plies.length || !!G.outcome);
   const branchLabel = (ply) => (ply.side === G.side ? 'Play differently' : 'Play from here');
 
-  function showNote(ply, mine, asked) {
+  function showNote(ply, mine, asked, sound) {
     const n = ply.note;
     const num = Math.floor((ply.before.full)) + (ply.side > 0 ? '. ' : '… ');
     const actions = [];
@@ -410,16 +407,61 @@
     say({
       tag: num + ply.san, cls: n.cls === 'good' && !mine ? null : n.cls, mood: n.mood, text: noteText(ply), actions,
       // In Direct coaching the arrows are drawn straight away.
-      auto: G.level === 'direct' || n.cls === 'threat', ply, asked
+      auto: G.level === 'direct' || n.cls === 'threat', ply, asked, sound,
+      passive: true, priority: n.priority, marks: n.marks, arrows: n.arrows
     });
-    if (G.panel.auto) { G.overlay = { marks: n.marks, arrows: n.arrows, callout: null }; draw(); }
   }
 
+  // How long a message needs on screen to be read: slower than you'd think, with time to look at the board too.
+  const readingTime = (text) => Math.max(5000, Math.min(14000, 2500 + bare(text).split(/\s+/).length * 380));
+  const unread = (panel) => (panel && panel.passive ? Math.max(0, panel.until - Date.now()) : 0);
+
+  // A message the coach volunteers (passive) never cuts off one you are still reading: it waits its turn.
+  // Anything that needs a decision, or that you asked for, shows at once.
   function say(panel) {
+    if (panel.passive && !panel.asked && unread(G.panel) > 0) {
+      if (!G.next || (panel.priority || 0) >= (G.next.priority || 0)) G.next = panel;
+      return settle();
+    }
+    G.next = null;
+    present(panel);
+  }
+  function present(panel) {
+    clearTimeout(G.timer);
+    panel.until = Date.now() + readingTime(panel.text);
     G.panel = panel;
+    if (panel.auto) { G.overlay = { marks: panel.marks, arrows: panel.arrows, callout: null }; draw(); }
     renderAll();
     renderCoach(false);
     speak(panel.text);
+    if (panel.sound) Sound.play(panel.sound);
+  }
+  // Once the message on screen has been read: show the one waiting, or go quiet if you have already moved on.
+  function settle() {
+    clearTimeout(G.timer);
+    if (!G.next && !(G.panel && G.panel.moved)) return;
+    const game = G;
+    G.timer = setTimeout(() => {
+      if (game !== G || review) return;
+      const next = G.next;
+      G.next = null;
+      if (next) return present(next);
+      if (G.panel && G.panel.moved) quiet();
+    }, unread(G.panel));
+  }
+  function quiet() {
+    G.panel = null;
+    G.overlay = { marks: [], arrows: [], callout: null };
+    owl && owl.setMood('calm');
+    renderAll();
+  }
+  // You've made your move: a message you've had time to read goes; one you haven't stays until you have.
+  function movedOn() {
+    const p = G.panel;
+    if (!p) return;
+    if (!p.passive || unread(p) <= 0) { G.panel = null; return; }
+    p.moved = true;
+    settle();
   }
 
   function speak(text) {
@@ -438,10 +480,12 @@
   function dismiss() {
     if (G.held) return;
     if (G.think) return stopThinking();
-    G.panel = null; G.hint = null;
-    G.overlay = { marks: [], arrows: [], callout: null };
-    owl && owl.setMood('calm');
-    renderAll();
+    G.hint = null;
+    quiet();
+    // Closing a message brings up the one that was waiting, if any.
+    const next = G.next;
+    G.next = null;
+    if (next) present(next);
   }
 
   // ---- The opponent ------------------------------------------------------------------------------------------------
@@ -619,7 +663,7 @@
     G.think = null;
     G.stats.thinks++;
     G.overlay = { marks: [], arrows: [], callout: null };
-    say({ tag: 'Habit', step: 3, mood: 'proud', text: line('habit', {}, 'You scanned, compared and checked before moving. [g]That’s the habit.[/g]'), actions: [{ label: 'Got it', fn: dismiss }] });
+    say({ tag: 'Habit', passive: true, priority: 2, step: 3, mood: 'proud', text: line('habit', {}, 'You scanned, compared and checked before moving. [g]That’s the habit.[/g]'), actions: [{ label: 'Got it', fn: dismiss }] });
     commit(t.okPick, t.lines);
   }
 
@@ -795,14 +839,9 @@
     let p = G.panel;
     if (G.confirming) {
       p = { tag: 'Confirm', text: `Play **${C.san(G.pos.clone(), G.confirming)}**?`, actions: [{ label: `Play ${C.san(G.pos.clone(), G.confirming)}`, kind: 'primary', fn: () => playerMove(G.confirming) }, { label: 'Cancel', kind: 'quiet', fn: () => { G.confirming = null; renderAll(); } }] };
-    } else if (!p && G.checking) p = { tag: '', text: 'One second, checking that…', actions: [] };
-    const idle = !p;
-    if (idle) {
-      const lastNote = G.notes[G.notes.length - 1];
-      const text = G.outcome ? line('over', {}, '') : G.thinking ? line('waiting', { them: first(G.opp) }, '') : myTurn() ? line('idle', {}, '') : 'Watching the board.';
-      p = { tag: '', idle: true, text, actions: lastNote ? [{ label: `Earlier: ${lastNote.san}`, kind: 'quiet', fn: () => showNote(lastNote, lastNote.side === G.side, true) }] : [] };
-      if (!G.moodHeld) owl && owl.setMood(G.thinking ? 'thinking' : 'calm');
     }
+    b.hidden = !p;
+    if (!p) { coachKey = ''; b.dataset.text = ''; if (!G.moodHeld) owl && owl.setMood(G.thinking ? 'thinking' : 'calm'); return; }
     const key = JSON.stringify([prefs.coach, p.tag, p.text, p.cls, p.step, p.more, p.actions.map((a) => a.label), p.rows && p.rows.map((r) => r.san)]);
     if (key === coachKey && !keepAnim) return;
     const sameText = b.dataset.text === p.text;
@@ -814,17 +853,21 @@
   function paintBubble(p, sameText) {
     const b = $('bubble');
     const cls = p.cls && K.CLASSES[p.cls];
-    b.className = 'bubble' + (p.tone === 'alarm' ? ' alarm' : '') + (p.idle ? ' idle' : '');
+    b.className = 'bubble' + (p.tone === 'alarm' ? ' alarm' : '');
     const chip = cls ? `<span class="chip" style="--k:${cls.color}"><i>${cls.glyph}</i>${cls.label}</span>` : `<span class="name">${coach().name}<small>${coach().style} coach</small></span>`;
     const steps = p.step != null ? `<div class="steps">${['Scan', 'Candidates', 'Check', 'Commit'].map((s, i) => `<span class="${i === p.step ? 'on' : i < p.step ? 'done' : ''}">${i < p.step ? '✓ ' : ''}${s}</span>`).join('')}</div>` : '';
     let w = 0;
     const words = sameText ? rich(p.text) : rich(p.text).replace(/(<[^>]+>)|([^\s<]+)/g, (m, tag, word) => tag || `<span class="w" style="animation-delay:${Math.min(w++ * 38, 1200)}ms">${word}</span>`);
-    b.innerHTML = `<div class="bh">${chip}<span class="tag">${esc(p.tag || '')}</span></div>${steps}<p>${words}</p>` +
+    b.innerHTML = `<div class="bh">${chip}<span class="tag">${esc(p.tag || '')}</span>${p.passive ? `<button type="button" class="x" aria-label="Close">${icon('close')}</button>` : ''}</div>${steps}<p>${words}</p>` +
       (p.rows ? p.rows.map((r) => `<div class="cand ${r.ok ? 'ok' : 'no'}"><b>${r.san}</b><span>${r.ok ? '✓' : '✕'} ${esc(r.verdict)}</span></div>`).join('') : '') +
       (p.more ? `<p class="more">${rich(p.more)}</p>` : '') +
-      (p.actions.length ? '<div class="acts"></div>' : '');
+      (p.actions.some((a) => !(p.passive && a.fn === dismiss && a.label === 'Got it')) ? '<div class="acts"></div>' : '');
+    const x = b.querySelector('.x');
+    if (x) x.onclick = dismiss;
     const acts = b.querySelector('.acts');
     for (const a of p.actions) {
+      // The close button does this already.
+      if (a.fn === dismiss && a.label === 'Got it' && p.passive) continue;
       if (a.label === 'Why?' && p.more) continue;
       const el = document.createElement('button');
       el.type = 'button';
@@ -1134,7 +1177,7 @@
 
   function greet() {
     say({
-      tag: 'Hello', mood: 'happy', text: line('hello', {}, ''),
+      tag: 'Hello', passive: true, asked: true, mood: 'happy', text: line('hello', {}, ''),
       actions: [{ label: 'Show me one', fn: () => moment('brilliant') }, { label: 'Got it', kind: 'quiet', fn: dismiss }]
     });
   }
@@ -1144,7 +1187,7 @@
     match = { versions: saved.versions, current: saved.current };
     plyCache.clear();
     openVersion(saved);
-    say({ tag: '', mood: 'happy', text: line('welcome', { them: first(G.opp) }, ''), actions: [{ label: 'Got it', fn: dismiss }] });
+    say({ tag: '', passive: true, asked: true, mood: 'happy', text: line('welcome', { them: first(G.opp) }, ''), actions: [{ label: 'Got it', fn: dismiss }] });
     takeTurn();
   }
 
@@ -1191,7 +1234,7 @@
     openVersion(settings, plies);
     const t = token;
     save();
-    say({ tag: 'New version', mood: 'happy', text: line('branch', {}, ''), actions: [{ label: 'Got it', fn: dismiss }] });
+    say({ tag: 'New version', passive: true, asked: true, mood: 'happy', text: line('branch', {}, ''), actions: [{ label: 'Got it', fn: dismiss }] });
     toast(base.tc ? 'New version saved. The clock is off while you explore.' : 'New version saved.');
     if (!move) return takeTurn();
     G.checking = move;
@@ -1212,7 +1255,7 @@
     prune(leaving);
     openVersion(settings);
     save();
-    say({ tag: versionLabel(curVersion()), mood: 'calm', text: line(G.outcome ? 'over' : 'idle', {}, ''), actions: [{ label: 'Got it', fn: dismiss }] });
+    say({ tag: versionLabel(curVersion()), passive: true, asked: true, mood: 'calm', text: line(G.outcome ? 'over' : 'idle', {}, ''), actions: [{ label: 'Got it', fn: dismiss }] });
     takeTurn();
   }
 
@@ -1264,7 +1307,7 @@
     G.lastThinkPly = 100;
     renderAll();
     const actions = name === 'think' ? [{ label: 'Think it through', kind: 'primary', fn: startThink }, { label: 'Not now', kind: 'quiet', fn: dismiss }] : [{ label: 'Got it', fn: dismiss }];
-    say({ tag: 'Try this', cls: 'chance', mood: 'thinking', text: m.text, actions });
+    say({ tag: 'Try this', passive: true, asked: true, cls: 'chance', mood: 'thinking', text: m.text, actions });
     onPlayersTurn();
   }
 
@@ -1386,7 +1429,7 @@
       goReview(review.idx + 1, true);
       if (review.idx >= G.plies.length) return stopPlaying();
       const words = $('bubble').textContent.split(/\s+/).length;
-      review.timer = setTimeout(step, Math.max(1800, Math.min(6500, words * 300)));
+      review.timer = setTimeout(step, Math.max(3500, Math.min(12000, words * 420)));
     };
     review.timer = setTimeout(step, 500);
   }
@@ -1478,7 +1521,7 @@
         else if (a === 'look') lookSheet();
         else if (a === 'title') { if (match.versions.length > 1) versionsSheet(); else lookSheet(); }
         else if (a === 'leave') { save(); home(); }
-        else if (a === 'owl') { if (review) return; if (G.panel) { owl && owl.say(1200); speak(G.panel.text); } else if (myTurn()) hint(); else owl && owl.say(600, 'happy'); }
+        else if (a === 'owl') { if (review) return; if (G.panel) { owl && owl.say(1200); speak(G.panel.text); } else if (G.notes.length) showNote(G.notes[G.notes.length - 1], G.notes[G.notes.length - 1].side === G.side, true); else if (myTurn()) hint(); else owl && owl.say(600, 'happy'); }
       }
       const cam = e.target.closest('[data-cam]');
       if (cam && stage) {
@@ -1493,7 +1536,7 @@
       const p = G.plies[+b.dataset.ply - 1];
       if (G.held || G.think) return;
       if (p.note) showNote(p, p.side === G.side, true);
-      else if (canBranch(p)) say({ tag: p.san, mood: 'calm', text: `**${p.san}**. Want to see what happens if this goes another way?`, actions: [{ label: branchLabel(p), kind: 'primary', fn: () => branch(branchPoint(p)) }, { label: 'Keep playing', kind: 'quiet', fn: dismiss }] });
+      else if (canBranch(p)) say({ tag: p.san, passive: true, asked: true, mood: 'calm', text: `**${p.san}**. Want to see what happens if this goes another way?`, actions: [{ label: branchLabel(p), kind: 'primary', fn: () => branch(branchPoint(p)) }, { label: 'Keep playing', kind: 'quiet', fn: dismiss }] });
     });
     addEventListener('keydown', (e) => {
       if (e.key === 'Escape') closeSheet();
