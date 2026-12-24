@@ -1,14 +1,7 @@
 package app.chessmind.designsystem
 
 import androidx.compose.animation.animateColorAsState
-import androidx.compose.animation.core.FastOutSlowInEasing
-import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animateDpAsState
-import androidx.compose.animation.core.animateFloat
-import androidx.compose.animation.core.infiniteRepeatable
-import androidx.compose.animation.core.rememberInfiniteTransition
-import androidx.compose.animation.core.tween
-import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -54,12 +47,13 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
+import androidx.compose.runtime.staticCompositionLocalOf
+import app.chessmind.model.CoachPersona
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.drawBehind
-import androidx.compose.ui.draw.scale
-import androidx.compose.ui.geometry.CornerRadius
-import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
@@ -80,44 +74,19 @@ import androidx.compose.ui.unit.sp
 
 // ------------------------------------------------------------------ surfaces
 
-/** The page backdrop: ink with a coloured spotlight from above (prototype `.spot`). */
+/** The page backdrop: plain, so the board and the words carry the screen. */
 @Composable
-fun SpotBackground(
-    spot: Color = CmColors.Gold.copy(alpha = 0.18f),
-    modifier: Modifier = Modifier,
-    content: @Composable BoxScope.() -> Unit,
-) {
-    Box(
-        modifier
-            .fillMaxSize()
-            .background(Brush.verticalGradient(0f to CmColors.InkRaised, 0.6f to CmColors.Ink))
-            .drawBehind {
-                drawRect(
-                    Brush.radialGradient(
-                        listOf(spot, Color.Transparent),
-                        center = Offset(size.width / 2, size.height * 0.3f),
-                        radius = size.width * 1.1f,
-                    ),
-                )
-                drawRect(
-                    Brush.radialGradient(
-                        listOf(CmColors.Emerald.copy(alpha = 0.05f), Color.Transparent),
-                        center = Offset(size.width / 2, size.height * 1.1f),
-                        radius = size.width * 1.5f,
-                    ),
-                )
-            },
-        content = content,
-    )
+fun PageBackground(modifier: Modifier = Modifier, content: @Composable BoxScope.() -> Unit) {
+    Box(modifier.fillMaxSize().background(CmColors.Bg), content = content)
 }
 
-/** Translucent card (prototype `.glass`). Real backdrop blur arrives with the board screens (API 31+ only). */
+/** A quiet card: the page's content sits on these. */
 @Composable
 fun GlassCard(
     modifier: Modifier = Modifier,
-    radius: Dp = 22.dp,
+    radius: Dp = 18.dp,
     border: Color = CmColors.Line,
-    background: Color = CmColors.Glass,
+    background: Color = CmColors.Surface,
     padding: PaddingValues = PaddingValues(16.dp),
     content: @Composable ColumnScope.() -> Unit,
 ) {
@@ -133,7 +102,7 @@ fun GlassCard(
     )
 }
 
-/** Emerald coach panel (prototype `.bubble`): only the coach speaks in emerald. */
+/** What the coach says, beside the coach. */
 @Composable
 fun CoachBubble(text: @Composable () -> Unit, modifier: Modifier = Modifier) {
     val shape = RoundedCornerShape(18.dp)
@@ -142,118 +111,86 @@ fun CoachBubble(text: @Composable () -> Unit, modifier: Modifier = Modifier) {
             .fillMaxWidth()
             .heightIn(min = 72.dp)
             .clip(shape)
-            .background(Brush.verticalGradient(listOf(Color(0xCC0E221C), Color(0xDB0A1012))))
-            .border(1.dp, CmColors.Emerald.copy(alpha = 0.22f), shape)
+            .background(CmColors.Surface)
+            .border(1.dp, CmColors.Line, shape)
             .padding(horizontal = 14.dp, vertical = 12.dp),
         horizontalArrangement = Arrangement.spacedBy(10.dp),
     ) {
-        CoachOrb(size = 18.dp, modifier = Modifier.padding(top = 2.dp))
+        CoachOrb(size = 28.dp)
         text()
     }
 }
 
 // ------------------------------------------------------------------- buttons
 
-/** Primary action: gold with a pressed 3D edge (prototype `.btn-gold`). */
+/** The main action of a screen or sheet. */
 @Composable
-fun GoldButton(
+fun PrimaryButton(
     text: String,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
     enabled: Boolean = true,
     leading: ImageVector? = null,
 ) {
-    val source = remember { MutableInteractionSource() }
-    val pressed by source.collectIsPressedAsState()
-    val drop by animateDpAsState(if (pressed) 3.dp else 0.dp, tween(90), label = "drop")
-    val shape = RoundedCornerShape(18.dp)
-    Box(
+    Row(
         modifier
             .fillMaxWidth()
-            .height(63.dp)
-            .semantics(mergeDescendants = true) {}
-            .clickable(source, indication = null, enabled = enabled, role = Role.Button, onClick = onClick),
+            .height(52.dp)
+            .alpha(if (enabled) 1f else 0.4f)
+            .pressable(RoundedCornerShape(14.dp), CmColors.Primary, enabled, onClick),
+        horizontalArrangement = Arrangement.Center,
+        verticalAlignment = Alignment.CenterVertically,
     ) {
-        // The edge underneath.
-        Box(
-            Modifier
-                .fillMaxWidth()
-                .height(58.dp)
-                .offset(y = 5.dp)
-                .clip(shape)
-                .background(Color(0xFF6B4C1C).copy(alpha = if (enabled) 1f else 0.4f)),
-        )
-        Row(
-            Modifier
-                .fillMaxWidth()
-                .height(58.dp)
-                .offset(y = drop)
-                .clip(shape)
-                .background(
-                    Brush.verticalGradient(listOf(Color(0xFFF7DFA8), Color(0xFFE4BA6E), Color(0xFFC5954C))),
-                    alpha = if (enabled) 1f else 0.45f,
-                )
-                .drawBehind {
-                    drawRect(Color.White.copy(alpha = 0.75f), size = size.copy(height = 1.dp.toPx()))
-                },
-            horizontalArrangement = Arrangement.Center,
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            if (leading != null) {
-                Icon(leading, null, tint = Color(0xFF2A1C06), modifier = Modifier.size(18.dp))
-                Spacer(Modifier.width(10.dp))
-            }
-            Text(text, style = TextStyle(fontFamily = CmFonts.Sans, fontWeight = FontWeight.ExtraBold, fontSize = 17.sp, color = Color(0xFF2A1C06)))
+        if (leading != null) {
+            Icon(leading, null, tint = CmColors.OnPrimary, modifier = Modifier.size(18.dp))
+            Spacer(Modifier.width(10.dp))
         }
+        Text(text, style = CmType.Strong.copy(fontSize = 16.sp, color = CmColors.OnPrimary))
     }
 }
 
-/** Coach action (prototype `.btn-em`). */
+/** A clickable surface that dims a little while pressed. */
 @Composable
-fun CoachButton(text: String, onClick: () -> Unit, modifier: Modifier = Modifier, enabled: Boolean = true) {
+private fun Modifier.pressable(shape: Shape, color: Color, enabled: Boolean, onClick: () -> Unit): Modifier {
     val source = remember { MutableInteractionSource() }
     val pressed by source.collectIsPressedAsState()
-    val shape = RoundedCornerShape(14.dp)
-    Box(
-        modifier
-            .height(49.dp)
-            .clickable(source, indication = null, enabled = enabled, role = Role.Button, onClick = onClick),
-    ) {
-        Box(Modifier.fillMaxWidth().height(46.dp).offset(y = 3.dp).clip(shape).background(Color(0xFF146F55)))
-        Box(
-            Modifier
-                .fillMaxWidth()
-                .height(46.dp)
-                .offset(y = if (pressed) 2.dp else 0.dp)
-                .clip(shape)
-                .background(Brush.verticalGradient(listOf(Color(0xFF8DFAD6), Color(0xFF3FD9A6))), alpha = if (enabled) 1f else 0.45f)
-                .padding(horizontal = 16.dp),
-            contentAlignment = Alignment.Center,
-        ) {
-            Text(text, style = CmType.Strong.copy(fontSize = 14.sp, color = Color(0xFF03231A)))
-        }
-    }
+    return this
+        .semantics(mergeDescendants = true) {}
+        .clip(shape)
+        .background(if (pressed) color.copy(alpha = color.alpha * 0.75f) else color)
+        .clickable(source, indication = null, enabled = enabled, role = Role.Button, onClick = onClick)
 }
 
-/** Secondary outline action (prototype `.btn-line`). */
+/** The answer the coach is suggesting. */
 @Composable
-fun LineButton(text: String, onClick: () -> Unit, modifier: Modifier = Modifier, tone: Color = CmColors.Emerald) {
-    val shape = RoundedCornerShape(14.dp)
+fun CoachButton(text: String, onClick: () -> Unit, modifier: Modifier = Modifier, enabled: Boolean = true) {
     Box(
         modifier
-            .height(46.dp)
-            .clip(shape)
-            .background(tone.copy(alpha = 0.06f))
-            .border(1.dp, tone.copy(alpha = 0.35f), shape)
-            .clickable(role = Role.Button, onClick = onClick)
+            .height(44.dp)
+            .alpha(if (enabled) 1f else 0.4f)
+            .pressable(RoundedCornerShape(12.dp), CmColors.Primary, enabled, onClick)
             .padding(horizontal = 16.dp),
         contentAlignment = Alignment.Center,
     ) {
-        Text(text, style = CmType.Strong.copy(fontSize = 14.sp, color = if (tone == CmColors.Emerald) Color(0xFFCFF7EA) else tone))
+        Text(text, style = CmType.Strong.copy(fontSize = 14.sp, color = CmColors.OnPrimary))
     }
 }
 
-/** Tertiary text action (prototype `.btn-txt`). */
+/** A secondary action; [tone] colours the words when the action means something (a warning, for one). */
+@Composable
+fun LineButton(text: String, onClick: () -> Unit, modifier: Modifier = Modifier, tone: Color = CmColors.Text) {
+    Box(
+        modifier
+            .height(44.dp)
+            .pressable(RoundedCornerShape(12.dp), CmColors.Fill, true, onClick)
+            .padding(horizontal = 16.dp),
+        contentAlignment = Alignment.Center,
+    ) {
+        Text(text, style = CmType.Strong.copy(fontSize = 14.sp, color = tone))
+    }
+}
+
+/** Tertiary text action. */
 @Composable
 fun TextAction(text: String, onClick: () -> Unit, modifier: Modifier = Modifier, color: Color = CmColors.Muted) {
     Box(
@@ -276,7 +213,8 @@ fun GoogleButton(text: String, onClick: () -> Unit, modifier: Modifier = Modifie
             .fillMaxWidth()
             .height(54.dp)
             .clip(RoundedCornerShape(16.dp))
-            .background(CmColors.Text.copy(alpha = if (enabled) 1f else 0.5f))
+            .background(Color.White.copy(alpha = if (enabled) 1f else 0.5f))
+            .border(1.dp, CmColors.Line, RoundedCornerShape(16.dp))
             .clickable(enabled = enabled, role = Role.Button, onClick = onClick),
         horizontalArrangement = Arrangement.Center,
         verticalAlignment = Alignment.CenterVertically,
@@ -289,7 +227,7 @@ fun GoogleButton(text: String, onClick: () -> Unit, modifier: Modifier = Modifie
 
 // ------------------------------------------------------------------ controls
 
-/** Segmented control (prototype `.sg`; `coach = true` is the emerald `.sg.em` variant). */
+/** A segmented control: one choice of a few. */
 @Composable
 fun <T> Segmented(
     options: List<T>,
@@ -297,35 +235,26 @@ fun <T> Segmented(
     label: (T) -> String,
     onSelect: (T) -> Unit,
     modifier: Modifier = Modifier,
-    coach: Boolean = false,
     enabled: Boolean = true,
 ) {
-    val shape = RoundedCornerShape(14.dp)
     Row(
         modifier
             .fillMaxWidth()
-            .clip(shape)
-            .background(Color.White.copy(alpha = 0.04f))
-            .border(1.dp, CmColors.Line, shape)
-            .padding(4.dp)
+            .clip(RoundedCornerShape(11.dp))
+            .background(CmColors.Fill2)
+            .padding(2.dp)
             .selectableGroup(),
-        horizontalArrangement = Arrangement.spacedBy(4.dp),
+        horizontalArrangement = Arrangement.spacedBy(2.dp),
     ) {
         options.forEach { option ->
             val on = option == selected
-            val bg by animateColorAsState(
-                when {
-                    !on -> Color.Transparent
-                    coach -> CmColors.Emerald.copy(alpha = 0.16f)
-                    else -> Color.White.copy(alpha = 0.12f)
-                },
-                label = "segment",
-            )
+            val bg by animateColorAsState(if (on) CmColors.Chosen else Color.Transparent, label = "segment")
             Box(
                 Modifier
                     .weight(1f)
                     .height(38.dp)
-                    .clip(RoundedCornerShape(10.dp))
+                    .shadow(if (on) 1.dp else 0.dp, RoundedCornerShape(9.dp))
+                    .clip(RoundedCornerShape(9.dp))
                     .background(bg)
                     .selectable(on, enabled = enabled, role = Role.Tab) { onSelect(option) },
                 contentAlignment = Alignment.Center,
@@ -336,7 +265,6 @@ fun <T> Segmented(
                         fontSize = 13.sp,
                         color = when {
                             !enabled -> CmColors.Dim.copy(alpha = 0.5f)
-                            on && coach -> Color(0xFFCFF7EA)
                             on -> CmColors.Text
                             else -> CmColors.Muted
                         },
@@ -362,8 +290,8 @@ fun OptionRow(
         modifier
             .fillMaxWidth()
             .clip(shape)
-            .background(if (selected) CmColors.Gold.copy(alpha = 0.08f) else CmColors.Glass)
-            .border(1.dp, if (selected) CmColors.Gold.copy(alpha = 0.6f) else CmColors.Line, shape)
+            .background(CmColors.Surface)
+            .border(if (selected) 2.dp else 1.dp, if (selected) CmColors.Primary else CmColors.Line, shape)
             .selectable(selected, role = Role.RadioButton, onClick = onClick)
             .padding(horizontal = 14.dp, vertical = 12.dp),
         horizontalArrangement = Arrangement.spacedBy(14.dp),
@@ -380,14 +308,14 @@ fun OptionRow(
                 .clip(CircleShape)
                 .then(
                     if (selected) {
-                        Modifier.background(CmColors.Gold)
+                        Modifier.background(CmColors.Primary)
                     } else {
-                        Modifier.border(1.5.dp, Color.White.copy(alpha = 0.2f), CircleShape)
+                        Modifier.border(1.5.dp, CmColors.wash(0.25f), CircleShape)
                     },
                 ),
             contentAlignment = Alignment.Center,
         ) {
-            if (selected) Icon(CmIcons.Check, null, tint = Color(0xFF2A1C06), modifier = Modifier.size(14.dp))
+            if (selected) Icon(CmIcons.Check, null, tint = CmColors.OnPrimary, modifier = Modifier.size(14.dp))
         }
     }
 }
@@ -424,8 +352,8 @@ fun CmTextField(
     val focused by source.collectIsFocusedAsState()
     val shape = RoundedCornerShape(14.dp)
     val borderColor = when {
-        isError -> CmColors.Coral.copy(alpha = 0.7f)
-        focused -> CmColors.Gold.copy(alpha = 0.6f)
+        isError -> CmColors.Warn.copy(alpha = 0.7f)
+        focused -> CmColors.Primary.copy(alpha = 0.6f)
         else -> CmColors.Line
     }
     val textStyle = (if (monospace) CmType.Number else CmType.Body).copy(color = CmColors.Text, fontSize = 15.sp)
@@ -435,7 +363,7 @@ fun CmTextField(
                 .fillMaxWidth()
                 .height(52.dp)
                 .clip(shape)
-                .background(Color.White.copy(alpha = 0.04f))
+                .background(CmColors.Fill2)
                 .border(1.dp, borderColor, shape)
                 .padding(horizontal = 14.dp),
             contentAlignment = Alignment.CenterStart,
@@ -456,7 +384,7 @@ fun CmTextField(
                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password, imeAction = imeAction),
                 onKeyboardAction = action,
                 interactionSource = source,
-                cursorBrush = SolidColor(CmColors.Gold),
+                cursorBrush = SolidColor(CmColors.Primary),
                 decorator = decorator,
             )
         } else {
@@ -468,7 +396,7 @@ fun CmTextField(
                 onKeyboardAction = action,
                 lineLimits = TextFieldLineLimits.SingleLine,
                 interactionSource = source,
-                cursorBrush = SolidColor(CmColors.Gold),
+                cursorBrush = SolidColor(CmColors.Primary),
                 decorator = decorator,
             )
         }
@@ -478,7 +406,7 @@ fun CmTextField(
 /** On/off switch (prototype `.tg`). */
 @Composable
 fun CmToggle(checked: Boolean, onCheckedChange: (Boolean) -> Unit, modifier: Modifier = Modifier) {
-    val track by animateColorAsState(if (checked) Color(0xFF3FD9A6) else Color.White.copy(alpha = 0.12f), label = "track")
+    val track by animateColorAsState(if (checked) ToggleOn else CmColors.Fill, label = "track")
     val knob by animateDpAsState(if (checked) 22.dp else 2.dp, label = "knob")
     Box(
         modifier
@@ -487,32 +415,32 @@ fun CmToggle(checked: Boolean, onCheckedChange: (Boolean) -> Unit, modifier: Mod
             .background(track)
             .toggleable(checked, role = Role.Switch, onValueChange = onCheckedChange),
     ) {
-        Box(Modifier.offset(x = knob, y = 2.dp).size(26.dp).clip(CircleShape).background(CmColors.Text))
+        Box(Modifier.offset(x = knob, y = 2.dp).size(26.dp).clip(CircleShape).background(Color.White))
     }
 }
+
+private val ToggleOn = Color(0xFF5C9A74)
 
 enum class PillTone { Neutral, Coach, Danger }
 
 /** Small status capsule (prototype `.pill`). */
 @Composable
 fun Pill(text: String, modifier: Modifier = Modifier, tone: PillTone = PillTone.Neutral, dot: Boolean = false) {
-    val (fg, bg, line) = when (tone) {
-        PillTone.Neutral -> Triple(CmColors.Muted, Color.White.copy(alpha = 0.05f), CmColors.Line)
-        PillTone.Coach -> Triple(CmColors.EmeraldText, CmColors.Emerald.copy(alpha = 0.08f), CmColors.Emerald.copy(alpha = 0.3f))
-        PillTone.Danger -> Triple(Color(0xFFFFC2B2), CmColors.Coral.copy(alpha = 0.08f), CmColors.Coral.copy(alpha = 0.35f))
+    val fg = when (tone) {
+        PillTone.Neutral -> CmColors.Muted
+        PillTone.Coach -> CmColors.Good
+        PillTone.Danger -> CmColors.Warn
     }
-    val shape = RoundedCornerShape(999.dp)
     Row(
         modifier
             .height(26.dp)
-            .clip(shape)
-            .background(bg)
-            .border(1.dp, line, shape)
+            .clip(RoundedCornerShape(999.dp))
+            .background(CmColors.Fill2)
             .padding(horizontal = 10.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(6.dp),
     ) {
-        if (dot) Box(Modifier.size(7.dp).clip(CircleShape).background(if (tone == PillTone.Danger) CmColors.Coral else CmColors.Emerald))
+        if (dot) Box(Modifier.size(7.dp).clip(CircleShape).background(if (tone == PillTone.Danger) CmColors.Warn else CmColors.Good))
         Text(text, style = CmType.Label.copy(fontSize = 12.sp, color = fg))
     }
 }
@@ -527,34 +455,28 @@ fun ProgressPips(count: Int, reached: Int, modifier: Modifier = Modifier) {
         horizontalArrangement = Arrangement.spacedBy(6.dp),
     ) {
         repeat(count) { i ->
-            val c by animateColorAsState(if (i <= reached) CmColors.Gold else Color.White.copy(alpha = 0.1f), label = "pip")
+            val c by animateColorAsState(if (i <= reached) CmColors.Primary else CmColors.Fill, label = "pip")
             Box(Modifier.weight(1f).height(4.dp).clip(RoundedCornerShape(2.dp)).background(c))
         }
     }
 }
 
-/** The coach's emerald sphere (prototype `.orb`), breathing unless animations are off. */
+/** The coach's face, for the places that only need to say who is speaking. */
 @Composable
-fun CoachOrb(size: Dp, modifier: Modifier = Modifier, animate: Boolean = true) {
-    val breathe = if (animate) {
-        val t = rememberInfiniteTransition(label = "orb")
-        t.animateFloat(1f, 1.06f, infiniteRepeatable(tween(1900, easing = FastOutSlowInEasing), RepeatMode.Reverse), label = "breathe").value
-    } else {
-        1f
-    }
-    Canvas(modifier.size(size).scale(breathe)) {
-        val r = this.size.minDimension / 2
-        drawCircle(Brush.radialGradient(listOf(CmColors.Emerald.copy(alpha = 0.35f), Color.Transparent), radius = r * 2.2f), radius = r * 2.2f)
-        drawCircle(
-            Brush.radialGradient(
-                0f to Color(0xFFF0FFF9), 0.28f to Color(0xFF7CF7CF), 0.58f to Color(0xFF1FB389), 1f to Color(0xFF063325),
-                center = Offset(this.size.width * 0.34f, this.size.height * 0.3f),
-                radius = r * 1.4f,
-            ),
-            radius = r,
-        )
-    }
+fun CoachOrb(size: Dp, modifier: Modifier = Modifier, persona: CoachPersona = LocalCoachPersona.current) {
+    Image(
+        painterResource(CmImages.coachHead(persona)),
+        contentDescription = null,
+        modifier = modifier.size(size).clip(CircleShape).background(CoachPlate),
+        contentScale = ContentScale.Crop,
+    )
 }
+
+/** Behind the coach's head: dark in both appearances, so a white owl still shows on a white sheet. */
+private val CoachPlate = Color(0xFF2C2C30)
+
+/** The personality the player chose, provided once at the root. */
+val LocalCoachPersona = staticCompositionLocalOf { CoachPersona.SAGE }
 
 // --------------------------------------------------------------------- dock
 
@@ -563,13 +485,14 @@ data class DockItem(val label: String, val icon: ImageVector)
 /** The four-tab dock (Home · Play · Coach · Games). */
 @Composable
 fun Dock(items: List<DockItem>, selected: Int, onSelect: (Int) -> Unit, modifier: Modifier = Modifier) {
-    val shape = RoundedCornerShape(24.dp)
+    val shape = RoundedCornerShape(20.dp)
     Row(
         modifier
             .fillMaxWidth()
-            .height(66.dp)
+            .height(64.dp)
+            .shadow(10.dp, shape, ambientColor = Color(0x40000000), spotColor = Color(0x40000000))
             .clip(shape)
-            .background(Color(0xE611131B))
+            .background(CmColors.Surface)
             .border(1.dp, CmColors.Line, shape)
             .selectableGroup(),
     ) {
@@ -583,7 +506,7 @@ fun Dock(items: List<DockItem>, selected: Int, onSelect: (Int) -> Unit, modifier
                 horizontalAlignment = Alignment.CenterHorizontally,
                 verticalArrangement = Arrangement.Center,
             ) {
-                Icon(item.icon, null, tint = if (on) CmColors.Gold else CmColors.Dim, modifier = Modifier.size(22.dp))
+                Icon(item.icon, null, tint = if (on) CmColors.Text else CmColors.Dim, modifier = Modifier.size(22.dp))
                 Spacer(Modifier.height(4.dp))
                 Text(item.label, style = CmType.Label.copy(fontSize = 11.sp, color = if (on) CmColors.Text else CmColors.Dim))
             }
@@ -609,7 +532,7 @@ fun GlassIconButton(icon: ImageVector, contentDescription: String, onClick: () -
         modifier
             .size(46.dp)
             .clip(CircleShape)
-            .background(CmColors.Glass)
+            .background(CmColors.Surface)
             .border(1.dp, CmColors.Line, CircleShape)
             .clickable(role = Role.Button, onClickLabel = contentDescription, onClick = onClick)
             .semantics { this.contentDescription = contentDescription },
@@ -637,5 +560,33 @@ fun EmptyState(
         Text(title, style = CmType.display(34), textAlign = TextAlign.Center)
         Text(body, style = CmType.Lead, textAlign = TextAlign.Center)
         action?.invoke()
+    }
+}
+
+/** The coach personalities as four faces to pick from, with the chosen one's description underneath. */
+@Composable
+fun PersonaPicker(selected: CoachPersona, onSelect: (CoachPersona) -> Unit, modifier: Modifier = Modifier) {
+    Column(modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        Row(Modifier.fillMaxWidth().selectableGroup(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            CoachPersona.entries.forEach { persona ->
+                val on = persona == selected
+                val shape = RoundedCornerShape(14.dp)
+                Column(
+                    Modifier
+                        .weight(1f)
+                        .clip(shape)
+                        .background(if (on) CmColors.Fill else CmColors.Fill2)
+                        .border(if (on) 1.5.dp else 0.dp, if (on) CmColors.Primary else Color.Transparent, shape)
+                        .selectable(on, role = Role.RadioButton) { onSelect(persona) }
+                        .padding(vertical = 10.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy(6.dp),
+                ) {
+                    CoachOrb(44.dp, persona = persona)
+                    Text(persona.label, style = CmType.Strong.copy(fontSize = 13.sp))
+                }
+            }
+        }
+        Text(selected.summary, style = CmType.Small)
     }
 }

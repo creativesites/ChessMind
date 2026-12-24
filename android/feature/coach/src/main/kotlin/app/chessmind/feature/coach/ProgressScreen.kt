@@ -42,7 +42,7 @@ import app.chessmind.designsystem.CmImages
 import app.chessmind.designsystem.CmType
 import app.chessmind.designsystem.CoachOrb
 import app.chessmind.designsystem.GlassCard
-import app.chessmind.designsystem.SpotBackground
+import app.chessmind.designsystem.PageBackground
 import app.chessmind.model.Opponents
 import app.chessmind.review.Skills
 import kotlin.math.roundToInt
@@ -59,7 +59,7 @@ fun ProgressScreen(onBack: () -> Unit, viewModel: ProgressViewModel = hiltViewMo
  */
 @Composable
 fun ProgressContent(s: ProgressUiState, onBack: () -> Unit) {
-    SpotBackground(spot = CmColors.Gold.copy(alpha = 0.10f)) {
+    PageBackground {
         Column(Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding()) {
             TopBar("Progress", onBack)
             Column(
@@ -93,7 +93,7 @@ fun ProgressContent(s: ProgressUiState, onBack: () -> Unit) {
                                 val o = worst?.let { Opponents.byId(it.opponentId) }
                                 if (worst != null && o != null && s.opponents.size > 1) {
                                     Row(verticalAlignment = Alignment.Top, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                        CoachOrb(12.dp, Modifier.padding(top = 4.dp), animate = false)
+                                        CoachOrb(12.dp, Modifier.padding(top = 4.dp))
                                         Text(
                                             "${o.style.removePrefix("The ")}s are your hardest match-up: you score ${(worst.score * 100).roundToInt()}% against ${o.firstName}.",
                                             style = CmType.Body.copy(fontSize = 14.sp, lineHeight = 20.sp),
@@ -118,13 +118,13 @@ fun ProgressContent(s: ProgressUiState, onBack: () -> Unit) {
                                     Text("blunders per game, latest games", style = CmType.Small)
                                 }
                                 val (word, color) = when {
-                                    now < before - 0.05 -> "down from ${Skills.fmt(before)}" to CmColors.Emerald
-                                    now > before + 0.05 -> "up from ${Skills.fmt(before)}" to CmColors.Coral
+                                    now < before - 0.05 -> "down from ${Skills.fmt(before)}" to CmColors.Good
+                                    now > before + 0.05 -> "up from ${Skills.fmt(before)}" to CmColors.Warn
                                     else -> "steady" to CmColors.Muted
                                 }
                                 Text(word, style = CmType.Strong.copy(fontWeight = FontWeight.ExtraBold, color = color), textAlign = TextAlign.End)
                             }
-                            Bars(s.blunders, CmColors.Emerald, Modifier.padding(top = 10.dp), height = 70.dp, description = "Blunders per game: ${s.blunders.joinToString { Skills.fmt(it) }}")
+                            Bars(s.blunders, CmColors.Good, Modifier.padding(top = 10.dp), height = 70.dp, description = "Blunders per game: ${s.blunders.joinToString { Skills.fmt(it) }}")
                             Row(Modifier.fillMaxWidth().padding(top = 6.dp)) {
                                 Text("First games", style = CmType.Small.copy(fontSize = 11.5.sp), modifier = Modifier.weight(1f))
                                 Text("Latest", style = CmType.Small.copy(fontSize = 11.5.sp))
@@ -143,9 +143,9 @@ fun ProgressContent(s: ProgressUiState, onBack: () -> Unit) {
                                 val worst = s.phases.maxBy { it.errors }.phase
                                 s.phases.forEach { p ->
                                     val (name, color) = when (p.phase) {
-                                        Phase.OPENING -> "Opening" to CmColors.Emerald
-                                        Phase.MIDDLEGAME -> "Middlegame" to CmColors.Coral
-                                        Phase.ENDGAME -> "Endgame" to CmColors.Gold
+                                        Phase.OPENING -> "Opening" to CmColors.Good
+                                        Phase.MIDDLEGAME -> "Middlegame" to CmColors.Warn
+                                        Phase.ENDGAME -> "Endgame" to CmColors.Primary
                                     }
                                     val note = when {
                                         p.errors == 0 -> "No costly moves here."
@@ -181,9 +181,9 @@ private fun OpponentRow(o: OpponentScore) {
                     .semantics { contentDescription = "${o.wins} won, ${o.draws} drawn, ${o.losses} lost" },
                 horizontalArrangement = Arrangement.spacedBy(2.dp),
             ) {
-                if (o.wins > 0) Box(Modifier.weight(o.wins.toFloat()).fillMaxHeight().background(CmColors.Emerald))
-                if (o.draws > 0) Box(Modifier.weight(o.draws.toFloat()).fillMaxHeight().background(Color(0xFF6B6E78)))
-                if (o.losses > 0) Box(Modifier.weight(o.losses.toFloat()).fillMaxHeight().background(CmColors.Coral))
+                if (o.wins > 0) Box(Modifier.weight(o.wins.toFloat()).fillMaxHeight().background(CmColors.Good))
+                if (o.draws > 0) Box(Modifier.weight(o.draws.toFloat()).fillMaxHeight().background(CmColors.Dim))
+                if (o.losses > 0) Box(Modifier.weight(o.losses.toFloat()).fillMaxHeight().background(CmColors.Warn))
             }
         }
         Text("${(o.score * 100).roundToInt()}%", style = CmType.Number.copy(fontSize = 14.sp), textAlign = TextAlign.End, modifier = Modifier.width(46.dp))
@@ -195,7 +195,7 @@ private fun PhaseRow(name: String, note: String, share: Float, color: Color) {
     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
         Text(name, style = CmType.Strong.copy(fontSize = 13.5.sp), modifier = Modifier.width(96.dp))
         Column(Modifier.weight(1f)) {
-            Box(Modifier.fillMaxWidth().height(10.dp).clip(RoundedCornerShape(5.dp)).background(Color.White.copy(alpha = 0.06f))) {
+            Box(Modifier.fillMaxWidth().height(10.dp).clip(RoundedCornerShape(5.dp)).background(CmColors.wash(0.06f))) {
                 Box(Modifier.fillMaxWidth(share.coerceIn(0.02f, 1f)).fillMaxHeight().clip(RoundedCornerShape(5.dp)).background(color))
             }
             Text(note, style = CmType.Small.copy(fontSize = 12.sp), modifier = Modifier.padding(top = 4.dp))

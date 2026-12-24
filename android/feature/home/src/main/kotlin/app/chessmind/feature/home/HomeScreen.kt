@@ -43,9 +43,9 @@ import app.chessmind.designsystem.CmImages
 import app.chessmind.designsystem.CmType
 import app.chessmind.designsystem.CoachOrb
 import app.chessmind.designsystem.GlassCard
-import app.chessmind.designsystem.GoldButton
+import app.chessmind.designsystem.PrimaryButton
 import app.chessmind.designsystem.LineButton
-import app.chessmind.designsystem.SpotBackground
+import app.chessmind.designsystem.PageBackground
 import app.chessmind.designsystem.TextAction
 import app.chessmind.model.Opponent
 
@@ -60,7 +60,7 @@ fun HomeScreen(
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
     val accent = Color(state.next.accent)
-    SpotBackground(spot = accent.copy(alpha = 0.16f)) {
+    PageBackground {
         Column(Modifier.fillMaxSize().statusBarsPadding().verticalScroll(rememberScrollState()).padding(horizontal = 20.dp)) {
             Hud(state, onOpenSettings, onOpenCoach)
             Box(Modifier.fillMaxWidth().height(300.dp), contentAlignment = Alignment.BottomCenter) {
@@ -76,12 +76,12 @@ fun HomeScreen(
             Text(state.next.name, style = CmType.display(52), modifier = Modifier.semantics { heading() })
             Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
                 Text(state.next.style, style = CmType.Strong.copy(color = accent))
-                Text("${state.next.rating}", style = CmType.Number.copy(color = CmColors.Gold))
+                Text("${state.next.rating}", style = CmType.Number.copy(color = CmColors.Primary))
             }
             Spacer(Modifier.height(16.dp))
             Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.Top) {
                 val live = state.live
-                GoldButton(
+                PrimaryButton(
                     if (live != null) Copy.RESUME_MATCH else Copy.ENTER_MATCH,
                     { if (live != null) onResume(live) else onEnterMatch(state.next) },
                     modifier = Modifier.weight(1f),
@@ -90,7 +90,7 @@ fun HomeScreen(
                     Modifier
                         .size(58.dp)
                         .clip(RoundedCornerShape(18.dp))
-                        .background(CmColors.Glass)
+                        .background(CmColors.Surface)
                         .border(1.dp, CmColors.Line, RoundedCornerShape(18.dp))
                         .clickable(role = Role.Button, onClick = onPlayOnline)
                         .semantics { contentDescription = Copy.PLAY_ONLINE },
@@ -113,7 +113,7 @@ private fun Hud(state: HomeUiState, onOpenSettings: () -> Unit, onOpenCoach: () 
         Row(
             Modifier
                 .clip(RoundedCornerShape(999.dp))
-                .background(CmColors.Glass)
+                .background(CmColors.Surface)
                 .border(1.dp, CmColors.Line, RoundedCornerShape(999.dp))
                 .clickable(role = Role.Button, onClickLabel = Copy.PROFILE, onClick = onOpenSettings)
                 .padding(start = 5.dp, end = 16.dp, top = 5.dp, bottom = 5.dp),
@@ -123,7 +123,7 @@ private fun Hud(state: HomeUiState, onOpenSettings: () -> Unit, onOpenCoach: () 
             Image(
                 painterResource(CmImages.player), null,
                 contentScale = ContentScale.Crop,
-                modifier = Modifier.size(40.dp).clip(CircleShape).border(1.5.dp, CmColors.Gold, CircleShape),
+                modifier = Modifier.size(40.dp).clip(CircleShape).border(1.5.dp, CmColors.Primary, CircleShape),
             )
             Column {
                 Text(state.user?.shownName ?: "", style = CmType.Strong)
@@ -135,7 +135,7 @@ private fun Hud(state: HomeUiState, onOpenSettings: () -> Unit, onOpenCoach: () 
             Modifier
                 .size(50.dp)
                 .clip(CircleShape)
-                .background(CmColors.Glass)
+                .background(CmColors.Surface)
                 .border(1.dp, CmColors.Line, CircleShape)
                 .clickable(role = Role.Button, onClickLabel = Copy.COACH, onClick = onOpenCoach)
                 .semantics { contentDescription = Copy.COACH },
@@ -146,24 +146,24 @@ private fun Hud(state: HomeUiState, onOpenSettings: () -> Unit, onOpenCoach: () 
 
 @Composable
 private fun CoachCard(onOpen: () -> Unit) {
-    GlassCard(border = CmColors.Emerald.copy(alpha = 0.22f), modifier = Modifier.fillMaxWidth().clickable(role = Role.Button, onClick = onOpen)) {
+    GlassCard(border = CmColors.Good.copy(alpha = 0.22f), modifier = Modifier.fillMaxWidth().clickable(role = Role.Button, onClick = onOpen)) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             CoachOrb(14.dp)
-            Text(Copy.COACH_KICKER, style = CmType.Kicker.copy(color = CmColors.EmeraldText))
+            Text(Copy.COACH_KICKER, style = CmType.Kicker.copy(color = CmColors.Good))
         }
         Text(Copy.COACH_BODY, style = CmType.Body)
-        Text(Copy.COACH_CTA, style = CmType.Strong.copy(fontSize = 13.sp, color = CmColors.Emerald))
+        Text(Copy.COACH_CTA, style = CmType.Strong.copy(fontSize = 13.sp, color = CmColors.Good))
     }
 }
 
 @Composable
 private fun VerifyCard(state: HomeUiState, onResend: () -> Unit, onCheck: () -> Unit) {
-    GlassCard(border = CmColors.Gold.copy(alpha = 0.3f), modifier = Modifier.fillMaxWidth()) {
-        Text(Copy.VERIFY_KICKER, style = CmType.Kicker.copy(color = CmColors.Gold))
+    GlassCard(border = CmColors.Primary.copy(alpha = 0.3f), modifier = Modifier.fillMaxWidth()) {
+        Text(Copy.VERIFY_KICKER, style = CmType.Kicker.copy(color = CmColors.Primary))
         Text(Copy.VERIFY_BODY.format(state.user?.email ?: "your email"), style = CmType.Body)
         state.verifyNote?.let { Text(it, style = CmType.Small) }
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-            LineButton(Copy.VERIFY_CHECK, onCheck, tone = CmColors.Gold)
+            LineButton(Copy.VERIFY_CHECK, onCheck, tone = CmColors.Primary)
             TextAction(Copy.VERIFY_RESEND, onResend)
         }
     }

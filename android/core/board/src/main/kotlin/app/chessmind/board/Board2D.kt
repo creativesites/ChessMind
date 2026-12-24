@@ -501,12 +501,12 @@ private fun BoardGrid(
                     val (x, y) = cellOrigin(sq, orientation)
                     val c = Offset((x + 0.5f) * s, (y + 0.5f) * s)
                     drawRect(
-                        Brush.radialGradient(listOf(CmColors.Coral.copy(alpha = 0.85f), CmColors.Coral.copy(alpha = 0f)), c, s * 0.72f),
+                        Brush.radialGradient(listOf(CmColors.Warn.copy(alpha = 0.85f), CmColors.Warn.copy(alpha = 0f)), c, s * 0.72f),
                         Offset(x * s, y * s), Size(s, s),
                     )
                 }
                 selected?.let { fillSquare(it, s, orientation, SELECTED) }
-                rejectSquare?.let { sq -> if (reject.value > 0f) fillSquare(sq, s, orientation, CmColors.Coral.copy(alpha = 0.5f * reject.value)) }
+                rejectSquare?.let { sq -> if (reject.value > 0f) fillSquare(sq, s, orientation, CmColors.Warn.copy(alpha = 0.5f * reject.value)) }
                 marks.forEach { m -> drawMark(m, s, orientation, pulse?.value ?: 1f) }
                 if (showLegalMoves) {
                     targets.forEach { sq ->
@@ -799,7 +799,7 @@ fun CalloutChip(c: BoardCallout, modifier: Modifier = Modifier) {
     val text = androidx.compose.ui.text.buildAnnotatedString {
         c.parts.forEachIndexed { i, (t, kind) ->
             if (i > 0) append(" · ")
-            pushStyle(androidx.compose.ui.text.SpanStyle(color = if (kind == MarkKind.Threat) CmColors.CoralText else kind.color()))
+            pushStyle(androidx.compose.ui.text.SpanStyle(color = if (kind == MarkKind.Threat) CmColors.Warn else kind.color()))
             append(t)
             pop()
         }
@@ -811,7 +811,7 @@ fun CalloutChip(c: BoardCallout, modifier: Modifier = Modifier) {
         modifier = modifier
             .clip(RoundedCornerShape(12.dp))
             .background(Color(0xD10A0C10))
-            .border(1.dp, CmColors.Coral.copy(alpha = 0.45f), RoundedCornerShape(12.dp))
+            .border(1.dp, CmColors.Warn.copy(alpha = 0.45f), RoundedCornerShape(12.dp))
             .padding(horizontal = 10.dp, vertical = 6.dp),
     )
 }
@@ -898,9 +898,9 @@ internal fun cellOrigin(square: Int, orientation: Side): Pair<Int, Int> {
 
 /** The colour of a mark or arrow of this kind (shared by the 2D and 3D boards). */
 fun MarkKind.color(): Color = when (this) {
-    MarkKind.Threat -> CmColors.Coral
-    MarkKind.Support -> CmColors.Emerald
-    MarkKind.Selected, MarkKind.LastMove -> CmColors.Gold
+    MarkKind.Threat -> CmColors.Warn
+    MarkKind.Support -> CmColors.Good
+    MarkKind.Selected, MarkKind.LastMove -> CmColors.Primary
     MarkKind.Target -> Color(0xFF15161A)
 }
 
@@ -914,8 +914,8 @@ private fun DrawScope.drawMark(m: SquareMark, s: Float, orientation: Side, pulse
     val (x, y) = cellOrigin(m.square, orientation)
     when (m.kind) {
         MarkKind.Target -> drawCircle(m.kind.color().copy(alpha = 0.55f), s * 0.16f, Offset((x + 0.5f) * s, (y + 0.5f) * s))
-        MarkKind.Threat -> drawRect(CmColors.Coral.copy(alpha = 0.55f * pulse), Offset(x * s, y * s), Size(s, s))
-        MarkKind.Support -> drawRect(CmColors.Emerald.copy(alpha = 0.42f), Offset(x * s, y * s), Size(s, s))
+        MarkKind.Threat -> drawRect(CmColors.Warn.copy(alpha = 0.55f * pulse), Offset(x * s, y * s), Size(s, s))
+        MarkKind.Support -> drawRect(CmColors.Good.copy(alpha = 0.42f), Offset(x * s, y * s), Size(s, s))
         MarkKind.Selected, MarkKind.LastMove -> drawRect(LAST_MOVE, Offset(x * s, y * s), Size(s, s))
     }
 }

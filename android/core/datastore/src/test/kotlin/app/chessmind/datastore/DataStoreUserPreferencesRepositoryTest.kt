@@ -3,12 +3,14 @@ package app.chessmind.datastore
 import androidx.datastore.preferences.core.PreferenceDataStoreFactory
 import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.stringPreferencesKey
+import app.chessmind.model.Appearance
 import app.chessmind.model.BoardStyle
 import app.chessmind.model.BoardTheme
 import app.chessmind.model.CameraView
 import app.chessmind.model.MotionProfile
 import app.chessmind.model.PieceSet
 import app.chessmind.model.CoachLevel
+import app.chessmind.model.CoachPersona
 import app.chessmind.model.Experience
 import app.chessmind.model.UserPreferences
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -43,6 +45,7 @@ class DataStoreUserPreferencesRepositoryTest {
             coachLevel = CoachLevel.DIRECT, boardStyle = BoardStyle.TWO_D, boardTheme = BoardTheme.SLATE,
             showCoordinates = false, showLegalMoves = false, confirmMoves = true, cloudExplanations = false,
             haptics = false, motion = MotionProfile.RELAXED, pieceSet = PieceSet.WOOD, camera = CameraView(1.1f, -0.5f, 1.3f),
+            appearance = Appearance.LIGHT, persona = CoachPersona.VEX,
         )
         repo.update { wanted }
         assertEquals(wanted, repo.preferences.first())

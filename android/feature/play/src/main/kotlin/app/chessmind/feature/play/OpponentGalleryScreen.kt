@@ -51,11 +51,11 @@ import app.chessmind.designsystem.CmType
 import app.chessmind.designsystem.EmptyState
 import app.chessmind.designsystem.GlassCard
 import app.chessmind.designsystem.GlassIconButton
-import app.chessmind.designsystem.GoldButton
+import app.chessmind.designsystem.PrimaryButton
 import app.chessmind.designsystem.PageTitle
 import app.chessmind.designsystem.Pill
 import app.chessmind.designsystem.Segmented
-import app.chessmind.designsystem.SpotBackground
+import app.chessmind.designsystem.PageBackground
 import app.chessmind.model.MatchSetup
 import app.chessmind.model.Opponent
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
@@ -76,6 +76,7 @@ fun PlayScreen(
     viewModel: PlayViewModel = hiltViewModel(),
 ) {
     val coachLevel by viewModel.coachLevel.collectAsStateWithLifecycle()
+    val persona by viewModel.persona.collectAsStateWithLifecycle()
     val boardStyle by viewModel.boardStyle.collectAsStateWithLifecycle()
     var setupFor by rememberSaveable { mutableStateOf(if (openSetup) initialOpponentId else null) }
     val onChallenge: (Opponent) -> Unit = { setupFor = it.id }
@@ -86,7 +87,7 @@ fun PlayScreen(
     val current = Opponents.all[pager.currentPage]
     val accent = Color(current.accent)
 
-    SpotBackground(spot = accent.copy(alpha = if (tab == 0) 0.16f else 0.06f)) {
+    PageBackground {
         Column(Modifier.fillMaxSize().statusBarsPadding().verticalScroll(rememberScrollState()).padding(horizontal = 20.dp)) {
             Spacer(Modifier.height(10.dp))
             PageTitle("Play")
@@ -97,7 +98,7 @@ fun PlayScreen(
                     title = "Online play is on its way",
                     body = "Rated and casual games against people, with fair clocks and no engine help. Until then, the AI opponents are ready.",
                     art = { Image(painterResource(CmImages.portrait("tomasz")), null, Modifier.size(110.dp).clip(RoundedCornerShape(32.dp))) },
-                    action = { GoldButton("Play an AI opponent", { tab = 0 }) },
+                    action = { PrimaryButton("Play an AI opponent", { tab = 0 }) },
                 )
             } else {
                 Box(Modifier.fillMaxWidth().height(330.dp)) {
@@ -128,7 +129,7 @@ fun PlayScreen(
     }
     setupFor?.let(Opponents::byId)?.let { o ->
         PreGameSheet(
-            o, coachLevel, boardStyle, viewModel::setBoardStyle,
+            o, coachLevel, boardStyle, viewModel::setBoardStyle, persona, viewModel::setPersona,
             onStart = { setupFor = null; onStartMatch(it) }, onDismiss = { setupFor = null },
         )
     }
@@ -145,7 +146,7 @@ private fun Roster(selected: Int, onSelect: (Int) -> Unit) {
                 modifier = Modifier
                     .size(46.dp)
                     .clip(RoundedCornerShape(14.dp))
-                    .background(CmColors.Glass)
+                    .background(CmColors.Surface)
                     .border(if (on) 2.dp else 1.dp, if (on) Color(o.accent) else CmColors.Line, RoundedCornerShape(14.dp))
                     .alpha(if (on) 1f else 0.55f)
                     .selectable(on, role = Role.Tab) { onSelect(i) }
@@ -162,7 +163,7 @@ private fun OpponentSheet(o: Opponent, onChallenge: (Opponent) -> Unit) {
         Text(o.name, style = CmType.display(40), modifier = Modifier.semantics { heading() })
         Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
             Text(o.style, style = CmType.Strong.copy(color = accent))
-            Text("${o.rating}", style = CmType.Number.copy(color = CmColors.Gold))
+            Text("${o.rating}", style = CmType.Number.copy(color = CmColors.Primary))
             // Ratings are targets until the calibration pipeline signs them off (CHESS_ENGINE_ARCHITECTURE.md §7).
             Text("provisional", style = CmType.Small)
         }
@@ -174,7 +175,7 @@ private fun OpponentSheet(o: Opponent, onChallenge: (Opponent) -> Unit) {
             Pill("You haven’t played ${o.firstName} yet")
         }
         Spacer(Modifier.height(4.dp))
-        GoldButton("Challenge ${o.firstName}", { onChallenge(o) })
+        PrimaryButton("Challenge ${o.firstName}", { onChallenge(o) })
     }
 }
 
@@ -185,7 +186,7 @@ private fun Meter(label: String, value: Int, accent: Color) {
         modifier = Modifier.semantics(mergeDescendants = true) { contentDescription = "$label $value out of 10" },
     ) {
         Text(label, style = CmType.Label, modifier = Modifier.width(78.dp))
-        Box(Modifier.weight(1f).height(6.dp).clip(CircleShape).background(Color.White.copy(alpha = 0.08f))) {
+        Box(Modifier.weight(1f).height(6.dp).clip(CircleShape).background(CmColors.wash(0.08f))) {
             Box(Modifier.fillMaxWidth(value / 10f).height(6.dp).clip(CircleShape).background(accent))
         }
     }

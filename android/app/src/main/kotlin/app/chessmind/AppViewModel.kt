@@ -5,7 +5,9 @@ import androidx.lifecycle.viewModelScope
 import app.chessmind.auth.AuthRepository
 import app.chessmind.board.BoardSettings
 import app.chessmind.datastore.UserPreferencesRepository
+import app.chessmind.model.Appearance
 import app.chessmind.model.CameraView
+import app.chessmind.model.CoachPersona
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
@@ -36,6 +38,12 @@ class AppViewModel @Inject constructor(auth: AuthRepository, private val prefs: 
     val moveSounds: StateFlow<Boolean> = prefs.preferences.map { it.moveSounds }
         .stateIn(viewModelScope, SharingStarted.Eagerly, true)
 
+    /** Null until read, so the first frame isn't drawn in the wrong appearance and then switched. */
+    val appearance: StateFlow<Appearance?> = prefs.preferences.map { it.appearance }
+        .stateIn(viewModelScope, SharingStarted.Eagerly, null)
+
+    val persona: StateFlow<CoachPersona> = prefs.preferences.map { it.persona }
+        .stateIn(viewModelScope, SharingStarted.Eagerly, CoachPersona.SAGE)
 
     val state: StateFlow<AppState> = combine(auth.currentUser, prefs.preferences) { user, p ->
         if (user != null && p.onboardingComplete) AppState.Main else AppState.Onboarding

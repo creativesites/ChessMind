@@ -1,11 +1,15 @@
 package app.chessmind
 
 import android.app.Application
+import android.graphics.Color
 import android.os.Bundle
 import androidx.activity.ComponentActivity
+import androidx.activity.SystemBarStyle
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.viewModels
+import androidx.compose.foundation.isSystemInDarkTheme
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -14,6 +18,8 @@ import app.chessmind.board.LocalBoardSettings
 import app.chessmind.board.LocalBoardSounds
 import app.chessmind.board.SoundPoolBoardSounds
 import app.chessmind.designsystem.ChessMindTheme
+import app.chessmind.designsystem.LocalCoachPersona
+import app.chessmind.model.Appearance
 import app.chessmind.review.ReviewService
 import dagger.hilt.android.AndroidEntryPoint
 import dagger.hilt.android.HiltAndroidApp
@@ -42,9 +48,25 @@ class MainActivity : ComponentActivity() {
         enableEdgeToEdge()
         val boardSounds = SoundPoolBoardSounds(this) { appViewModel.moveSounds.value }.also { sounds = it }
         setContent {
-            ChessMindTheme {
+            val appearance by appViewModel.appearance.collectAsStateWithLifecycle()
+            val dark = when (appearance) {
+                Appearance.LIGHT -> false
+                Appearance.DARK -> true
+                Appearance.AUTO, null -> isSystemInDarkTheme()
+            }
+            // The status and navigation bar icons follow the app's appearance, not the phone's.
+            LaunchedEffect(dark) {
+                val style = if (dark) SystemBarStyle.dark(Color.TRANSPARENT) else SystemBarStyle.light(Color.TRANSPARENT, Color.TRANSPARENT)
+                enableEdgeToEdge(statusBarStyle = style, navigationBarStyle = style)
+            }
+            ChessMindTheme(dark) {
                 val boardSettings by appViewModel.boardSettings.collectAsStateWithLifecycle()
-                CompositionLocalProvider(LocalBoardSounds provides boardSounds, LocalBoardSettings provides boardSettings) {
+                val persona by appViewModel.persona.collectAsStateWithLifecycle()
+                CompositionLocalProvider(
+                    LocalBoardSounds provides boardSounds,
+                    LocalBoardSettings provides boardSettings,
+                    LocalCoachPersona provides persona,
+                ) {
                     AppRoot(appViewModel)
                 }
             }

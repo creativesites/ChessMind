@@ -64,6 +64,17 @@ data class CameraView(val tilt: Float = DEFAULT_TILT, val turn: Float = 0f, val 
     }
 }
 
+/** Light or dark. [AUTO] follows the phone. */
+enum class Appearance(val label: String) { AUTO("Auto"), LIGHT("Light"), DARK("Dark") }
+
+/** The coach's personality: how things are said, never what the engine found. */
+enum class CoachPersona(val label: String, val summary: String) {
+    SAGE("Sage", "Calm and patient"),
+    VEX("Vex", "Dry and sarcastic"),
+    PIP("Pip", "Cheerful and funny"),
+    OTTO("Otto", "Strict and to the point"),
+}
+
 data class UserPreferences(
     val onboardingComplete: Boolean = false,
     val experience: Experience? = null,
@@ -83,4 +94,6 @@ data class UserPreferences(
     val camera: CameraView = CameraView(),
     /** Q-P7: richer explanations via cloud AI, on by default with disclosure. */
     val cloudExplanations: Boolean = true,
+    val appearance: Appearance = Appearance.AUTO,
+    val persona: CoachPersona = CoachPersona.SAGE,
 )

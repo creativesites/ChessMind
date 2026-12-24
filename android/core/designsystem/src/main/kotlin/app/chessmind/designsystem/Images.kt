@@ -2,6 +2,10 @@ package app.chessmind.designsystem
 
 import androidx.annotation.DrawableRes
 import app.chessmind.core.designsystem.R
+import app.chessmind.model.CoachPersona
+
+/** What the coach's face is doing. */
+enum class CoachMood { CALM, HAPPY, CONCERNED, THINKING, BLINK, TALK }
 
 /**
  * Pre-rendered art exported from the approved prototype (docs/UI_REFERENCE.md §5).
@@ -16,6 +20,52 @@ object CmImages {
         "marco" -> R.drawable.portrait_marco
         "iris" -> R.drawable.portrait_iris
         else -> R.drawable.portrait_dana
+    }
+
+    /** The coach's head and shoulders: a render of the prototype's 3D owl. */
+    @DrawableRes
+    fun coachHead(persona: CoachPersona): Int = when (persona) {
+        CoachPersona.SAGE -> R.drawable.coach_sage_head
+        CoachPersona.VEX -> R.drawable.coach_vex_head
+        CoachPersona.PIP -> R.drawable.coach_pip_head
+        CoachPersona.OTTO -> R.drawable.coach_otto_head
+    }
+
+    /** The whole owl in one mood. These are pre-rendered frames; the app animates between them. */
+    @DrawableRes
+    fun coach(persona: CoachPersona, mood: CoachMood): Int = when (persona) {
+        CoachPersona.SAGE -> when (mood) {
+            CoachMood.CALM -> R.drawable.coach_sage_calm
+            CoachMood.HAPPY -> R.drawable.coach_sage_happy
+            CoachMood.CONCERNED -> R.drawable.coach_sage_concerned
+            CoachMood.THINKING -> R.drawable.coach_sage_thinking
+            CoachMood.BLINK -> R.drawable.coach_sage_blink
+            CoachMood.TALK -> R.drawable.coach_sage_talk
+        }
+        CoachPersona.VEX -> when (mood) {
+            CoachMood.CALM -> R.drawable.coach_vex_calm
+            CoachMood.HAPPY -> R.drawable.coach_vex_happy
+            CoachMood.CONCERNED -> R.drawable.coach_vex_concerned
+            CoachMood.THINKING -> R.drawable.coach_vex_thinking
+            CoachMood.BLINK -> R.drawable.coach_vex_blink
+            CoachMood.TALK -> R.drawable.coach_vex_talk
+        }
+        CoachPersona.PIP -> when (mood) {
+            CoachMood.CALM -> R.drawable.coach_pip_calm
+            CoachMood.HAPPY -> R.drawable.coach_pip_happy
+            CoachMood.CONCERNED -> R.drawable.coach_pip_concerned
+            CoachMood.THINKING -> R.drawable.coach_pip_thinking
+            CoachMood.BLINK -> R.drawable.coach_pip_blink
+            CoachMood.TALK -> R.drawable.coach_pip_talk
+        }
+        CoachPersona.OTTO -> when (mood) {
+            CoachMood.CALM -> R.drawable.coach_otto_calm
+            CoachMood.HAPPY -> R.drawable.coach_otto_happy
+            CoachMood.CONCERNED -> R.drawable.coach_otto_concerned
+            CoachMood.THINKING -> R.drawable.coach_otto_thinking
+            CoachMood.BLINK -> R.drawable.coach_otto_blink
+            CoachMood.TALK -> R.drawable.coach_otto_talk
+        }
     }
 
     val player = R.drawable.portrait_dana

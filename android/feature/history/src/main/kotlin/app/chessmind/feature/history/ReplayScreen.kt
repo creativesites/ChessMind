@@ -46,7 +46,7 @@ import app.chessmind.designsystem.CmColors
 import app.chessmind.designsystem.CmIcons
 import app.chessmind.designsystem.CmType
 import app.chessmind.designsystem.GlassIconButton
-import app.chessmind.designsystem.SpotBackground
+import app.chessmind.designsystem.PageBackground
 import app.chessmind.model.Opponents
 import app.chessmind.model.UserPreferences
 import dagger.hilt.android.lifecycle.HiltViewModel
@@ -102,7 +102,7 @@ fun ReplayScreen(onBack: () -> Unit, viewModel: ReplayViewModel = hiltViewModel(
     val s by viewModel.state.collectAsStateWithLifecycle()
     val r = s.record
     val o = r?.let { Opponents.byId(it.opponentId) }
-    SpotBackground(spot = (o?.let { Color(it.accent) } ?: CmColors.Gold).copy(alpha = 0.10f)) {
+    PageBackground {
         Column(
             Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding().padding(horizontal = 14.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
@@ -165,7 +165,7 @@ private fun MoveRibbon(sans: List<String>, ply: Int, onSelect: (Int) -> Unit) {
                 Modifier
                     .height(34.dp)
                     .clip(RoundedCornerShape(10.dp))
-                    .background(if (on) CmColors.Gold.copy(alpha = 0.18f) else Color.Transparent)
+                    .background(if (on) CmColors.Primary.copy(alpha = 0.18f) else Color.Transparent)
                     .clickable(role = Role.Button) { onSelect(i + 1) }
                     .padding(horizontal = 10.dp),
                 contentAlignment = Alignment.Center,
@@ -183,7 +183,7 @@ private fun StepButton(label: String, modifier: Modifier, onClick: () -> Unit) {
         modifier
             .height(50.dp)
             .clip(shape)
-            .background(CmColors.Glass)
+            .background(CmColors.Surface)
             .border(1.dp, CmColors.Line, shape)
             .clickable(role = Role.Button, onClick = onClick),
         contentAlignment = Alignment.Center,

@@ -103,9 +103,9 @@ import app.chessmind.designsystem.CmType
 import app.chessmind.designsystem.CoachOrb
 import app.chessmind.designsystem.GlassCard
 import app.chessmind.designsystem.GlassIconButton
-import app.chessmind.designsystem.GoldButton
+import app.chessmind.designsystem.PrimaryButton
 import app.chessmind.designsystem.LineButton
-import app.chessmind.designsystem.SpotBackground
+import app.chessmind.designsystem.PageBackground
 import app.chessmind.designsystem.TextAction
 import kotlinx.coroutines.delay
 
@@ -186,7 +186,7 @@ fun MatchContent(
         if (!endedAtStart && t != Termination.CHECKMATE && t != Termination.STALEMATE) sounds.play(BoardSound.GameEnd)
     }
 
-    SpotBackground(spot = CmColors.Gold.copy(alpha = 0.10f)) {
+    PageBackground {
         Column(
             Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding().padding(horizontal = 12.dp),
         ) {
@@ -340,13 +340,13 @@ private fun LevelPill(text: String) {
         Modifier
             .height(36.dp)
             .clip(RoundedCornerShape(999.dp))
-            .background(CmColors.Glass)
+            .background(CmColors.Surface)
             .border(1.dp, CmColors.Line, RoundedCornerShape(999.dp))
             .padding(start = 10.dp, end = 14.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(8.dp),
     ) {
-        CoachOrb(14.dp, animate = false)
+        CoachOrb(14.dp)
         Text(text, style = CmType.Strong.copy(fontSize = 13.sp))
     }
 }
@@ -359,7 +359,7 @@ private fun PlayerCapsule(portrait: Int, name: String, sub: String, clockMs: Lon
             .fillMaxWidth()
             .height(58.dp)
             .clip(shape)
-            .background(CmColors.Glass)
+            .background(CmColors.Surface)
             .border(1.dp, CmColors.Line, shape)
             .padding(start = 8.dp, end = 10.dp)
             .semantics(mergeDescendants = true) {},
@@ -369,7 +369,7 @@ private fun PlayerCapsule(portrait: Int, name: String, sub: String, clockMs: Lon
         Box(Modifier.size(42.dp), contentAlignment = Alignment.Center) {
             Image(
                 painterResource(portrait), null, contentScale = ContentScale.Crop,
-                modifier = Modifier.size(42.dp).clip(RoundedCornerShape(13.dp)).background(Color(0xFF121419)),
+                modifier = Modifier.size(42.dp).clip(RoundedCornerShape(13.dp)).background(CmColors.Raised),
             )
             if (thinking) ThinkingRing()
         }
@@ -387,7 +387,7 @@ private fun ThinkingRing() {
     val angle by t.animateFloat(0f, 360f, infiniteRepeatable(tween(1000, easing = LinearEasing)), label = "spin")
     Canvas(Modifier.size(50.dp).rotate(angle)) {
         drawArc(
-            Brush.sweepGradient(listOf(Color.Transparent, CmColors.Coral.copy(alpha = 0.4f), CmColors.Coral)),
+            Brush.sweepGradient(listOf(Color.Transparent, CmColors.Warn.copy(alpha = 0.4f), CmColors.Warn)),
             startAngle = 0f, sweepAngle = 180f, useCenter = false, style = Stroke(2.dp.toPx()),
         )
     }
@@ -397,14 +397,14 @@ private fun ThinkingRing() {
 private fun Clock(ms: Long, on: Boolean) {
     val shape = RoundedCornerShape(12.dp)
     val bg = if (on) {
-        Modifier.background(Brush.verticalGradient(listOf(CmColors.Gold.copy(alpha = 0.28f), CmColors.Gold.copy(alpha = 0.12f))), shape)
-            .border(1.dp, CmColors.Gold.copy(alpha = 0.55f), shape)
+        Modifier.background(Brush.verticalGradient(listOf(CmColors.Primary.copy(alpha = 0.28f), CmColors.Primary.copy(alpha = 0.12f))), shape)
+            .border(1.dp, CmColors.Primary.copy(alpha = 0.55f), shape)
     } else {
-        Modifier.background(Color.White.copy(alpha = 0.04f), shape)
+        Modifier.background(CmColors.wash(0.04f), shape)
     }
     Text(
         formatClock(ms),
-        style = CmType.Number.copy(fontSize = 19.sp, color = if (on) Color(0xFFFFF6E4) else CmColors.Dim),
+        style = CmType.Number.copy(fontSize = 19.sp, color = if (on) CmColors.Text else CmColors.Dim),
         modifier = Modifier.then(bg).padding(horizontal = 11.dp, vertical = 5.dp),
     )
 }
@@ -433,7 +433,7 @@ private fun MoveStrip(sans: List<String>, held: String?, modifier: Modifier = Mo
                 label,
                 style = TextStyle12Mono.copy(
                     color = when {
-                        isHeld -> CmColors.CoralText
+                        isHeld -> CmColors.Warn
                         last -> CmColors.Text
                         else -> CmColors.Dim
                     },
@@ -446,13 +446,13 @@ private fun MoveStrip(sans: List<String>, held: String?, modifier: Modifier = Mo
     }
 }
 
-private val TextStyle12Mono = CmType.Number.copy(fontSize = 12.sp, fontWeight = FontWeight.Medium)
+private val TextStyle12Mono get() = CmType.Number.copy(fontSize = 12.sp, fontWeight = FontWeight.Medium)
 
 @Composable
 private fun ConfirmBar(san: String, onConfirm: () -> Unit, onCancel: () -> Unit) {
     Row(Modifier.fillMaxWidth().height(64.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         TextAction("Cancel", onCancel)
-        GoldButton("Play $san", onConfirm, Modifier.weight(1f))
+        PrimaryButton("Play $san", onConfirm, Modifier.weight(1f))
     }
 }
 
@@ -460,10 +460,10 @@ private fun ConfirmBar(san: String, onConfirm: () -> Unit, onCancel: () -> Unit)
 private fun ActionBar(onTakeBack: () -> Unit, onHint: () -> Unit, viewLabel: String, onView: () -> Unit, onMoves: () -> Unit) {
     val shape = RoundedCornerShape(22.dp)
     Row(
-        Modifier.fillMaxWidth().height(64.dp).clip(shape).background(CmColors.Glass).border(1.dp, CmColors.Line, shape),
+        Modifier.fillMaxWidth().height(64.dp).clip(shape).background(CmColors.Surface).border(1.dp, CmColors.Line, shape),
     ) {
         ActionButton("Takeback", CmIcons.Takeback, onTakeBack)
-        ActionButton("Hint", null, onHint) { CoachOrb(20.dp, animate = false) }
+        ActionButton("Hint", null, onHint) { CoachOrb(20.dp) }
         ActionButton(viewLabel, CmIcons.Layers, onView, description = "Switch to the $viewLabel board")
         ActionButton("Moves", CmIcons.Moves, onMoves)
     }
@@ -503,38 +503,38 @@ private fun CoachPanelView(panel: CoachPanel, onAct: (CoachAct) -> Unit, modifie
             .then(modifier)
             .fillMaxWidth()
             .clip(shape)
-            .background(Brush.verticalGradient(listOf(Color(0xF60E221C), Color(0xFA0A1012))))
-            .border(1.dp, (if (alarm) CmColors.Coral else CmColors.Emerald).copy(alpha = 0.22f), shape)
+            .background(CmColors.Surface)
+            .border(1.dp, (if (alarm) CmColors.Warn else CmColors.Good).copy(alpha = 0.22f), shape)
             .padding(start = 16.dp, end = 16.dp, top = 16.dp, bottom = 14.dp)
             .semantics { liveRegion = LiveRegionMode.Polite },
         verticalArrangement = Arrangement.spacedBy(10.dp),
     ) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             CoachOrb(22.dp)
-            Text("Coach", style = CmType.Strong.copy(fontSize = 13.sp, fontWeight = FontWeight.ExtraBold, color = CmColors.EmeraldText))
+            Text("Coach", style = CmType.Strong.copy(fontSize = 13.sp, fontWeight = FontWeight.ExtraBold, color = CmColors.Good))
             Spacer(Modifier.weight(1f))
             Text(
                 panel.kicker,
-                style = CmType.Label.copy(fontSize = 11.5.sp, color = if (alarm) CmColors.CoralText else CmColors.Dim),
+                style = CmType.Label.copy(fontSize = 11.5.sp, color = if (alarm) CmColors.Warn else CmColors.Dim),
             )
         }
         panel.step?.let { StepPills(it) }
-        Text(coachText(panel.text), style = CmType.Body.copy(fontSize = 15.5.sp, lineHeight = 23.sp, color = Color(0xFFF2EEE6)))
+        Text(coachText(panel.text), style = CmType.Body.copy(fontSize = 15.5.sp, lineHeight = 23.sp, color = CmColors.Text))
         panel.rows.forEach { CandidateRowView(it) }
         when {
             panel.aiBusy -> AiThinking()
             panel.aiText != null -> Text(
                 coachText(panel.aiText),
-                style = CmType.Body.copy(fontSize = 14.5.sp, lineHeight = 21.sp, color = CmColors.EmeraldText),
+                style = CmType.Body.copy(fontSize = 14.5.sp, lineHeight = 21.sp, color = CmColors.Good),
                 modifier = Modifier
                     .fillMaxWidth()
                     .clip(RoundedCornerShape(14.dp))
-                    .background(CmColors.Emerald.copy(alpha = 0.06f))
+                    .background(CmColors.Good.copy(alpha = 0.06f))
                     .padding(horizontal = 12.dp, vertical = 10.dp),
             )
             panel.canExplain -> Text(
                 "Explain more",
-                style = CmType.Strong.copy(fontSize = 13.5.sp, color = CmColors.Emerald),
+                style = CmType.Strong.copy(fontSize = 13.5.sp, color = CmColors.Good),
                 modifier = Modifier
                     .clip(RoundedCornerShape(10.dp))
                     .clickable(role = Role.Button) { onAct(CoachAct.EXPLAIN) }
@@ -544,7 +544,7 @@ private fun CoachPanelView(panel: CoachPanel, onAct: (CoachAct) -> Unit, modifie
         if (panel.habit) {
             Text(
                 "✓ Scan · ✓ Candidates · ✓ Check",
-                style = CmType.Strong.copy(fontSize = 13.sp, color = CmColors.EmeraldText),
+                style = CmType.Strong.copy(fontSize = 13.sp, color = CmColors.Good),
             )
         }
         val buttons = panel.actions.filter { it.act != CoachAct.EXPLAIN }
@@ -569,7 +569,7 @@ private fun CoachPanelView(panel: CoachPanel, onAct: (CoachAct) -> Unit, modifie
 private fun AiThinking() {
     val t = rememberInfiniteTransition(label = "ai")
     val a by t.animateFloat(0.35f, 1f, infiniteRepeatable(tween(700), RepeatMode.Reverse), label = "pulse")
-    Text("The coach is putting it into words…", style = CmType.Small.copy(color = CmColors.EmeraldText), modifier = Modifier.alpha(a))
+    Text("The coach is putting it into words…", style = CmType.Small.copy(color = CmColors.Good), modifier = Modifier.alpha(a))
 }
 
 @Composable
@@ -579,8 +579,8 @@ private fun StepPills(current: ThinkStep) {
             val done = step.ordinal < current.ordinal || current == ThinkStep.COMMIT
             val on = step == current
             val tone = when {
-                on -> CmColors.Gold
-                done -> CmColors.Emerald
+                on -> CmColors.Primary
+                done -> CmColors.Good
                 else -> CmColors.Dim
             }
             val shape = RoundedCornerShape(999.dp)
@@ -599,7 +599,7 @@ private fun StepPills(current: ThinkStep) {
 
 @Composable
 private fun CandidateRowView(row: CandidateRow) {
-    val tone = if (row.ok) CmColors.Emerald else CmColors.Coral
+    val tone = if (row.ok) CmColors.Good else CmColors.Warn
     val shape = RoundedCornerShape(14.dp)
     Row(
         Modifier
@@ -615,7 +615,7 @@ private fun CandidateRowView(row: CandidateRow) {
         Text(row.san, style = TextStyle12Mono.copy(fontSize = 15.sp, fontWeight = FontWeight.Bold, color = CmColors.Text), modifier = Modifier.width(64.dp))
         Text(
             (if (row.ok) "✓ " else "✗ ") + row.verdict,
-            style = CmType.Body.copy(fontSize = 14.sp, color = if (row.ok) CmColors.EmeraldText else CmColors.CoralText),
+            style = CmType.Body.copy(fontSize = 14.sp, color = if (row.ok) CmColors.Good else CmColors.Warn),
         )
     }
 }
@@ -630,11 +630,11 @@ internal fun coachText(markup: String): AnnotatedString = buildAnnotatedString {
         i = m.range.last + 1
         when (m.value) {
             "**" -> {
-                if (bold) pop() else pushStyle(SpanStyle(fontWeight = FontWeight.ExtraBold, color = Color.White))
+                if (bold) pop() else pushStyle(SpanStyle(fontWeight = FontWeight.ExtraBold, color = CmColors.Text))
                 bold = !bold
             }
-            "[c]" -> pushStyle(SpanStyle(color = CmColors.CoralText, fontWeight = FontWeight.Bold))
-            "[g]" -> pushStyle(SpanStyle(color = CmColors.EmeraldText, fontWeight = FontWeight.Bold))
+            "[c]" -> pushStyle(SpanStyle(color = CmColors.Warn, fontWeight = FontWeight.Bold))
+            "[g]" -> pushStyle(SpanStyle(color = CmColors.Good, fontWeight = FontWeight.Bold))
             else -> pop()
         }
     }
@@ -703,7 +703,7 @@ private fun BoxScope.ConfirmResign(name: String, onConfirm: () -> Unit, onCancel
         Text("Resign this game?", style = CmType.display(28))
         Text("$name wins and the game is saved to your history.", style = CmType.Lead)
         Spacer(Modifier.height(4.dp))
-        GoldButton("Resign", onConfirm)
+        PrimaryButton("Resign", onConfirm)
         TextAction("Keep playing", onCancel, Modifier.fillMaxWidth())
     }
 }
@@ -744,7 +744,7 @@ private fun BoxScope.EngineProblem(text: String, onLeave: () -> Unit) {
     ) {
         Text("Your opponent is stuck", style = CmType.display(28))
         Text(text, style = CmType.Lead)
-        GoldButton("Leave the match", onLeave)
+        PrimaryButton("Leave the match", onLeave)
     }
 }
 
@@ -765,7 +765,7 @@ private fun Toast(message: MatchUiState.Message?, onShown: (Long) -> Unit, modif
             style = CmType.Strong.copy(fontSize = 13.5.sp),
             modifier = Modifier
                 .clip(RoundedCornerShape(999.dp))
-                .background(Color(0xE611131B))
+                .background(CmColors.Raised)
                 .border(1.dp, CmColors.Line, RoundedCornerShape(999.dp))
                 .padding(horizontal = 16.dp, vertical = 10.dp)
                 .semantics { liveRegion = LiveRegionMode.Polite },
@@ -785,7 +785,7 @@ private fun Versus(s: MatchUiState, accent: Color) {
         Modifier
             .fillMaxSize()
             .zIndex(20f)
-            .background(Color(0xFF05060A))
+            .background(CmColors.Bg)
             .background(Brush.radialGradient(listOf(Color(0x2EFF6B57), Color.Transparent), radius = 900f))
             .clickable(remember { MutableInteractionSource() }, indication = null) {},
         contentAlignment = Alignment.Center,
@@ -794,7 +794,7 @@ private fun Versus(s: MatchUiState, accent: Color) {
             VersusPlayer(CmImages.player, s.playerName, "${s.playerRating}", Modifier.offset(x = (-140 * (1 - go.value)).dp).alpha(go.value))
             Text(
                 "versus",
-                style = CmType.display(44).copy(fontStyle = FontStyle.Italic, color = CmColors.Gold),
+                style = CmType.display(44).copy(fontStyle = FontStyle.Italic, color = CmColors.Primary),
                 modifier = Modifier.alpha(x.value).scale(1.8f - 0.8f * x.value),
             )
             VersusPlayer(
@@ -817,7 +817,7 @@ private fun VersusPlayer(portrait: Int, name: String, sub: String, modifier: Mod
     Column(modifier, horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Image(
             painterResource(portrait), null, contentScale = ContentScale.Crop,
-            modifier = Modifier.size(132.dp).clip(RoundedCornerShape(38.dp)).background(Color(0xFF0D0F14))
+            modifier = Modifier.size(132.dp).clip(RoundedCornerShape(38.dp)).background(CmColors.Raised)
                 .border(1.dp, ring.copy(alpha = 0.5f), RoundedCornerShape(38.dp)),
         )
         Text(name, style = CmType.display(30))
@@ -843,7 +843,7 @@ private fun GameOver(
         Outcome.DRAW -> "Draw"
     }
     val moveNo = (s.game.plyCount + 1) / 2
-    SpotBackground(spot = accent.copy(alpha = 0.24f), modifier = Modifier.zIndex(15f)) {
+    PageBackground(modifier = Modifier.zIndex(15f)) {
         Column(
             Modifier
                 .fillMaxSize()
@@ -880,22 +880,22 @@ private fun GameOver(
                             painterResource(CmImages.portrait(s.opponent.id)), null, contentScale = ContentScale.Crop,
                             modifier = Modifier.size(40.dp).clip(RoundedCornerShape(12.dp)),
                         )
-                        Text("“$quote”", style = CmType.Body.copy(fontFamily = CmFonts.Serif, fontStyle = FontStyle.Italic, fontSize = 17.sp, lineHeight = 22.sp))
+                        Text("“$quote”", style = CmType.Body.copy(fontFamily = CmFonts.Sans, fontStyle = FontStyle.Italic, fontSize = 17.sp, lineHeight = 22.sp))
                     }
                 }
             }
             GlassCard(Modifier.fillMaxWidth(), padding = androidx.compose.foundation.layout.PaddingValues(16.dp)) {
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    CoachOrb(20.dp, animate = false)
-                    Text("One thing from this game", style = CmType.Strong.copy(fontSize = 13.sp, color = CmColors.EmeraldText))
+                    CoachOrb(20.dp)
+                    Text("One thing from this game", style = CmType.Strong.copy(fontSize = 13.sp, color = CmColors.Good))
                 }
                 Text(s.lesson, style = CmType.Body.copy(fontSize = 15.sp, lineHeight = 22.sp))
             }
             if (s.reflecting || s.reflection != null) {
                 GlassCard(Modifier.fillMaxWidth(), padding = androidx.compose.foundation.layout.PaddingValues(16.dp)) {
                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                        CoachOrb(20.dp, animate = s.reflecting)
-                        Text("Coach’s take", style = CmType.Strong.copy(fontSize = 13.sp, color = CmColors.EmeraldText))
+                        CoachOrb(20.dp)
+                        Text("Coach’s take", style = CmType.Strong.copy(fontSize = 13.sp, color = CmColors.Good))
                     }
                     if (s.reflection != null) {
                         Text(coachText(s.reflection), style = CmType.Body.copy(fontSize = 15.sp, lineHeight = 22.sp))
@@ -909,7 +909,7 @@ private fun GameOver(
                 Stat("Held moves", s.heldMoves.toString(), Modifier.weight(1f))
                 Stat("Hints", s.hints.toString(), Modifier.weight(1f))
             }
-            GoldButton("Review the game", onReview)
+            PrimaryButton("Review the game", onReview)
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 LineButton("Rematch", onRematch, Modifier.weight(1f).height(50.dp), tone = CmColors.Text)
                 LineButton("New opponent", onNewOpponent, Modifier.weight(1f).height(50.dp), tone = CmColors.Text)

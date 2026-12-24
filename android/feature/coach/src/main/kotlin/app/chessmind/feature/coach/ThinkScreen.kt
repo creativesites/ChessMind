@@ -58,8 +58,8 @@ import app.chessmind.designsystem.CoachButton
 import app.chessmind.designsystem.CoachOrb
 import app.chessmind.designsystem.EmptyState
 import app.chessmind.designsystem.GlassIconButton
-import app.chessmind.designsystem.GoldButton
-import app.chessmind.designsystem.SpotBackground
+import app.chessmind.designsystem.PrimaryButton
+import app.chessmind.designsystem.PageBackground
 import app.chessmind.designsystem.TextAction
 import app.chessmind.model.BoardStyle
 import kotlinx.coroutines.delay
@@ -99,7 +99,7 @@ class ThinkActions(
 fun ThinkContent(s: ThinkUiState, onBack: () -> Unit, actions: ThinkActions) {
     val context = LocalContext.current
     val can3d = remember { FilamentStageFactory.supported(context) }
-    SpotBackground(spot = CmColors.Emerald.copy(alpha = 0.10f)) {
+    PageBackground {
         Column(Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding()) {
             val title = if (s.queue.size > 1) "Think it through · ${s.index + 1} of ${s.queue.size}" else "Think it through"
             TopBar(title, onBack) {
@@ -115,7 +115,7 @@ fun ThinkContent(s: ThinkUiState, onBack: () -> Unit, actions: ThinkActions) {
                     title = "Nothing to think through yet",
                     body = "Save a moment from a game review, or play a few games and I’ll pick positions from them for you.",
                     art = { CoachOrb(84.dp) },
-                    action = { GoldButton("Back", onBack) },
+                    action = { PrimaryButton("Back", onBack) },
                 )
                 return@Column
             }
@@ -178,8 +178,8 @@ private fun Steps(step: DrillStep, modifier: Modifier) {
                     .weight(1f)
                     .height(30.dp)
                     .clip(shape)
-                    .background(if (on) CmColors.Emerald.copy(alpha = 0.10f) else Color.White.copy(alpha = 0.04f))
-                    .border(1.dp, if (on) CmColors.Emerald.copy(alpha = 0.45f) else CmColors.Line, shape),
+                    .background(if (on) CmColors.Good.copy(alpha = 0.10f) else CmColors.wash(0.04f))
+                    .border(1.dp, if (on) CmColors.Good.copy(alpha = 0.45f) else CmColors.Line, shape),
                 contentAlignment = Alignment.Center,
             ) {
                 Text(
@@ -187,8 +187,8 @@ private fun Steps(step: DrillStep, modifier: Modifier) {
                     style = CmType.Label.copy(
                         fontSize = 12.sp,
                         color = when {
-                            on -> Color(0xFFCFF7EA)
-                            did -> CmColors.Emerald
+                            on -> CmColors.Text
+                            did -> CmColors.Good
                             else -> CmColors.Dim
                         },
                     ),
@@ -207,14 +207,14 @@ private fun Panel(s: ThinkUiState, onBack: () -> Unit, actions: ThinkActions) {
             .fillMaxWidth()
             .heightIn(min = 190.dp)
             .clip(shape)
-            .background(Brush.verticalGradient(listOf(Color(0xCC0E221C), Color(0xE00A1012))))
-            .border(1.dp, CmColors.Emerald.copy(alpha = 0.22f), shape)
+            .background(CmColors.Surface)
+            .border(1.dp, CmColors.Good.copy(alpha = 0.22f), shape)
             .padding(16.dp),
         verticalArrangement = Arrangement.spacedBy(10.dp),
     ) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            CoachOrb(20.dp, animate = s.checking)
-            Text("Step ${s.step.ordinal + 1} · ${s.step.label}", style = CmType.Strong.copy(fontSize = 13.sp, color = CmColors.EmeraldText))
+            CoachOrb(20.dp)
+            Text("Step ${s.step.ordinal + 1} · ${s.step.label}", style = CmType.Strong.copy(fontSize = 13.sp, color = CmColors.Good))
         }
         Text(s.text, style = CmType.Body.copy(lineHeight = 22.sp), modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite })
         val position = s.position
@@ -265,15 +265,15 @@ private fun Panel(s: ThinkUiState, onBack: () -> Unit, actions: ThinkActions) {
 private fun CandidateLine(san: String?, note: String, ok: Boolean?, onClick: (() -> Unit)?) {
     val shape = RoundedCornerShape(14.dp)
     val border = when (ok) {
-        true -> CmColors.Emerald.copy(alpha = 0.4f)
-        false -> CmColors.Coral.copy(alpha = 0.45f)
+        true -> CmColors.Good.copy(alpha = 0.4f)
+        false -> CmColors.Warn.copy(alpha = 0.45f)
         null -> CmColors.Line
     }
     Row(
         Modifier
             .fillMaxWidth()
             .clip(shape)
-            .background(Color.White.copy(alpha = 0.04f))
+            .background(CmColors.wash(0.04f))
             .border(1.dp, border, shape)
             .then(if (onClick != null) Modifier.clickable(role = Role.Button, onClick = onClick) else Modifier)
             .padding(horizontal = 12.dp, vertical = 8.dp),
@@ -287,8 +287,8 @@ private fun CandidateLine(san: String?, note: String, ok: Boolean?, onClick: (()
                 fontSize = 13.5.sp,
                 fontWeight = if (ok != null) FontWeight.Bold else FontWeight.Normal,
                 color = when (ok) {
-                    true -> CmColors.Emerald
-                    false -> CmColors.CoralText
+                    true -> CmColors.Good
+                    false -> CmColors.Warn
                     null -> CmColors.Muted
                 },
             ),
@@ -313,7 +313,7 @@ private fun ThinkToast(message: String?, onShown: () -> Unit, modifier: Modifier
             style = CmType.Strong.copy(fontSize = 13.5.sp),
             modifier = Modifier
                 .clip(RoundedCornerShape(999.dp))
-                .background(Color(0xE611131B))
+                .background(CmColors.Raised)
                 .border(1.dp, CmColors.Line, RoundedCornerShape(999.dp))
                 .padding(horizontal = 16.dp, vertical = 10.dp),
         )

@@ -63,7 +63,7 @@ import kotlinx.serialization.Serializable
 @Composable
 fun AppRoot(viewModel: AppViewModel = hiltViewModel()) {
     val state by viewModel.state.collectAsStateWithLifecycle()
-    Box(Modifier.fillMaxSize().background(CmColors.Ink)) {
+    Box(Modifier.fillMaxSize().background(CmColors.Bg)) {
         Crossfade(state, label = "app") { s ->
             when (s) {
                 AppState.Loading -> Unit // the splash screen stays up until this resolves (MainActivity)
@@ -180,7 +180,7 @@ private fun MainShell() {
             )
         }
         SnackbarHost(snackbar, Modifier.align(Alignment.BottomCenter).navigationBarsPadding().padding(bottom = 90.dp)) {
-            androidx.compose.material3.Snackbar(containerColor = CmColors.InkRaised, contentColor = CmColors.Text) { Text(it.visuals.message) }
+            androidx.compose.material3.Snackbar(containerColor = CmColors.Surface, contentColor = CmColors.Text) { Text(it.visuals.message) }
         }
     }
 }
