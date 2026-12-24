@@ -99,13 +99,30 @@ import app.chessmind.designsystem.LineButton
 import app.chessmind.designsystem.PageBackground
 import app.chessmind.model.BoardStyle
 import app.chessmind.review.ReviewStatus
+import app.chessmind.data.branchPoint
+import app.chessmind.data.canBranchAt
 import kotlin.math.max
 import kotlin.math.tanh
 import kotlinx.coroutines.delay
+import app.chessmind.chess.review.MoveQuality
+import app.chessmind.designsystem.CoachMood
+import app.chessmind.designsystem.CoachFigure
+import app.chessmind.designsystem.TextAction
 
 @Composable
-fun ReviewScreen(onBack: () -> Unit, viewModel: ReviewViewModel = hiltViewModel()) {
+fun ReviewScreen(
+    onBack: () -> Unit,
+    /** Opens a saved version to play: opponent id, game id. */
+    onPlayFrom: (String, String) -> Unit = { _, _ -> },
+    viewModel: ReviewViewModel = hiltViewModel(),
+) {
     val s by viewModel.state.collectAsStateWithLifecycle()
+    LaunchedEffect(s.branched?.id) {
+        s.branched?.let {
+            viewModel.branchOpened()
+            onPlayFrom(it.opponentId, it.id)
+        }
+    }
     ReviewContent(
         s = s,
         onBack = onBack,
@@ -141,6 +158,7 @@ fun ReviewScreen(onBack: () -> Unit, viewModel: ReviewViewModel = hiltViewModel(
             onCloseReport = viewModel::closeReport,
             onGameTake = viewModel::gameTake,
             onDeepen = viewModel::deepen,
+            onPlayFrom = viewModel::playFrom,
         ),
     )
 }
@@ -165,6 +183,7 @@ class ReviewMore(
     val onCloseReport: () -> Unit = {},
     val onGameTake: () -> Unit = {},
     val onDeepen: () -> Unit = {},
+    val onPlayFrom: (Int) -> Unit = {},
 )
 
 /** The game review (prototype `#review`): title, the advantage ribbon with its moments, the board and the moment card. */
@@ -219,23 +238,26 @@ fun ReviewContent(
                 return@Column
             }
 
-            Column(Modifier.padding(horizontal = 12.dp).padding(top = 10.dp)) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text(
-                        record?.let { ReviewCopy.title(it.result, player, s.opponent.firstName) } ?: "",
-                        style = CmType.display(40),
-                        modifier = Modifier.weight(1f),
-                    )
-                    val accuracy = s.review?.accuracy(player)
-                    if (s.notes.isNotEmpty() && s.browse == null) {
-                        EveryMovePill(accuracy) { onStep(if (s.current != null) 0 else 1) }
+            // Going through the moves, the room is better spent on the board and the coach than on the result again.
+            if (s.browse == null) {
+                Column(Modifier.padding(horizontal = 12.dp).padding(top = 10.dp)) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text(
+                            record?.let { ReviewCopy.title(it.result, player, s.opponent.firstName) } ?: "",
+                            style = CmType.display(40),
+                            modifier = Modifier.weight(1f),
+                        )
+                        val accuracy = s.review?.accuracy(player)
+                        if (s.notes.isNotEmpty() && s.browse == null) {
+                            EveryMovePill(accuracy) { onStep(if (s.current != null) 0 else 1) }
+                        }
                     }
+                    Text(
+                        record?.let { ReviewCopy.subtitle(it.moves.size, it.coached, s.review) } ?: "",
+                        style = CmType.Lead.copy(fontSize = 13.5.sp),
+                        modifier = Modifier.padding(top = 4.dp),
+                    )
                 }
-                Text(
-                    record?.let { ReviewCopy.subtitle(it.moves.size, it.coached, s.review) } ?: "",
-                    style = CmType.Lead.copy(fontSize = 13.5.sp),
-                    modifier = Modifier.padding(top = 4.dp),
-                )
             }
             Spacer(Modifier.height(12.dp))
             Ribbon(
@@ -335,6 +357,7 @@ internal val BodyText get() = CmType.Body.copy(fontSize = 14.5.sp, lineHeight = 
 // ---- the advantage ribbon ---------------------------------------------------------------------------------------------
 
 private val RibbonHeight = 100.dp
+private val SlimRibbonHeight = 48.dp
 private const val AXIS = 0.54f
 private const val PAWN_PX = 8f
 
@@ -367,7 +390,8 @@ private fun Ribbon(
     LaunchedEffect(review != null) {
         if (review != null) reveal.animateTo(1f, tween(1_200, easing = FastOutSlowInEasing))
     }
-    BoxWithConstraints(modifier.fillMaxWidth().height(RibbonHeight)) {
+    // Move by move, the graph is a slim scrubber so the board gets the room.
+    BoxWithConstraints(modifier.fillMaxWidth().height(if (browse != null) SlimRibbonHeight else RibbonHeight)) {
         val widthPx = constraints.maxWidth.toFloat()
         val evals = review?.evals.orEmpty()
         val last = max(1, evals.size - 1)
@@ -455,8 +479,10 @@ private fun Ribbon(
                 drawCircle(CmColors.Text, 4.dp.toPx(), p)
             }
         }
-        Text("You better", style = AxisLabel, modifier = Modifier.offset(y = 24.dp))
-        Text("$opponentFirstName better", style = AxisLabel, modifier = Modifier.align(Alignment.BottomStart).padding(bottom = 2.dp))
+        if (browse == null) {
+            Text("You better", style = AxisLabel, modifier = Modifier.offset(y = 24.dp))
+            Text("$opponentFirstName better", style = AxisLabel, modifier = Modifier.align(Alignment.BottomStart).padding(bottom = 2.dp))
+        }
 
         if (browse == null) review?.moments?.forEachIndexed { i, m ->
             val ply = (m.ply + 1).coerceAtMost(evals.size - 1)
@@ -675,14 +701,22 @@ private fun MomentCard(
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Kicker(copy.kicker, color, "${s.moment + 1} of ${s.moments.size}")
         val spans = if (s.showingBetter) copy.better.orEmpty() else copy.played
-        Column(Modifier.heightIn(max = 150.dp).verticalScroll(rememberScrollState())) {
-            Text(spansText(spans, onConcept), style = BodyText)
-            AnimatedVisibility(s.explanation.open, enter = fadeIn(), exit = fadeOut()) {
-                Text(
-                    if (s.explanation.loading) "The coach is thinking…" else s.explanation.text.orEmpty(),
-                    style = BodyText.copy(color = CmColors.Muted),
-                    modifier = Modifier.padding(top = 8.dp).semantics { liveRegion = LiveRegionMode.Polite },
-                )
+        val mood = when (copy.tone) {
+            Tone.Good -> CoachMood.HAPPY
+            Tone.Chance -> CoachMood.THINKING
+            Tone.Turn -> CoachMood.CONCERNED
+        }
+        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            CoachFigure(mood, speech = copy.kicker, size = 92.dp)
+            Column(Modifier.weight(1f).heightIn(max = 150.dp).verticalScroll(rememberScrollState())) {
+                Text(spansText(spans, onConcept), style = BodyText)
+                androidx.compose.animation.AnimatedVisibility(s.explanation.open, enter = fadeIn(), exit = fadeOut()) {
+                    Text(
+                        if (s.explanation.loading) "The coach is thinking…" else s.explanation.text.orEmpty(),
+                        style = BodyText.copy(color = CmColors.Muted),
+                        modifier = Modifier.padding(top = 8.dp).semantics { liveRegion = LiveRegionMode.Polite },
+                    )
+                }
             }
         }
         val saved = s.current?.ply in s.savedPlies
@@ -766,11 +800,21 @@ private fun MoveCard(
         verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
         Kicker(copy.kicker, qualityColor(copy.quality), ReviewCopy.indicator(note.ply, s.notes.size, note.mover))
-        Column(Modifier.heightIn(max = 132.dp).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-            if (copy.tags.isNotEmpty()) {
-                Text(copy.tags.joinToString(" · "), style = CmType.Small.copy(color = qualityColor(copy.quality), fontWeight = FontWeight.Bold))
+        val mood = when {
+            copy.quality.isError -> if (copy.mine) CoachMood.CONCERNED else CoachMood.THINKING
+            copy.quality == MoveQuality.GREAT || (copy.mine && copy.quality == MoveQuality.BEST) -> CoachMood.HAPPY
+            else -> CoachMood.CALM
+        }
+        Column(Modifier.heightIn(max = 172.dp).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                CoachFigure(mood, speech = copy.text, size = 92.dp)
+                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    if (copy.tags.isNotEmpty()) {
+                        Text(copy.tags.joinToString(" · "), style = CmType.Small.copy(color = qualityColor(copy.quality), fontWeight = FontWeight.Bold))
+                    }
+                    Text(copy.text, style = BodyText, modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite })
+                }
             }
-            Text(copy.text, style = BodyText, modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite })
             if (s.ready?.hasLines == true) EngineLines(note, game, player, more.onLine)
             copy.takeaway?.let { Text(it, style = BodyText.copy(color = CmColors.Muted)) }
         }
@@ -782,6 +826,10 @@ private fun MoveCard(
             if (s.browseError != null) LineButton(if (saved) "Saved" else "Save", { if (!saved) onSave() }, tone = if (saved) CmColors.Muted else CmColors.Good)
             val atEnd = note.ply >= s.notes.size - 1
             PrimaryButton(if (atEnd) "Report" else "Next", { if (atEnd) more.onReport() else onStep(1) }, Modifier.weight(1f))
+        }
+        val point = game.branchPoint(note.ply, player)
+        if (game.canBranchAt(point, s.record?.isFinished == true)) {
+            TextAction(if (point == note.ply) "Play differently from here" else "Play on from here", { more.onPlayFrom(note.ply) }, Modifier.fillMaxWidth())
         }
     }
 }

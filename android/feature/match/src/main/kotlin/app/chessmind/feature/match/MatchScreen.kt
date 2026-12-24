@@ -68,6 +68,10 @@ import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.chessmind.board.Board2D
 import app.chessmind.data.Termination
+import app.chessmind.data.GameRecord
+import app.chessmind.data.branchPoint
+import app.chessmind.data.canBranchAt
+import androidx.compose.foundation.layout.heightIn
 import app.chessmind.board.BoardSound
 import app.chessmind.board.LocalBoardSounds
 import app.chessmind.board.BoardArrow
@@ -127,6 +131,14 @@ fun MatchScreen(
         onConfirm = viewModel::confirmMove,
         onCancelConfirm = viewModel::cancelConfirm,
         onAskCoach = viewModel::askCoach,
+        onPlayFrom = viewModel::playFrom,
+        onOpenVersion = { v ->
+            when {
+                !v.isFinished -> viewModel.openVersion(v.id)
+                v.moves.size >= MatchViewModel.REVIEW_MIN_PLIES -> onReview(v.id)
+                else -> viewModel.say("That version is too short to review.")
+            }
+        },
     )
 }
 
@@ -153,6 +165,8 @@ fun MatchContent(
     onConfirm: () -> Unit = {},
     onCancelConfirm: () -> Unit = {},
     onAskCoach: () -> Unit = {},
+    onPlayFrom: (Int) -> Unit = {},
+    onOpenVersion: (GameRecord) -> Unit = {},
 ) {
     var menu by rememberSaveable { mutableStateOf(false) }
     var moves by rememberSaveable { mutableStateOf(false) }
@@ -285,7 +299,6 @@ fun MatchContent(
         if (confirmResign) {
             ConfirmResign(s.opponent.firstName, onConfirm = { confirmResign = false; onResign() }, onCancel = { confirmResign = false })
         }
-        if (moves) MovesPanel(s.sans, onClose = { moves = false })
 
         s.engineProblem?.let { EngineProblem(it, onLeave) }
 
@@ -295,7 +308,13 @@ fun MatchContent(
             Versus(s, accent)
         }
         AnimatedVisibility(s.phase == MatchPhase.OVER, enter = fadeIn(tween(500)), exit = fadeOut()) {
-            GameOver(s, accent, onRematch, onNewOpponent, onHome, onReview = onReview)
+            GameOver(s, accent, onRematch, onNewOpponent, onHome, onReview = onReview, onEarlier = { moves = true })
+        }
+        // Over the board, and over the result too: that's where "play from an earlier move" opens it.
+        if (moves) {
+            Box(Modifier.fillMaxSize().zIndex(16f)) {
+                MovesPanel(s, onPlayFrom = { moves = false; onPlayFrom(it) }, onOpenVersion = { moves = false; onOpenVersion(it) }, onClose = { moves = false })
+            }
         }
     }
 }
@@ -401,7 +420,13 @@ private fun BoxScope.ConfirmResign(name: String, onConfirm: () -> Unit, onCancel
 }
 
 @Composable
-private fun BoxScope.MovesPanel(sans: List<String>, onClose: () -> Unit) {
+private fun BoxScope.MovesPanel(
+    s: MatchUiState,
+    onPlayFrom: (Int) -> Unit,
+    onOpenVersion: (GameRecord) -> Unit,
+    onClose: () -> Unit,
+) {
+    var selected by rememberSaveable(s.gameId) { mutableStateOf<Int?>(null) }
     Scrim(onClose)
     GlassCard(
         Modifier.align(Alignment.BottomCenter).zIndex(9f).navigationBarsPadding().padding(10.dp).fillMaxWidth(),
@@ -409,20 +434,75 @@ private fun BoxScope.MovesPanel(sans: List<String>, onClose: () -> Unit) {
         padding = androidx.compose.foundation.layout.PaddingValues(18.dp),
     ) {
         Text("Moves", style = CmType.display(28))
-        if (sans.isEmpty()) {
+        if (s.sans.isEmpty()) {
             Text("No moves yet.", style = CmType.Lead)
         } else {
-            Column(Modifier.height(260.dp).verticalScroll(rememberScrollState())) {
-                sans.chunked(2).forEachIndexed { i, pair ->
-                    Row(Modifier.fillMaxWidth().padding(vertical = 3.dp)) {
-                        Text("${i + 1}.", style = TextStyle12Mono.copy(fontSize = 14.sp, color = CmColors.Dim), modifier = Modifier.width(44.dp))
-                        Text(pair[0], style = TextStyle12Mono.copy(fontSize = 14.sp, color = CmColors.Text), modifier = Modifier.weight(1f))
-                        Text(pair.getOrElse(1) { "" }, style = TextStyle12Mono.copy(fontSize = 14.sp, color = CmColors.Text), modifier = Modifier.weight(1f))
+            Column(Modifier.heightIn(max = 220.dp).verticalScroll(rememberScrollState())) {
+                s.sans.indices.chunked(2).forEachIndexed { number, pair ->
+                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                        Text("${number + 1}.", style = TextStyle12Mono.copy(fontSize = 14.sp, color = CmColors.Dim), modifier = Modifier.width(36.dp))
+                        repeat(2) { column ->
+                            val ply = pair.getOrNull(column)
+                            Box(
+                                Modifier
+                                    .weight(1f)
+                                    .height(34.dp)
+                                    .clip(RoundedCornerShape(8.dp))
+                                    .background(if (ply != null && ply == selected) CmColors.Fill else Color.Transparent)
+                                    .then(if (ply != null) Modifier.clickable(role = Role.Button) { selected = ply } else Modifier)
+                                    .padding(horizontal = 8.dp),
+                                contentAlignment = Alignment.CenterStart,
+                            ) {
+                                Text(ply?.let { s.sans[it] }.orEmpty(), style = TextStyle12Mono.copy(fontSize = 14.sp, color = CmColors.Text))
+                            }
+                        }
                     }
                 }
             }
+            val move = selected?.takeIf { it < s.game.plyCount }
+            val point = move?.let { s.game.branchPoint(it, s.playerSide) }
+            if (move != null && point != null && s.game.canBranchAt(point, s.outcome != null)) {
+                val name = "${move / 2 + 1}${if (move % 2 == 0) "." else "…"} ${s.sans[move]}"
+                PrimaryButton(if (point == move) "Play differently from $name" else "Play on from $name", { onPlayFrom(point) })
+            } else {
+                Text(
+                    if (move == null) "Tap a move to play it differently." else "There’s nothing to play from there.",
+                    style = CmType.Small,
+                )
+            }
+        }
+        if (s.versions.size > 1) {
+            Text("Versions", style = CmType.Strong.copy(fontSize = 13.sp, color = CmColors.Dim))
+            Column(Modifier.heightIn(max = 160.dp).verticalScroll(rememberScrollState())) {
+                s.versions.forEach { v -> VersionRow(v, current = v.id == s.gameId) { onOpenVersion(v) } }
+            }
         }
         TextAction("Close", onClose, Modifier.fillMaxWidth())
+    }
+}
+
+@Composable
+private fun VersionRow(v: GameRecord, current: Boolean, onClick: () -> Unit) {
+    val moves = (v.moves.size + 1) / 2
+    val state = when (v.outcome) {
+        Outcome.WIN -> "you won"
+        Outcome.LOSS -> "you lost"
+        Outcome.DRAW -> "draw"
+        null -> "in progress"
+    }
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .height(44.dp)
+            .clip(RoundedCornerShape(10.dp))
+            .background(if (current) CmColors.Fill else Color.Transparent)
+            .then(if (current) Modifier else Modifier.clickable(role = Role.Button, onClick = onClick))
+            .padding(horizontal = 10.dp)
+            .semantics(mergeDescendants = true) {},
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(v.versionLabel, style = CmType.Strong.copy(fontSize = 14.sp), modifier = Modifier.weight(1f))
+        Text(if (current) "on the board" else "$moves move${if (moves == 1) "" else "s"} · $state", style = CmType.Small)
     }
 }
 
@@ -526,6 +606,7 @@ private fun GameOver(
     onNewOpponent: () -> Unit,
     onHome: () -> Unit,
     onReview: () -> Unit,
+    onEarlier: () -> Unit,
 ) {
     val o = s.outcome ?: return
     val title = when (o.forPlayer) {
@@ -605,6 +686,7 @@ private fun GameOver(
                 LineButton("Rematch", onRematch, Modifier.weight(1f).height(50.dp), tone = CmColors.Text)
                 LineButton("New opponent", onNewOpponent, Modifier.weight(1f).height(50.dp), tone = CmColors.Text)
             }
+            TextAction("Play from an earlier move", onEarlier, Modifier.fillMaxWidth())
             TextAction("Home", onHome, Modifier.fillMaxWidth())
         }
     }

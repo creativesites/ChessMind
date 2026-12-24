@@ -157,7 +157,7 @@ private fun GameRow(g: GameRecord, accuracy: Int?, onClick: () -> Unit) {
         !g.isFinished -> "in progress"
         accuracy != null -> "$accuracy% accuracy"
         else -> "AI · coached"
-    }
+    }.let { if (g.isBranch) "${g.versionLabel.lowercase()} · $it" else it }
     val sub = "${relativeDay(g.updatedAt)} · $moves move${if (moves == 1) "" else "s"} · $tail"
     Row(
         Modifier

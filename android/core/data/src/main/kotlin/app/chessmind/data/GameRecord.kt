@@ -2,6 +2,7 @@ package app.chessmind.data
 
 import app.chessmind.chess.Game
 import app.chessmind.chess.GameResult
+import app.chessmind.chess.GameStatus
 import app.chessmind.chess.Position
 import app.chessmind.chess.Side
 import kotlinx.serialization.Serializable
@@ -55,7 +56,36 @@ data class GameRecord(
     val thinkThroughs: Int = 0,
     /** Bot config version, so results can be tied to the strength that produced them (calibration, §7). */
     val botVersion: Int = 0,
+    /** Versions ("play differently"): the game the family started from, the one this split off, and the moves they share. */
+    val rootId: String? = null,
+    val parentId: String? = null,
+    val branchPly: Int? = null,
 ) {
+    /** A replay from an earlier position. It is for learning, so it doesn't count in the player's results. */
+    val isBranch: Boolean get() = parentId != null
+
+    /** The same for a game and every version of it. */
+    val familyId: String get() = rootId ?: id
+
+    val versionLabel: String get() = branchPly?.let { "Version from move ${it / 2 + 1}" } ?: "Original"
+
+    /** A new version that shares the first [ply] moves and goes on from there, without a clock. This game is kept. */
+    fun branch(newId: String, ply: Int, now: Long): GameRecord = GameRecord(
+        id = newId,
+        opponentId = opponentId,
+        playerSide = playerSide,
+        startedAt = now,
+        updatedAt = now,
+        startFen = startFen,
+        moves = moves.take(ply),
+        coached = coached,
+        coachLevel = coachLevel,
+        botVersion = botVersion,
+        rootId = familyId,
+        parentId = id,
+        branchPly = ply,
+    )
+
     val isFinished: Boolean get() = result != null
     val side: Side get() = if (playerSide == "b") Side.BLACK else Side.WHITE
 
@@ -74,3 +104,10 @@ data class GameRecord(
 
     enum class Outcome { WIN, LOSS, DRAW }
 }
+
+/** Whether a new version can start after [ply] moves: an earlier position (or a finished game's) with a move left to play. */
+fun Game.canBranchAt(ply: Int, finished: Boolean): Boolean =
+    ply in 0..plyCount && (finished || ply < plyCount) && undo(plyCount - ply).status == GameStatus.Ongoing
+
+/** Where "play from here" picks up for the move at [index]: before the player's own move, after the opponent's. */
+fun Game.branchPoint(index: Int, player: Side): Int = if (positionAt(index).sideToMove == player) index else index + 1

@@ -30,6 +30,7 @@ import app.chessmind.chess.coach.Threats
 import app.chessmind.chess.bot.BotPolicy
 import app.chessmind.chess.bot.SearchLimits
 import app.chessmind.data.GameRecord
+import app.chessmind.data.canBranchAt
 import app.chessmind.data.GameRecord.Outcome
 import app.chessmind.data.GameRepository
 import app.chessmind.data.Termination
@@ -175,6 +176,9 @@ data class MatchUiState(
     val engineProblem: String? = null,
     /** The opening the game is in, once it has a name. */
     val opening: String? = null,
+    /** The saved id of the game on the board, and every version of it (oldest first). */
+    val gameId: String = "",
+    val versions: List<GameRecord> = emptyList(),
     val message: Message? = null,
     val prefs: UserPreferences = UserPreferences(),
 ) {
@@ -259,6 +263,9 @@ class MatchViewModel @Inject constructor(
     /** The side that made the last move, if that move was a mistake. */
     private var erred: Side? = null
 
+    /** The saved game being continued, for its place among the versions. */
+    private var origin: GameRecord? = null
+
     private class BotMove(val before: Game, val move: Move, val candidates: List<Candidate>)
 
     init {
@@ -280,6 +287,7 @@ class MatchViewModel @Inject constructor(
         }
         val game = saved?.let { runCatching { it.toGame() }.getOrNull() } ?: Game()
         gameId = saved?.id ?: env.newId()
+        origin = saved
         startedAt = saved?.startedAt ?: env.wallMs()
         val baseMs = tc.baseMinutes * 60_000L
         _state.value = MatchUiState(
@@ -303,16 +311,63 @@ class MatchViewModel @Inject constructor(
             playedAnyway = saved?.playedAnyway ?: 0,
             thinkThroughs = saved?.thinkThroughs ?: 0,
             prefs = prefs,
+            gameId = gameId,
         )
         if (saved == null) delay(VERSUS_MS)
         runCatching { engine.newGame() }
         _state.update { it.copy(phase = MatchPhase.PLAYING) }
         persist()
+        refreshVersions()
         startClock()
         if (_state.value.game.sideToMove != side) requestBotMove() else onPlayersTurn()
     }
 
     fun rematch() {
+        reset()
+        viewModelScope.launch { start(resume = null) }
+    }
+
+    // ---- Versions ---------------------------------------------------------------------------------------------------
+
+    /** Starts a new version after [ply] moves and plays on from there. The game as it stands is kept. */
+    fun playFrom(ply: Int) {
+        val s = _state.value
+        if (gameId.isEmpty() || !s.game.canBranchAt(ply, s.outcome != null)) return
+        tick()
+        val original = record()
+        val branch = original.branch(env.newId(), ply, env.wallMs())
+        reset()
+        viewModelScope.launch {
+            games.save(original)
+            games.save(branch)
+            start(resume = branch.id)
+            say("New version from move ${ply / 2 + 1}. The other one is kept.")
+        }
+    }
+
+    /** Goes back to another unfinished version. */
+    fun openVersion(id: String) {
+        val s = _state.value
+        if (id == gameId || s.versions.none { it.id == id && !it.isFinished }) return
+        tick()
+        val current = record().takeIf { s.game.moves.isNotEmpty() }
+        reset()
+        viewModelScope.launch {
+            current?.let { games.save(it) }
+            start(resume = id)
+        }
+    }
+
+    private fun refreshVersions() {
+        viewModelScope.launch {
+            val all = games.games.first()
+            val family = all.firstOrNull { it.id == gameId }?.familyId ?: return@launch
+            val versions = all.filter { it.familyId == family }.sortedBy { it.startedAt }
+            _state.update { it.copy(versions = versions) }
+        }
+    }
+
+    private fun reset() {
         stopJobs()
         lastDrawOfferPly = -100
         prefetch = null
@@ -328,7 +383,6 @@ class MatchViewModel @Inject constructor(
         lastTalkPly = -100
         botMove = null
         erred = null
-        viewModelScope.launch { start(resume = null) }
     }
 
     override fun onCleared() {
@@ -1205,7 +1259,13 @@ class MatchViewModel @Inject constructor(
         val s = _state.value
         // A game nobody has moved in yet isn't worth keeping.
         if (gameId.isEmpty() || (s.game.moves.isEmpty() && s.outcome == null)) return
-        val record = GameRecord(
+        val record = record()
+        viewModelScope.launch { runCatching { games.save(record) } }
+    }
+
+    private fun record(): GameRecord {
+        val s = _state.value
+        return GameRecord(
             id = gameId,
             opponentId = opponent.id,
             playerSide = if (s.playerSide == Side.WHITE) "w" else "b",
@@ -1228,8 +1288,10 @@ class MatchViewModel @Inject constructor(
             playedAnyway = s.playedAnyway,
             thinkThroughs = s.thinkThroughs,
             botVersion = bot.version,
+            rootId = origin?.rootId,
+            parentId = origin?.parentId,
+            branchPly = origin?.branchPly,
         )
-        viewModelScope.launch { runCatching { games.save(record) } }
     }
 
     internal companion object {

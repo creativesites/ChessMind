@@ -10,7 +10,6 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
-import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -23,7 +22,6 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
@@ -34,8 +32,6 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -43,7 +39,6 @@ import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.graphics.ColorMatrix
-import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.res.painterResource
@@ -65,12 +60,12 @@ import app.chessmind.designsystem.CmIcons
 import app.chessmind.designsystem.CmImages
 import app.chessmind.designsystem.CmType
 import app.chessmind.designsystem.CoachButton
+import app.chessmind.designsystem.CoachFigure
 import app.chessmind.designsystem.CoachMood
 import app.chessmind.designsystem.GlassIconButton
 import app.chessmind.designsystem.LineButton
 import app.chessmind.designsystem.TextAction
 import app.chessmind.model.CoachPersona
-import kotlinx.coroutines.delay
 
 // ---- Top bar -----------------------------------------------------------------------------------------------------------
 
@@ -253,58 +248,13 @@ internal fun CoachRow(
         horizontalArrangement = Arrangement.spacedBy(8.dp),
     ) {
         CoachFigure(
-            persona = persona,
             mood = panel?.mood ?: if (thinking) CoachMood.THINKING else CoachMood.CALM,
             speech = panel?.text,
+            persona = persona,
             onClick = onAsk,
         )
         if (panel != null) CoachBubble(persona, panel, onAct, Modifier.weight(1f))
     }
-}
-
-/** The owl, from pre-rendered frames: it breathes, blinks, mouths a new remark and wears the mood of it. */
-@Composable
-private fun CoachFigure(persona: CoachPersona, mood: CoachMood, speech: String?, onClick: () -> Unit) {
-    var blinking by remember { mutableStateOf(false) }
-    var talking by remember { mutableStateOf(false) }
-    LaunchedEffect(persona) {
-        while (true) {
-            delay(3_600)
-            blinking = true
-            delay(130)
-            blinking = false
-        }
-    }
-    LaunchedEffect(speech) {
-        if (speech != null) {
-            repeat((speech.length / 16).coerceIn(3, 9)) {
-                talking = true
-                delay(140)
-                talking = false
-                delay(110)
-            }
-        }
-        talking = false
-    }
-    val breath by rememberInfiniteTransition(label = "breath")
-        .animateFloat(1f, 1.015f, infiniteRepeatable(tween(2_400), RepeatMode.Reverse), label = "breath")
-    val frame = when {
-        talking -> CoachMood.TALK
-        blinking -> CoachMood.BLINK
-        else -> mood
-    }
-    Image(
-        painterResource(CmImages.coach(persona, frame)), null,
-        contentScale = ContentScale.Fit,
-        modifier = Modifier
-            .size(width = 88.dp, height = 108.dp)
-            .graphicsLayer {
-                scaleY = breath
-                transformOrigin = androidx.compose.ui.graphics.TransformOrigin(0.5f, 1f)
-            }
-            .clickable(remember { MutableInteractionSource() }, indication = null, role = Role.Button, onClick = onClick)
-            .semantics { contentDescription = "Ask ${persona.label}" },
-    )
 }
 
 @Composable

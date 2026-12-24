@@ -71,6 +71,16 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import kotlinx.coroutines.delay
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.TransformOrigin
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.RepeatMode
 
 // ------------------------------------------------------------------ surfaces
 
@@ -589,4 +599,66 @@ fun PersonaPicker(selected: CoachPersona, onSelect: (CoachPersona) -> Unit, modi
         }
         Text(selected.summary, style = CmType.Small)
     }
+}
+
+/**
+ * The owl, from pre-rendered frames: it breathes, blinks, mouths a new remark ([speech]) and wears its [mood].
+ * [onClick], when given, is what tapping the owl asks.
+ */
+@Composable
+fun CoachFigure(
+    mood: CoachMood,
+    speech: String?,
+    modifier: Modifier = Modifier,
+    persona: CoachPersona = LocalCoachPersona.current,
+    size: Dp = 108.dp,
+    onClick: (() -> Unit)? = null,
+) {
+    var blinking by remember { mutableStateOf(false) }
+    var talking by remember { mutableStateOf(false) }
+    LaunchedEffect(persona) {
+        while (true) {
+            delay(3_600)
+            blinking = true
+            delay(130)
+            blinking = false
+        }
+    }
+    LaunchedEffect(speech) {
+        if (speech != null) {
+            repeat((speech.length / 16).coerceIn(3, 9)) {
+                talking = true
+                delay(140)
+                talking = false
+                delay(110)
+            }
+        }
+        talking = false
+    }
+    val breath by rememberInfiniteTransition(label = "breath")
+        .animateFloat(1f, 1.015f, infiniteRepeatable(tween(2_400), RepeatMode.Reverse), label = "breath")
+    val frame = when {
+        talking -> CoachMood.TALK
+        blinking -> CoachMood.BLINK
+        else -> mood
+    }
+    val tap = if (onClick == null) {
+        Modifier
+    } else {
+        Modifier
+            .clickable(remember { MutableInteractionSource() }, indication = null, role = Role.Button, onClick = onClick)
+            .semantics { contentDescription = "Ask ${persona.label}" }
+    }
+    Image(
+        painterResource(CmImages.coach(persona, frame)), null,
+        contentScale = ContentScale.Fit,
+        modifier = modifier
+            // The frames are 360 by 440.
+            .size(width = size * (360f / 440f), height = size)
+            .graphicsLayer {
+                scaleY = breath
+                transformOrigin = TransformOrigin(0.5f, 1f)
+            }
+            .then(tap),
+    )
 }

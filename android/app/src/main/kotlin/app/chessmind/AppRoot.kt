@@ -167,7 +167,12 @@ private fun MainShell() {
             }
             composable<ProgressRoute> { ProgressScreen(onBack = { nav.popBackStack() }) }
             composable<ThinkRoute> { ThinkScreen(onBack = { nav.popBackStack() }) }
-            composable<ReviewRoute> { ReviewScreen(onBack = { if (!nav.popBackStack()) tab(GamesRoute) }) }
+            composable<ReviewRoute> {
+                ReviewScreen(
+                    onBack = { if (!nav.popBackStack()) tab(GamesRoute) },
+                    onPlayFrom = { opponentId, gameId -> nav.navigate(MatchRoute.resume(opponentId, gameId)) },
+                )
+            }
             composable<SettingsRoute> {
                 SettingsScreen(onBack = { nav.popBackStack() }, appVersion = BuildConfig.VERSION_NAME)
             }

@@ -78,6 +78,9 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 import java.io.File
+import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.onNodeWithContentDescription
 import app.chessmind.chess.Move
 import app.chessmind.chess.bot.Candidate
 import app.chessmind.chess.review.GameReviewer
@@ -230,6 +233,19 @@ class ScreenRenderTest {
     @Test fun g9Remark() = match("g9_remark", remarkState(CoachPersona.VEX))
     @Test fun g9RemarkLight() = match("g9_remark_light", remarkState(CoachPersona.PIP), dark = false)
     @Test fun g1MatchLight() = match("g1_match_light", matchState(), dark = false)
+
+    @Test fun g10MovesAndVersions() {
+        val original = record("g", "marco", 1, null, null, 12)
+        val s = matchState().copy(gameId = "g", versions = listOf(original, original.branch("v", 6, 2).copy(moves = original.moves.take(9))))
+        compose.setContent { ChessMindTheme { MatchContent(s, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}) } }
+        compose.onNodeWithContentDescription("Moves").performClick()
+        compose.onNodeWithText("Bc4").performClick()
+        compose.mainClock.advanceTimeBy(500)
+        compose.onNodeWithText("Play differently from 3. Bc4").assertExists()
+        val bitmap = compose.onRoot().captureToImage().asAndroidBitmap()
+        File("build/screens").mkdirs()
+        File("build/screens/g10_versions.png").outputStream().use { bitmap.compress(Bitmap.CompressFormat.PNG, 100, it) }
+    }
 
     // ---- Think Before You Move ----
 

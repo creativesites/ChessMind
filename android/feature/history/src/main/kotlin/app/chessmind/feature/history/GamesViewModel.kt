@@ -37,7 +37,8 @@ data class GamesUiState(
     val accuracy: Map<String, Int> = emptyMap(),
 ) {
     val shown: List<GameRecord> get() = all.filter(filter::matches)
-    val finished: List<GameRecord> get() = all.filter { it.isFinished }
+    /** Versions replayed from an earlier move don't count as results. */
+    val finished: List<GameRecord> get() = all.filter { it.isFinished && !it.isBranch }
     val wins: Int get() = finished.count { it.outcome == Outcome.WIN }
     val draws: Int get() = finished.count { it.outcome == Outcome.DRAW }
     val losses: Int get() = finished.count { it.outcome == Outcome.LOSS }

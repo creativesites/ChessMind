@@ -60,7 +60,7 @@ class CoachingFlowTest {
             override fun elapsedMs() = testScheduler.currentTime
             override fun wallMs() = 1_700_000_000_000 + testScheduler.currentTime
             override fun random() = Random(7)
-            override fun newId() = "unused"
+            override fun newId() = "version"
         }
         val args = mapOf<String, Any?>("opponentId" to "marco", "baseMinutes" to 0, "incrementSeconds" to 0, "side" to "WHITE", "resumeId" to "g")
         return MatchViewModel(SavedStateHandle(args), engine, games, prefs, FakeAuthRepository(), env, ai).also { runCurrent() }
@@ -354,6 +354,42 @@ class CoachingFlowTest {
         // The player can always close it sooner.
         vm.onCoach(CoachAct.DISMISS)
         assertTrue(vm.state.value.coach?.kicker != first.kicker)
+    }
+
+
+    @Test
+    fun `playing differently saves a new version and keeps the original`() = runTest(main.dispatcher) {
+        italianLines()
+        val vm = vm(italianFen, "GUIDED")
+        play(vm, "Re1")
+        advanceTimeBy(8_000)
+        runCurrent()
+        val original = games.saved.value.getValue("g")
+        assertEquals(2, original.moves.size)
+
+        vm.playFrom(0)
+        advanceTimeBy(100)
+        runCurrent()
+
+        val s = vm.state.value
+        assertEquals("version", s.gameId)
+        assertEquals(0, s.game.plyCount)
+        assertTrue(s.isPlayersTurn)
+        assertEquals(listOf("g", "version"), s.versions.map { it.id })
+        assertEquals(original.moves, games.saved.value.getValue("g").moves)
+        assertEquals("g", games.saved.value.getValue("version").parentId)
+
+        // Its own moves are saved under it, and it keeps its place among the versions.
+        play(vm, "h3")
+        advanceTimeBy(8_000)
+        runCurrent()
+        assertEquals("g", games.saved.value.getValue("version").rootId)
+
+        vm.openVersion("g")
+        advanceTimeBy(100)
+        runCurrent()
+        assertEquals("g", vm.state.value.gameId)
+        assertEquals(2, vm.state.value.game.plyCount)
     }
 
 }
