@@ -86,7 +86,7 @@ internal object PreferencesMapper {
         seedRating = p[SEED],
         coachLevel = p[COACH].enumOrNull<CoachLevel>() ?: defaults.coachLevel,
         boardStyle = p[STYLE].enumOrNull<BoardStyle>() ?: defaults.boardStyle,
-        boardTheme = p[THEME].enumOrNull<BoardTheme>() ?: defaults.boardTheme,
+        boardTheme = p[THEME].enumOrNull<BoardTheme>() ?: BoardTheme.renamed(p[THEME]) ?: defaults.boardTheme,
         showCoordinates = p[COORDS] ?: defaults.showCoordinates,
         showLegalMoves = p[LEGAL] ?: defaults.showLegalMoves,
         confirmMoves = p[CONFIRM] ?: defaults.confirmMoves,

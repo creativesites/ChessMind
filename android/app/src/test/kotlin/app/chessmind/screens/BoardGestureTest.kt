@@ -78,12 +78,11 @@ class BoardGestureTest {
         }
     }
 
-    /** Centre of a square on the framed board: the grid sits inside a frame of 5% of the board's width. */
+    /** Centre of a square: the grid fills the board edge to edge. */
     private fun center(square: String, width: Float): Offset {
         val sq = Squares.parse(square)
-        val margin = width * 0.05f
-        val cell = (width - 2 * margin) / 8
-        return Offset(margin + (Squares.file(sq) + 0.5f) * cell, margin + (7 - Squares.rank(sq) + 0.5f) * cell)
+        val cell = width / 8
+        return Offset((Squares.file(sq) + 0.5f) * cell, (7 - Squares.rank(sq) + 0.5f) * cell)
     }
 
     private fun snapshot(name: String) {

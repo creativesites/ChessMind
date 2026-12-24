@@ -97,7 +97,7 @@ class ScreenRenderTest {
     private val auth = FakeAuthRepository().apply { setUser(userFor("dana@example.com", verified = false)) }
 
     private fun render(name: String, ms: Long = 1_000, content: @Composable () -> Unit) {
-        compose.setContent { ChessMindTheme(content) }
+        compose.setContent { ChessMindTheme(content = content) }
         compose.mainClock.advanceTimeBy(ms)
         val bitmap = compose.onRoot().captureToImage().asAndroidBitmap()
         val dir = File("build/screens").apply { mkdirs() }

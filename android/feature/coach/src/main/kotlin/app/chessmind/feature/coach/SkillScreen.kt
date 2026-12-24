@@ -176,7 +176,6 @@ private fun MomentTile(m: SkillMoment, onClick: () -> Unit) {
                     marks = marks,
                     arrows = arrows,
                     showCoordinates = false,
-                    framed = false,
                     modifier = Modifier.fillMaxWidth(),
                 )
             }

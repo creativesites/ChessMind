@@ -16,11 +16,21 @@ enum class BoardStyle(val label: String, val summary: String) {
  * its lighting brightens the squares a lot, and ivory pieces disappeared on the flat theme's light squares.
  */
 enum class BoardTheme(val label: String, val light: Long, val dark: Long, val light3d: Long, val dark3d: Long) {
-    FOREST("Forest", 0xFFD9CBB0, 0xFF2C5446, 0xFF7A6646, 0xFF2A4F42),
-    WALNUT("Walnut", 0xFFE6CFA8, 0xFF7B5536, 0xFF946843, 0xFF4E2E19),
-    SLATE("Slate", 0xFFCFD5DD, 0xFF3F4C5E, 0xFF5E6A7C, 0xFF242D3A),
-    MIDNIGHT("Midnight", 0xFFB9C2D2, 0xFF2E3A52, 0xFF4E5B72, 0xFF161D2B),
-    MARBLE("Marble", 0xFFDAD5CD, 0xFF76716B, 0xFF5D5852, 0xFF2A292D),
+    SAGE("Sage", 0xFFE9EBDF, 0xFF7C9171, 0xFF7C7F6B, 0xFF384733),
+    GRAPHITE("Graphite", 0xFFE6E6E9, 0xFF8B8E96, 0xFF65676E, 0xFF2B2D33),
+    WALNUT("Walnut", 0xFFEEE0CA, 0xFFAB8865, 0xFF946843, 0xFF4E2E19),
+    OCEAN("Ocean", 0xFFE1E8EE, 0xFF7E97AD, 0xFF5C6E80, 0xFF26384A),
+    ;
+
+    companion object {
+        /** The theme that replaced one an earlier version saved under [name], if it did. */
+        fun renamed(name: String?): BoardTheme? = when (name) {
+            "FOREST" -> SAGE
+            "SLATE", "MARBLE" -> GRAPHITE
+            "MIDNIGHT" -> OCEAN
+            else -> null
+        }
+    }
 }
 
 /** The 3D set's materials. Colours are RGB. */
@@ -81,7 +91,7 @@ data class UserPreferences(
     val seedRating: Int? = null,
     val coachLevel: CoachLevel = CoachLevel.GUIDED,
     val boardStyle: BoardStyle = BoardStyle.THREE_D,
-    val boardTheme: BoardTheme = BoardTheme.FOREST,
+    val boardTheme: BoardTheme = BoardTheme.SAGE,
     val showCoordinates: Boolean = true,
     val showLegalMoves: Boolean = true,
     val confirmMoves: Boolean = false,

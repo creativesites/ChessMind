@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Original ChessMind piece art, generated from docs/design/prototype-v5/js/pieces.js. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="48dp"
+    android:height="48dp"
+    android:viewportWidth="100"
+    android:viewportHeight="100">
+    <path android:pathData="M31 80 C31 67 41 61 47 53 C49.5 50 50.5 47 49.5 45 C45 49 40 50.5 36 50.5 C33 51 31.5 55 28 55.5 C22.5 56 18.5 50 20.5 45 C25 39 31 31 36.5 24.5 C39 21.5 40.5 17.5 40 11.5 C45 13 49 16.5 51 20 C53.5 16 57 13.5 61 12.5 C61.5 16 61.5 19 62 21.5 C73 27.5 77.5 40 76.5 54 C75.6 66 70 71 71 80 Z" android:fillColor="#fbfaf8" />
+    <group>
+        <clip-path android:pathData="M31 80 C31 67 41 61 47 53 C49.5 50 50.5 47 49.5 45 C45 49 40 50.5 36 50.5 C33 51 31.5 55 28 55.5 C22.5 56 18.5 50 20.5 45 C25 39 31 31 36.5 24.5 C39 21.5 40.5 17.5 40 11.5 C45 13 49 16.5 51 20 C53.5 16 57 13.5 61 12.5 C61.5 16 61.5 19 62 21.5 C73 27.5 77.5 40 76.5 54 C75.6 66 70 71 71 80 Z" />
+        <path android:pathData="M54,0H100V100H54Z" android:fillColor="#dedbd5" />
+    </group>
+    <path android:pathData="M31 80 C31 67 41 61 47 53 C49.5 50 50.5 47 49.5 45 C45 49 40 50.5 36 50.5 C33 51 31.5 55 28 55.5 C22.5 56 18.5 50 20.5 45 C25 39 31 31 36.5 24.5 C39 21.5 40.5 17.5 40 11.5 C45 13 49 16.5 51 20 C53.5 16 57 13.5 61 12.5 C61.5 16 61.5 19 62 21.5 C73 27.5 77.5 40 76.5 54 C75.6 66 70 71 71 80 Z" android:strokeColor="#3a3a3f" android:strokeWidth="2.6" android:strokeLineJoin="round" />
+    <path android:pathData="M25 80 H75 C78.3 80 80 82 80 85 V87 C80 89.8 78.6 91 76 91 H24 C21.4 91 20 89.8 20 87 V85 C20 82 21.7 80 25 80 Z" android:fillColor="#fbfaf8" />
+    <group>
+        <clip-path android:pathData="M25 80 H75 C78.3 80 80 82 80 85 V87 C80 89.8 78.6 91 76 91 H24 C21.4 91 20 89.8 20 87 V85 C20 82 21.7 80 25 80 Z" />
+        <path android:pathData="M54,0H100V100H54Z" android:fillColor="#dedbd5" />
+    </group>
+    <path android:pathData="M25 80 H75 C78.3 80 80 82 80 85 V87 C80 89.8 78.6 91 76 91 H24 C21.4 91 20 89.8 20 87 V85 C20 82 21.7 80 25 80 Z" android:strokeColor="#3a3a3f" android:strokeWidth="2.6" android:strokeLineJoin="round" />
+    <path android:pathData="M62 25 C69 36 70 50 64 61" android:strokeColor="#3a3a3f" android:strokeWidth="2.6" android:strokeLineCap="round" />
+    <path android:pathData="M37.5 31.5 a3 3 0 1 0 6 0 a3 3 0 1 0 -6 0 Z" android:fillColor="#3a3a3f" />
+    <path android:pathData="M23.8 48.5 a1.7 1.7 0 1 0 3.4 0 a1.7 1.7 0 1 0 -3.4 0 Z" android:fillColor="#3a3a3f" />
+</vector>

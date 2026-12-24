@@ -42,7 +42,7 @@ class DataStoreUserPreferencesRepositoryTest {
         val repo = DataStoreUserPreferencesRepository(store())
         val wanted = UserPreferences(
             onboardingComplete = true, experience = Experience.ONLINE, seedRating = 1140,
-            coachLevel = CoachLevel.DIRECT, boardStyle = BoardStyle.TWO_D, boardTheme = BoardTheme.SLATE,
+            coachLevel = CoachLevel.DIRECT, boardStyle = BoardStyle.TWO_D, boardTheme = BoardTheme.OCEAN,
             showCoordinates = false, showLegalMoves = false, confirmMoves = true, cloudExplanations = false,
             haptics = false, motion = MotionProfile.RELAXED, pieceSet = PieceSet.WOOD, camera = CameraView(1.1f, -0.5f, 1.3f),
             appearance = Appearance.LIGHT, persona = CoachPersona.VEX,
@@ -58,6 +58,13 @@ class DataStoreUserPreferencesRepositoryTest {
         val store = store()
         store.edit { it[stringPreferencesKey("coach_level")] = "SHOUTY" }
         assertEquals(CoachLevel.GUIDED, DataStoreUserPreferencesRepository(store).preferences.first().coachLevel)
+    }
+
+    @Test
+    fun retiredBoardThemesKeepTheirColourFamily() = runTest(UnconfinedTestDispatcher()) {
+        val store = store()
+        store.edit { it[stringPreferencesKey("board_theme")] = "MIDNIGHT" }
+        assertEquals(BoardTheme.OCEAN, DataStoreUserPreferencesRepository(store).preferences.first().boardTheme)
     }
 
     @Test

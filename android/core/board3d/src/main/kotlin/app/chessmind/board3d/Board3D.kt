@@ -144,7 +144,7 @@ object FilamentStageFactory : StageFactory {
 fun Board3D(
     position: Position,
     modifier: Modifier = Modifier,
-    theme: BoardTheme = BoardTheme.FOREST,
+    theme: BoardTheme = BoardTheme.SAGE,
     orientation: Side = Side.WHITE,
     marks: List<SquareMark> = emptyList(),
     arrows: List<BoardArrow> = emptyList(),
@@ -729,7 +729,7 @@ private fun DrawScope.drawArrow(a: BoardArrow, camera: StageCamera) {
 private fun Coordinates(camera: StageCamera, orientation: Side) {
     val white = orientation == Side.WHITE
     val size = (camera.cellPx(Squares.parse("d1")) * 0.2f).let { with(LocalDensity.current) { it.toDp().value } }.coerceIn(8f, 12f)
-    val style = CmType.Label.copy(fontSize = size.sp, fontWeight = FontWeight.SemiBold, color = Color(0xE6D6B26C))
+    val style = CmType.Label.copy(fontSize = size.sp, fontWeight = FontWeight.SemiBold, color = Color(0xCCD6D6DA))
     val near = if (white) 4.33 else -4.33
     for (i in 0 until 8) {
         val (fx, _) = ChessSet.squareCentre(i, 0)

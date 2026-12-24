@@ -240,7 +240,7 @@ private fun ColumnScope.BoardStep(style: BoardStyle, onChoose: (BoardStyle) -> U
                     if (b == BoardStyle.THREE_D) {
                         Image(painterResource(CmImages.boardPreview3d), null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
                     } else {
-                        Board2D(Position.START, showCoordinates = false, framed = false, modifier = Modifier.fillMaxSize())
+                        Board2D(Position.START, showCoordinates = false, modifier = Modifier.fillMaxSize())
                     }
                 }
                 Text(b.label, style = CmType.Strong)

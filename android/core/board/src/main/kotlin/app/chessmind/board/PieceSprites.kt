@@ -2,7 +2,6 @@ package app.chessmind.board
 
 import android.content.res.Resources
 import android.graphics.Bitmap
-import android.graphics.BitmapFactory
 import android.graphics.BlurMaskFilter
 import android.graphics.Canvas
 import android.graphics.Paint
@@ -51,15 +50,22 @@ internal class PieceSprites private constructor(
 
         private fun build(resources: Resources, cell: Int): PieceSprites {
             val pieces = Side.entries.flatMap { side -> PieceType.entries.map { Piece.of(side, it) } }.sortedBy(::index)
-            val sources = pieces.map { p ->
-                BitmapFactory.decodeResource(resources, CmImages.piece(pieceKey(p.side, p.fenChar)), BitmapFactory.Options().apply { inScaled = false })
-            }
+            // The artwork is vector: draw it once, large, and scale down to each sprite's size.
+            val sources = pieces.map { p -> rasterise(resources, CmImages.piece(pieceKey(p.side, p.fenChar)), (cell * LIFT_SCALE).roundToInt()) }
             val c = cell.toFloat()
             val rest = sources.map { bake(it, cell, 1f, Shadow(c * 0.05f, c * 0.05f, 0.35f), null) }
             val lifted = sources.map { bake(it, cell, LIFT_SCALE, Shadow(c * 0.22f, c * 0.15f, 0.45f), null) }
             val held = sources.map { bake(it, cell, LIFT_SCALE, Shadow(c * 0.28f, c * 0.18f, 0.5f), Glow(0xF2FF7D5C.toInt(), c * 0.2f)) }
             sources.forEach(Bitmap::recycle)
             return PieceSprites(rest.toTypedArray(), lifted.toTypedArray(), held.toTypedArray())
+        }
+
+        private fun rasterise(resources: Resources, id: Int, size: Int): Bitmap {
+            val drawable = checkNotNull(resources.getDrawable(id, null)) { "Missing piece artwork" }
+            val bitmap = Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888)
+            drawable.setBounds(0, 0, size, size)
+            drawable.draw(Canvas(bitmap))
+            return bitmap
         }
 
         private class Shadow(val dy: Float, val blur: Float, val alpha: Float)

@@ -52,7 +52,7 @@ class ThemeContrastTest {
                 Glb.Part("frame", b.frame, SetMaterial.FRAME),
                 Glb.Part("light", b.light, SetMaterial.lightSquares(theme.light3d.toInt() and 0xFFFFFF)),
                 Glb.Part("dark", b.dark, SetMaterial.darkSquares(theme.dark3d.toInt() and 0xFFFFFF)),
-                Glb.Part("inlay", b.inlay, SetMaterial.GOLD),
+                Glb.Part("inlay", b.inlay, SetMaterial.METAL),
             )
             for (side in Side.entries) {
                 val body = MeshBuilder()
@@ -65,7 +65,7 @@ class ThemeContrastTest {
                     m.accent?.let { accent.add(it, Transform.at(x, ChessSet.TOP, z)) }
                 }
                 parts += Glb.Part(side.name, body.build(), SetMaterial.body(side, set))
-                parts += Glb.Part(side.name + "Eyes", accent.build(), if (side == Side.WHITE) SetMaterial.OBSIDIAN else SetMaterial.GOLD)
+                parts += Glb.Part(side.name + "Eyes", accent.build(), if (side == Side.WHITE) SetMaterial.OBSIDIAN else SetMaterial.METAL)
             }
             File(out, "${theme.name.lowercase()}_${set.name.lowercase()}.glb").writeBytes(Glb.write(parts))
         }

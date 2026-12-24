@@ -72,7 +72,7 @@ object CmImages {
     val boardPreview3d = R.drawable.board_preview_3d
     val experienceTiles = listOf(R.drawable.tile_pawn, R.drawable.tile_knight, R.drawable.tile_bishop, R.drawable.tile_rook)
 
-    /** 2D piece images (cburnett set, GPLv2+; to be replaced before release, see TECHNICAL_RISKS R-12). Key: "wK", "bN" … */
+    /** The 2D pieces: ChessMind's own flat set, as vector drawables. Key: "wK", "bN" … */
     @DrawableRes
     fun piece(key: String): Int = when (key) {
         "wP" -> R.drawable.piece_wp; "wN" -> R.drawable.piece_wn; "wB" -> R.drawable.piece_wb

@@ -107,7 +107,7 @@ fun SettingsScreen(onBack: () -> Unit, appVersion: String, viewModel: SettingsVi
                                 if (b == BoardStyle.THREE_D) {
                                     Image(painterResource(CmImages.boardPreview3d), null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
                                 } else {
-                                    Board2D(Position.START, theme = p.boardTheme, showCoordinates = false, framed = false, modifier = Modifier.fillMaxSize())
+                                    Board2D(Position.START, theme = p.boardTheme, showCoordinates = false, modifier = Modifier.fillMaxSize())
                                 }
                             }
                         }
@@ -332,8 +332,6 @@ private val LICENCES = listOf(
     "Stockfish 19" to "The chess engine your AI opponents think with. GNU General Public License v3. It runs as a separate " +
         "program on your device. Its complete source code, and how we build it, is available at " +
         "github.com/official-stockfish/Stockfish (tag sf_19) and in the ChessMind repository (core/engine/stockfish).",
-    "Chess piece images (cburnett)" to "By Colin M.L. Burnett, GPLv2 or later. Placeholder art; replaced before release.",
-    "Instrument Serif, Manrope, JetBrains Mono" to "SIL Open Font License 1.1.",
     "AndroidX, Jetpack Compose, Hilt, Firebase SDKs" to "Apache License 2.0.",
     "Kotlin and kotlinx libraries" to "Apache License 2.0.",
 )

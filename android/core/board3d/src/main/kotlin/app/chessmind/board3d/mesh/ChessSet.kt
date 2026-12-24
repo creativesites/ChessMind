@@ -142,7 +142,7 @@ data class SetMaterial(
     companion object {
         val IVORY = SetMaterial("ivory", PieceSet.CLASSIC.white, .34f, clearcoat = 1f, clearcoatRoughness = .14f)
         val OBSIDIAN = SetMaterial("obsidian", 0x121317, .18f, metallic = .05f, clearcoat = 1f, clearcoatRoughness = .06f)
-        val GOLD = SetMaterial("gold", 0xD9B46A, .28f, metallic = 1f)
+        val METAL = SetMaterial("metal", 0xB4B7BD, .3f, metallic = 1f)
         val FRAME = SetMaterial("frame", 0x101116, .32f, metallic = .2f, clearcoat = 1f, clearcoatRoughness = .2f)
         /** A side's body in the player's [PieceSet]: the classic finishes, in that set's colours. */
         fun body(side: Side, set: PieceSet): SetMaterial =
