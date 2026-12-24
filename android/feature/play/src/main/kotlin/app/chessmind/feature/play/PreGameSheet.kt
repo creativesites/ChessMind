@@ -31,10 +31,12 @@ import androidx.compose.ui.unit.sp
 import app.chessmind.designsystem.CmColors
 import app.chessmind.designsystem.CmImages
 import app.chessmind.designsystem.CmType
-import app.chessmind.designsystem.GoldButton
+import app.chessmind.designsystem.PersonaPicker
+import app.chessmind.designsystem.PrimaryButton
 import app.chessmind.designsystem.Segmented
 import app.chessmind.model.BoardStyle
 import app.chessmind.model.CoachLevel
+import app.chessmind.model.CoachPersona
 import app.chessmind.model.MatchMode
 import app.chessmind.model.MatchSetup
 import app.chessmind.model.Opponent
@@ -49,6 +51,8 @@ fun PreGameSheet(
     defaultCoachLevel: CoachLevel,
     boardStyle: BoardStyle,
     onBoardStyle: (BoardStyle) -> Unit,
+    persona: CoachPersona,
+    onPersona: (CoachPersona) -> Unit,
     onStart: (MatchSetup) -> Unit,
     onDismiss: () -> Unit,
 ) {
@@ -59,7 +63,7 @@ fun PreGameSheet(
 
     ModalBottomSheet(
         onDismissRequest = onDismiss,
-        containerColor = CmColors.InkRaised,
+        containerColor = CmColors.Surface,
     ) {
         Column(
             Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal = 20.dp).navigationBarsPadding(),
@@ -82,7 +86,10 @@ fun PreGameSheet(
                 Text("Coach on, takebacks allowed. Doesn’t change your rating.", style = CmType.Small)
             }
             Field("Coach") {
-                Segmented(CoachLevel.entries, coach, { it.label }, { coach = it }, coach = true)
+                PersonaPicker(persona, onPersona)
+            }
+            Field("How much help") {
+                Segmented(CoachLevel.entries, coach, { it.label }, { coach = it })
             }
             Field("Clock") {
                 Segmented(TimeControl.CHOICES.indices.toList(), clock, { TimeControl.CHOICES[it].label }, { clock = it })
@@ -93,9 +100,9 @@ fun PreGameSheet(
             Field("Board") {
                 Segmented(BoardStyle.entries.reversed(), boardStyle, { it.label }, onBoardStyle)
             }
-            note?.let { Text(it, style = CmType.Small.copy(color = CmColors.Gold)) }
+            note?.let { Text(it, style = CmType.Small.copy(color = CmColors.Primary)) }
             Spacer(Modifier.height(2.dp))
-            GoldButton("Start match", {
+            PrimaryButton("Start match", {
                 onStart(MatchSetup(opponent.id, MatchMode.COACHED, coach, TimeControl.CHOICES[clock], side))
             })
             Spacer(Modifier.height(12.dp))

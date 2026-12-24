@@ -59,12 +59,14 @@ import app.chessmind.designsystem.CmToggle
 import app.chessmind.designsystem.CmType
 import app.chessmind.designsystem.GlassCard
 import app.chessmind.designsystem.GlassIconButton
-import app.chessmind.designsystem.GoldButton
+import app.chessmind.designsystem.PrimaryButton
 import app.chessmind.designsystem.LineButton
+import app.chessmind.designsystem.PersonaPicker
 import app.chessmind.designsystem.Pill
 import app.chessmind.designsystem.PillTone
 import app.chessmind.designsystem.Segmented
-import app.chessmind.designsystem.SpotBackground
+import app.chessmind.designsystem.PageBackground
+import app.chessmind.model.Appearance
 import app.chessmind.model.BoardStyle
 import app.chessmind.model.BoardTheme
 import app.chessmind.model.CameraView
@@ -78,7 +80,7 @@ fun SettingsScreen(onBack: () -> Unit, appVersion: String, viewModel: SettingsVi
     var showLicences by remember { mutableStateOf(false) }
     val p = state.prefs
 
-    SpotBackground(spot = CmColors.Gold.copy(alpha = 0.06f)) {
+    PageBackground {
         Column(Modifier.fillMaxSize().statusBarsPadding()) {
             Row(Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
                 GlassIconButton(CmIcons.Back, "Back", onBack)
@@ -90,6 +92,13 @@ fun SettingsScreen(onBack: () -> Unit, appVersion: String, viewModel: SettingsVi
                 verticalArrangement = Arrangement.spacedBy(18.dp),
             ) {
                 Profile(state)
+                Section("Appearance") {
+                    Item("Theme", "Auto follows your phone.") {}
+                    Segmented(
+                        Appearance.entries, p.appearance, { it.label }, { a -> viewModel.update { it.copy(appearance = a) } },
+                        modifier = Modifier.padding(horizontal = 14.dp).padding(bottom = 6.dp),
+                    )
+                }
                 Section("Board") {
                     Item("Board view", "You can also switch from any board.") {}
                     Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.padding(horizontal = 14.dp)) {
@@ -98,7 +107,7 @@ fun SettingsScreen(onBack: () -> Unit, appVersion: String, viewModel: SettingsVi
                                 if (b == BoardStyle.THREE_D) {
                                     Image(painterResource(CmImages.boardPreview3d), null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
                                 } else {
-                                    Board2D(Position.START, theme = p.boardTheme, showCoordinates = false, framed = false, modifier = Modifier.fillMaxSize())
+                                    Board2D(Position.START, theme = p.boardTheme, showCoordinates = false, modifier = Modifier.fillMaxSize())
                                 }
                             }
                         }
@@ -138,10 +147,15 @@ fun SettingsScreen(onBack: () -> Unit, appVersion: String, viewModel: SettingsVi
                     ToggleItem("Haptics", "A light tap as pieces are picked up and land", p.haptics) { v -> viewModel.update { it.copy(haptics = v) } }
                 }
                 Section("Coaching") {
-                    Item("Default coach", "For coached games. Rated and online games stay quiet.") {}
+                    Item("Your coach", "The same advice, said their way.") {}
+                    PersonaPicker(
+                        p.persona, { c -> viewModel.update { it.copy(persona = c) } },
+                        Modifier.padding(horizontal = 14.dp).padding(bottom = 6.dp),
+                    )
+                    Item("How much help", "For coached games. Rated and online games stay quiet.") {}
                     Segmented(
                         CoachLevel.entries, p.coachLevel, { it.label }, { l -> viewModel.update { it.copy(coachLevel = l) } },
-                        coach = true, modifier = Modifier.padding(horizontal = 14.dp).padding(bottom = 6.dp),
+                        modifier = Modifier.padding(horizontal = 14.dp).padding(bottom = 6.dp),
                     )
                     ToggleItem("Richer explanations", "Uses online AI. Off keeps coaching short and on your phone.", p.cloudExplanations) { v ->
                         viewModel.update { it.copy(cloudExplanations = v) }
@@ -171,7 +185,7 @@ private fun Profile(state: SettingsUiState) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
             Image(
                 painterResource(CmImages.player), null, contentScale = ContentScale.Crop,
-                modifier = Modifier.size(64.dp).clip(CircleShape).border(1.5.dp, CmColors.Gold, CircleShape),
+                modifier = Modifier.size(64.dp).clip(CircleShape).border(1.5.dp, CmColors.Primary, CircleShape),
             )
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 Text(state.user?.shownName.orEmpty(), style = CmType.display(32))
@@ -192,7 +206,7 @@ private fun Profile(state: SettingsUiState) {
 @Composable
 private fun Stat(label: String, value: String, modifier: Modifier) {
     Column(
-        modifier.clip(RoundedCornerShape(14.dp)).background(Color.White.copy(alpha = 0.035f)).border(1.dp, CmColors.Line, RoundedCornerShape(14.dp)).padding(10.dp),
+        modifier.clip(RoundedCornerShape(14.dp)).background(CmColors.wash(0.035f)).border(1.dp, CmColors.Line, RoundedCornerShape(14.dp)).padding(10.dp),
     ) {
         Text(label, style = CmType.Label.copy(fontSize = 11.5.sp))
         Text(value, style = CmType.Number.copy(fontSize = 20.sp))
@@ -224,7 +238,7 @@ private fun Item(
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Column(Modifier.weight(1f)) {
-            Text(title, style = CmType.Strong.copy(color = if (danger) CmColors.CoralText else CmColors.Text))
+            Text(title, style = CmType.Strong.copy(color = if (danger) CmColors.Warn else CmColors.Text))
             subtitle?.let { Text(it, style = CmType.Small) }
         }
         trailing()
@@ -242,8 +256,8 @@ private fun Choice(label: String, selected: Boolean, onClick: () -> Unit, modifi
     Column(
         modifier
             .clip(shape)
-            .background(if (selected) CmColors.Gold.copy(alpha = 0.08f) else Color.Transparent)
-            .border(1.dp, if (selected) CmColors.Gold.copy(alpha = 0.6f) else CmColors.Line, shape)
+            .background(if (selected) CmColors.Primary.copy(alpha = 0.08f) else Color.Transparent)
+            .border(1.dp, if (selected) CmColors.Primary.copy(alpha = 0.6f) else CmColors.Line, shape)
             .selectable(selected, role = Role.RadioButton, onClick = onClick)
             .padding(8.dp),
         verticalArrangement = Arrangement.spacedBy(8.dp),
@@ -274,20 +288,20 @@ private fun Swatch(t: BoardTheme, threeD: Boolean) {
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun DeleteSheet(state: DeleteState, onConfirm: () -> Unit, onCancel: () -> Unit, onSignOut: () -> Unit) {
-    ModalBottomSheet(onDismissRequest = onCancel, containerColor = CmColors.InkRaised) {
+    ModalBottomSheet(onDismissRequest = onCancel, containerColor = CmColors.Surface) {
         Column(Modifier.padding(horizontal = 22.dp).padding(bottom = 28.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
             Text("Delete your account?", style = CmType.display(34))
             Text(
                 "This permanently deletes your games, ratings, coach history and what opponents have learned about you. It can’t be undone.",
                 style = CmType.Lead,
             )
-            state.error?.let { Text(it, style = CmType.Small.copy(color = CmColors.CoralText)) }
+            state.error?.let { Text(it, style = CmType.Small.copy(color = CmColors.Warn)) }
             if (state.needsReauth) {
-                GoldButton("Sign out and sign in again", onSignOut)
+                PrimaryButton("Sign out and sign in again", onSignOut)
             } else {
                 Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                     LineButton("Keep my account", onCancel, Modifier.weight(1f), tone = CmColors.Text)
-                    LineButton(if (state.busy) "Deleting…" else "Delete", { if (!state.busy) onConfirm() }, Modifier.weight(1f), tone = CmColors.Coral)
+                    LineButton(if (state.busy) "Deleting…" else "Delete", { if (!state.busy) onConfirm() }, Modifier.weight(1f), tone = CmColors.Warn)
                 }
             }
             Spacer(Modifier.height(4.dp))
@@ -298,7 +312,7 @@ private fun DeleteSheet(state: DeleteState, onConfirm: () -> Unit, onCancel: () 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun LicencesSheet(onClose: () -> Unit) {
-    ModalBottomSheet(onDismissRequest = onClose, containerColor = CmColors.InkRaised) {
+    ModalBottomSheet(onDismissRequest = onClose, containerColor = CmColors.Surface) {
         Column(
             Modifier.padding(horizontal = 22.dp).padding(bottom = 28.dp).verticalScroll(rememberScrollState()),
             verticalArrangement = Arrangement.spacedBy(12.dp),
@@ -318,8 +332,6 @@ private val LICENCES = listOf(
     "Stockfish 19" to "The chess engine your AI opponents think with. GNU General Public License v3. It runs as a separate " +
         "program on your device. Its complete source code, and how we build it, is available at " +
         "github.com/official-stockfish/Stockfish (tag sf_19) and in the ChessMind repository (core/engine/stockfish).",
-    "Chess piece images (cburnett)" to "By Colin M.L. Burnett, GPLv2 or later. Placeholder art; replaced before release.",
-    "Instrument Serif, Manrope, JetBrains Mono" to "SIL Open Font License 1.1.",
     "AndroidX, Jetpack Compose, Hilt, Firebase SDKs" to "Apache License 2.0.",
     "Kotlin and kotlinx libraries" to "Apache License 2.0.",
 )

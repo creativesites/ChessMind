@@ -50,8 +50,8 @@ import app.chessmind.designsystem.CmType
 import app.chessmind.designsystem.CoachOrb
 import app.chessmind.designsystem.GlassCard
 import app.chessmind.designsystem.GlassIconButton
-import app.chessmind.designsystem.GoldButton
-import app.chessmind.designsystem.SpotBackground
+import app.chessmind.designsystem.PrimaryButton
+import app.chessmind.designsystem.PageBackground
 import app.chessmind.review.Skill
 import app.chessmind.review.SkillMoment
 
@@ -66,7 +66,7 @@ fun SkillScreen(onBack: () -> Unit, onOpenGame: (String) -> Unit, onThink: (Skil
 fun SkillContent(s: SkillUiState, onBack: () -> Unit, onOpenGame: (String) -> Unit, onThink: (Skill) -> Unit) {
     val score = s.score?.score ?: 0
     val color = scoreColor(score)
-    SpotBackground(spot = (if (score < 45) CmColors.Coral else CmColors.Gold).copy(alpha = 0.10f)) {
+    PageBackground {
         Column(Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding()) {
             TopBar("Skill", onBack)
             Column(
@@ -80,7 +80,7 @@ fun SkillContent(s: SkillUiState, onBack: () -> Unit, onOpenGame: (String) -> Un
                 GlassCard(Modifier.fillMaxWidth()) {
                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
                         ScoreRing(score, color)
-                        Text(s.skill.description, style = CmType.Body.copy(fontSize = 14.sp, lineHeight = 21.sp, color = Color(0xFFD3D0C8)))
+                        Text(s.skill.description, style = CmType.Body.copy(fontSize = 14.sp, lineHeight = 21.sp, color = CmColors.Muted))
                     }
                 }
                 val trend = s.score?.trend.orEmpty()
@@ -89,7 +89,7 @@ fun SkillContent(s: SkillUiState, onBack: () -> Unit, onOpenGame: (String) -> Un
                         GlassCard(Modifier.fillMaxWidth()) {
                             Bars(
                                 trend.map(Int::toDouble),
-                                if (score >= 60) CmColors.Gold else CmColors.Coral,
+                                if (score >= 60) CmColors.Primary else CmColors.Warn,
                                 description = "${s.skill.unit}: ${trend.joinToString()}",
                             )
                             Row(Modifier.fillMaxWidth().padding(top = 6.dp)) {
@@ -106,14 +106,14 @@ fun SkillContent(s: SkillUiState, onBack: () -> Unit, onOpenGame: (String) -> Un
                             Modifier
                                 .fillMaxWidth()
                                 .clip(shape)
-                                .background(Brush.verticalGradient(listOf(Color(0xB80E221C), Color(0xB80A1012))))
-                                .border(1.dp, CmColors.Emerald.copy(alpha = 0.22f), shape)
+                                .background(CmColors.Surface)
+                                .border(1.dp, CmColors.Good.copy(alpha = 0.22f), shape)
                                 .padding(16.dp),
                             verticalArrangement = Arrangement.spacedBy(8.dp),
                         ) {
                             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                CoachOrb(14.dp, animate = false)
-                                Kk("Coach", CmColors.EmeraldText)
+                                CoachOrb(14.dp)
+                                Kk("Coach", CmColors.Good)
                             }
                             Text(p, style = CmType.Body.copy(lineHeight = 22.sp))
                         }
@@ -127,7 +127,7 @@ fun SkillContent(s: SkillUiState, onBack: () -> Unit, onOpenGame: (String) -> Un
                     }
                 }
                 if (s.drills > 0) {
-                    GoldButton("Think it through · ${s.drills} position${if (s.drills == 1) "" else "s"}", { onThink(s.skill) }, Modifier.fillMaxWidth())
+                    PrimaryButton("Think it through · ${s.drills} position${if (s.drills == 1) "" else "s"}", { onThink(s.skill) }, Modifier.fillMaxWidth())
                 }
                 Spacer(Modifier.height(24.dp))
             }
@@ -176,7 +176,6 @@ private fun MomentTile(m: SkillMoment, onClick: () -> Unit) {
                     marks = marks,
                     arrows = arrows,
                     showCoordinates = false,
-                    framed = false,
                     modifier = Modifier.fillMaxWidth(),
                 )
             }

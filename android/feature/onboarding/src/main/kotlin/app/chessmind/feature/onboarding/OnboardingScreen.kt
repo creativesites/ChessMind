@@ -60,13 +60,13 @@ import app.chessmind.designsystem.CmTextField
 import app.chessmind.designsystem.CmType
 import app.chessmind.designsystem.CoachBubble
 import app.chessmind.designsystem.GlassIconButton
-import app.chessmind.designsystem.GoldButton
+import app.chessmind.designsystem.PrimaryButton
 import app.chessmind.designsystem.OptionRow
 import app.chessmind.designsystem.Pill
 import app.chessmind.designsystem.PillTone
 import app.chessmind.designsystem.ProgressPips
 import app.chessmind.designsystem.Segmented
-import app.chessmind.designsystem.SpotBackground
+import app.chessmind.designsystem.PageBackground
 import app.chessmind.designsystem.TextAction
 import app.chessmind.model.BoardStyle
 import app.chessmind.model.CoachLevel
@@ -85,8 +85,7 @@ fun OnboardingScreen(
     val state by viewModel.state.collectAsStateWithLifecycle()
     BackHandler(enabled = viewModel.canGoBack) { viewModel.back() }
 
-    val spot = if (state.step == OnboardingStep.COACH_VOICE) CmColors.Emerald.copy(alpha = 0.12f) else CmColors.Gold.copy(alpha = 0.18f)
-    SpotBackground(spot = spot) {
+    PageBackground {
         Column(Modifier.fillMaxSize().safeDrawingPadding().imePadding()) {
             Row(
                 Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 10.dp).height(46.dp),
@@ -140,7 +139,7 @@ private fun StepPage(onContinue: () -> Unit, enabled: Boolean = true, content: @
             verticalArrangement = Arrangement.spacedBy(14.dp),
             content = content,
         )
-        GoldButton(Copy.CONTINUE, onContinue, enabled = enabled, modifier = Modifier.padding(horizontal = 22.dp, vertical = 14.dp))
+        PrimaryButton(Copy.CONTINUE, onContinue, enabled = enabled, modifier = Modifier.padding(horizontal = 22.dp, vertical = 14.dp))
     }
 }
 
@@ -168,7 +167,7 @@ private fun Welcome(onBegin: () -> Unit, onSignIn: () -> Unit) {
             Text(Copy.TAGLINE, style = CmType.Lead.copy(fontSize = 17.sp, color = CmColors.Text))
             Text(Copy.WELCOME_LEAD, style = CmType.Lead)
             Spacer(Modifier.height(4.dp))
-            GoldButton(Copy.BEGIN, onBegin)
+            PrimaryButton(Copy.BEGIN, onBegin)
             TextAction(Copy.HAVE_ACCOUNT, onSignIn, modifier = Modifier.fillMaxWidth())
         }
     }
@@ -194,7 +193,7 @@ private fun ColumnScope.ExperienceStep(state: OnboardingUiState, onChoose: (Expe
         Text(
             buildAnnotatedString {
                 append("We’ll start you around ")
-                withStyle(SpanStyle(fontFamily = CmFonts.Mono, fontWeight = FontWeight.SemiBold, color = CmColors.Text)) { append(seed.toString()) }
+                withStyle(SpanStyle(fontFamily = CmFonts.Sans, fontWeight = FontWeight.SemiBold, color = CmColors.Text)) { append(seed.toString()) }
                 append(". It adjusts after every game.")
             },
             style = CmType.Lead.copy(fontSize = 13.5.sp),
@@ -214,8 +213,8 @@ private fun ColumnScope.CoachVoiceStep(level: CoachLevel, onChoose: (CoachLevel)
         ghost = CoachDemo.ghost,
         modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp).widthIn(max = 320.dp).align(Alignment.CenterHorizontally),
     )
-    CoachBubble(text = { Text(CoachDemo.line(level), style = CmType.Body.copy(color = CmColors.EmeraldText)) })
-    Segmented(CoachLevel.entries, level, { it.label }, onChoose, coach = true)
+    CoachBubble(text = { Text(CoachDemo.line(level), style = CmType.Body.copy(color = CmColors.Good)) })
+    Segmented(CoachLevel.entries, level, { it.label }, onChoose)
 }
 
 // ---- O4 board
@@ -231,8 +230,8 @@ private fun ColumnScope.BoardStep(style: BoardStyle, onChoose: (BoardStyle) -> U
                 Modifier
                     .weight(1f)
                     .clip(shape)
-                    .background(if (on) CmColors.Gold.copy(alpha = 0.08f) else CmColors.Glass)
-                    .border(1.dp, if (on) CmColors.Gold.copy(alpha = 0.6f) else CmColors.Line, shape)
+                    .background(if (on) CmColors.Primary.copy(alpha = 0.08f) else CmColors.Surface)
+                    .border(1.dp, if (on) CmColors.Primary.copy(alpha = 0.6f) else CmColors.Line, shape)
                     .selectable(on, role = Role.RadioButton) { onChoose(b) }
                     .padding(10.dp),
                 verticalArrangement = Arrangement.spacedBy(10.dp),
@@ -241,7 +240,7 @@ private fun ColumnScope.BoardStep(style: BoardStyle, onChoose: (BoardStyle) -> U
                     if (b == BoardStyle.THREE_D) {
                         Image(painterResource(CmImages.boardPreview3d), null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
                     } else {
-                        Board2D(Position.START, showCoordinates = false, framed = false, modifier = Modifier.fillMaxSize())
+                        Board2D(Position.START, showCoordinates = false, modifier = Modifier.fillMaxSize())
                     }
                 }
                 Text(b.label, style = CmType.Strong)
@@ -268,16 +267,16 @@ private fun FirstOpponent(state: OnboardingUiState, onPlay: () -> Unit) {
             if (state.verificationSent) Pill(Copy.VERIFICATION_SENT, tone = PillTone.Coach, dot = true)
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 Box(Modifier.size(8.dp).clip(CircleShape).background(accent))
-                Text(Copy.FIRST_OPPONENT, style = CmType.Kicker.copy(color = CmColors.EmeraldText))
+                Text(Copy.FIRST_OPPONENT, style = CmType.Kicker.copy(color = CmColors.Good))
             }
             Text(ada.name, style = CmType.display(48), modifier = Modifier.semantics { heading() })
             Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
                 Text(ada.style, style = CmType.Strong.copy(color = accent))
-                Text("${ada.rating}", style = CmType.Number.copy(color = CmColors.Gold))
+                Text("${ada.rating}", style = CmType.Number.copy(color = CmColors.Primary))
                 Text("calibrated", style = CmType.Small)
             }
             Text(Copy.ADA_LEAD, style = CmType.Lead)
-            GoldButton(Copy.PLAY_FIRST, onPlay)
+            PrimaryButton(Copy.PLAY_FIRST, onPlay)
         }
     }
 }

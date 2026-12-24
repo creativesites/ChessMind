@@ -34,7 +34,7 @@ import app.chessmind.auth.GoogleSignIn
 import app.chessmind.designsystem.CmColors
 import app.chessmind.designsystem.CmTextField
 import app.chessmind.designsystem.CmType
-import app.chessmind.designsystem.GoldButton
+import app.chessmind.designsystem.PrimaryButton
 import app.chessmind.designsystem.GoogleButton
 import app.chessmind.designsystem.Pill
 import app.chessmind.designsystem.PillTone
@@ -110,7 +110,7 @@ internal fun AccountContent(
         FieldError(state.passwordError)
         FieldError(state.formError)
         Spacer8()
-        GoldButton(
+        PrimaryButton(
             text = when {
                 state.busy -> Copy.WORKING
                 creating -> Copy.CREATE_CTA
@@ -144,7 +144,7 @@ internal fun FieldError(text: String?) {
     AnimatedVisibility(text != null) {
         Text(
             text.orEmpty(),
-            style = CmType.Small.copy(color = CmColors.CoralText),
+            style = CmType.Small.copy(color = CmColors.Warn),
             modifier = Modifier.padding(start = 2.dp).semantics { liveRegion = LiveRegionMode.Polite },
         )
     }
@@ -153,12 +153,12 @@ internal fun FieldError(text: String?) {
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun ResetPasswordSheet(state: ResetState, onEmail: (String) -> Unit, onSend: () -> Unit, onClose: () -> Unit) {
-    ModalBottomSheet(onDismissRequest = onClose, containerColor = CmColors.InkRaised) {
+    ModalBottomSheet(onDismissRequest = onClose, containerColor = CmColors.Surface) {
         Column(Modifier.padding(horizontal = 22.dp).padding(bottom = 28.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
             Text(Copy.RESET_TITLE, style = CmType.display(34))
             if (state.sent) {
                 Text(Copy.RESET_SENT, style = CmType.Lead)
-                GoldButton(Copy.DONE, onClose)
+                PrimaryButton(Copy.DONE, onClose)
             } else {
                 Text(Copy.RESET_LEAD, style = CmType.Lead)
                 CmTextField(
@@ -166,7 +166,7 @@ private fun ResetPasswordSheet(state: ResetState, onEmail: (String) -> Unit, onS
                     keyboardType = KeyboardType.Email, isError = state.error != null, imeAction = ImeAction.Send, onIme = onSend,
                 )
                 FieldError(state.error)
-                GoldButton(if (state.busy) Copy.WORKING else Copy.RESET_CTA, onSend, enabled = !state.busy)
+                PrimaryButton(if (state.busy) Copy.WORKING else Copy.RESET_CTA, onSend, enabled = !state.busy)
             }
         }
     }

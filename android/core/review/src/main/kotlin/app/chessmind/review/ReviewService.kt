@@ -73,7 +73,8 @@ class ReviewService @Inject constructor(
 
     /** Every finished game that has a review, newest first. */
     val reviewed: Flow<List<ReviewedGame>> = combine(games.games, store.all) { all, stored ->
-        all.filter { it.isFinished }.mapNotNull { g -> stored[g.id]?.let { s -> build(g, s)?.let { ReviewedGame(g, it) } } }
+        // Versions are practice from an earlier position: they don't shape the skill map or progress.
+        all.filter { it.isFinished && !it.isBranch }.mapNotNull { g -> stored[g.id]?.let { s -> build(g, s)?.let { ReviewedGame(g, it) } } }
     }
 
     /** How many games are being analysed or waiting for the engine. */
@@ -101,7 +102,7 @@ class ReviewService @Inject constructor(
         val stored = store.all.first()
         val failed = progress.value.filterValues { it is ReviewStatus.Failed }.keys
         games.games.first()
-            .filter { it.isFinished && it.id !in stored && it.id !in failed && it.moves.size >= MIN_PLIES }
+            .filter { it.isFinished && !it.isBranch && it.id !in stored && it.id !in failed && it.moves.size >= MIN_PLIES }
             .take(limit)
             .forEach { request(it.id) }
     }

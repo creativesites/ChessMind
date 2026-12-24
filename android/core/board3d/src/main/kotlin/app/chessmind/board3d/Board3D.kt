@@ -144,7 +144,7 @@ object FilamentStageFactory : StageFactory {
 fun Board3D(
     position: Position,
     modifier: Modifier = Modifier,
-    theme: BoardTheme = BoardTheme.FOREST,
+    theme: BoardTheme = BoardTheme.SAGE,
     orientation: Side = Side.WHITE,
     marks: List<SquareMark> = emptyList(),
     arrows: List<BoardArrow> = emptyList(),
@@ -663,13 +663,13 @@ internal fun frameOf(
         val (x, z) = centre(sq)
         marks += MarkDraw(x, z, argb(color, fill), MarkShape.Square, line = line, width = width)
     }
-    s.lastMove?.let { m -> square(m.from, CmColors.Gold, 0.30f); square(m.to, CmColors.Gold, 0.30f) }
+    s.lastMove?.let { m -> square(m.from, CmColors.Primary, 0.30f); square(m.to, CmColors.Primary, 0.30f) }
     s.checkSquare?.let { sq ->
         val (x, z) = centre(sq)
-        marks += MarkDraw(x, z, argb(CmColors.Coral, 0.9f), MarkShape.Glow, size = 1.4f, radius = 1f)
+        marks += MarkDraw(x, z, argb(CmColors.Warn, 0.9f), MarkShape.Glow, size = 1.4f, radius = 1f)
     }
-    (s.selected ?: h?.takeIf { !it.ghost && it.move == null }?.from)?.let { square(it, CmColors.Gold, 0.42f) }
-    staticGhost?.let { square(it.from, CmColors.Gold, 0.22f) }
+    (s.selected ?: h?.takeIf { !it.ghost && it.move == null }?.from)?.let { square(it, CmColors.Primary, 0.42f) }
+    staticGhost?.let { square(it.from, CmColors.Primary, 0.22f) }
     for (m in s.marks) {
         val (x, z) = centre(m.square)
         val c = m.kind.color()
@@ -682,10 +682,10 @@ internal fun frameOf(
     val hovering = h?.takeIf { it.ghost }?.to ?: staticGhost?.to
     hovering?.let { sq ->
         val (x, z) = centre(sq)
-        marks += MarkDraw(x, z, argb(CmColors.Coral, 0.75f), MarkShape.Glow, size = 1.3f, radius = 1f)
+        marks += MarkDraw(x, z, argb(CmColors.Warn, 0.75f), MarkShape.Glow, size = 1.3f, radius = 1f)
     }
     if (s.dragging && h != null) {
-        StageCamera.squareAtPoint(handAt.x.toDouble(), handAt.y.toDouble())?.takeIf { it in s.targets }?.let { square(it, CmColors.Gold, 0.18f, 0.85f, 0.08f) }
+        StageCamera.squareAtPoint(handAt.x.toDouble(), handAt.y.toDouble())?.takeIf { it in s.targets }?.let { square(it, CmColors.Primary, 0.18f, 0.85f, 0.08f) }
     }
     if (s.showLegalMoves) {
         val ink = Color(0xFF0B0C10)
@@ -729,7 +729,7 @@ private fun DrawScope.drawArrow(a: BoardArrow, camera: StageCamera) {
 private fun Coordinates(camera: StageCamera, orientation: Side) {
     val white = orientation == Side.WHITE
     val size = (camera.cellPx(Squares.parse("d1")) * 0.2f).let { with(LocalDensity.current) { it.toDp().value } }.coerceIn(8f, 12f)
-    val style = CmType.Label.copy(fontSize = size.sp, fontWeight = FontWeight.SemiBold, color = Color(0xE6D6B26C))
+    val style = CmType.Label.copy(fontSize = size.sp, fontWeight = FontWeight.SemiBold, color = Color(0xCCD6D6DA))
     val near = if (white) 4.33 else -4.33
     for (i in 0 until 8) {
         val (fx, _) = ChessSet.squareCentre(i, 0)
@@ -808,7 +808,7 @@ private fun PromotionPicker(camera: StageCamera, square: Int, side: Side, onPick
             }
             .clip(RoundedCornerShape(18.dp))
             .background(Color(0xE60F1116))
-            .border(1.dp, CmColors.Gold.copy(alpha = 0.5f), RoundedCornerShape(18.dp))
+            .border(1.dp, CmColors.Primary.copy(alpha = 0.5f), RoundedCornerShape(18.dp))
             .padding(6.dp),
     ) {
         Move.PROMOTION_TYPES.forEach { type ->
@@ -854,7 +854,7 @@ private fun ResetView(modifier: Modifier, onClick: () -> Unit) {
     Box(
         modifier
             .clip(RoundedCornerShape(999.dp))
-            .background(CmColors.Glass)
+            .background(CmColors.Surface)
             .border(1.dp, CmColors.Line, RoundedCornerShape(999.dp))
             .clickable(role = Role.Button, onClickLabel = "Reset the board view", onClick = onClick)
             .padding(horizontal = 12.dp, vertical = 7.dp),

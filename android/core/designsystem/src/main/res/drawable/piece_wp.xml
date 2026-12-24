@@ -1,0 +1,32 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Original ChessMind piece art, generated from docs/design/prototype-v5/js/pieces.js. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="48dp"
+    android:height="48dp"
+    android:viewportWidth="100"
+    android:viewportHeight="100">
+    <path android:pathData="M42 49 C42 62 37 71 29 80 H71 C63 71 58 62 58 49 Z" android:fillColor="#fbfaf8" />
+    <group>
+        <clip-path android:pathData="M42 49 C42 62 37 71 29 80 H71 C63 71 58 62 58 49 Z" />
+        <path android:pathData="M54,0H100V100H54Z" android:fillColor="#dedbd5" />
+    </group>
+    <path android:pathData="M42 49 C42 62 37 71 29 80 H71 C63 71 58 62 58 49 Z" android:strokeColor="#3a3a3f" android:strokeWidth="2.6" android:strokeLineJoin="round" />
+    <path android:pathData="M25 80 H75 C78.3 80 80 82 80 85 V87 C80 89.8 78.6 91 76 91 H24 C21.4 91 20 89.8 20 87 V85 C20 82 21.7 80 25 80 Z" android:fillColor="#fbfaf8" />
+    <group>
+        <clip-path android:pathData="M25 80 H75 C78.3 80 80 82 80 85 V87 C80 89.8 78.6 91 76 91 H24 C21.4 91 20 89.8 20 87 V85 C20 82 21.7 80 25 80 Z" />
+        <path android:pathData="M54,0H100V100H54Z" android:fillColor="#dedbd5" />
+    </group>
+    <path android:pathData="M25 80 H75 C78.3 80 80 82 80 85 V87 C80 89.8 78.6 91 76 91 H24 C21.4 91 20 89.8 20 87 V85 C20 82 21.7 80 25 80 Z" android:strokeColor="#3a3a3f" android:strokeWidth="2.6" android:strokeLineJoin="round" />
+    <path android:pathData="M37.5 44 H62.5 a3.5 3.5 0 0 1 0 7 H37.5 a3.5 3.5 0 0 1 0 -7 Z" android:fillColor="#fbfaf8" />
+    <group>
+        <clip-path android:pathData="M37.5 44 H62.5 a3.5 3.5 0 0 1 0 7 H37.5 a3.5 3.5 0 0 1 0 -7 Z" />
+        <path android:pathData="M54,0H100V100H54Z" android:fillColor="#dedbd5" />
+    </group>
+    <path android:pathData="M37.5 44 H62.5 a3.5 3.5 0 0 1 0 7 H37.5 a3.5 3.5 0 0 1 0 -7 Z" android:strokeColor="#3a3a3f" android:strokeWidth="2.6" android:strokeLineJoin="round" />
+    <path android:pathData="M36 32 a14 14 0 1 0 28 0 a14 14 0 1 0 -28 0 Z" android:fillColor="#fbfaf8" />
+    <group>
+        <clip-path android:pathData="M36 32 a14 14 0 1 0 28 0 a14 14 0 1 0 -28 0 Z" />
+        <path android:pathData="M54,0H100V100H54Z" android:fillColor="#dedbd5" />
+    </group>
+    <path android:pathData="M36 32 a14 14 0 1 0 28 0 a14 14 0 1 0 -28 0 Z" android:strokeColor="#3a3a3f" android:strokeWidth="2.6" android:strokeLineJoin="round" />
+</vector>

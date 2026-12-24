@@ -56,7 +56,7 @@ class CoachViewModel @Inject constructor(
     val state: StateFlow<CoachUiState> = combine(games.games, service.reviewed, service.analysing, drills.saved) { all, reviewed, busy, saved ->
         CoachUiState(
             loading = false,
-            finished = all.count { it.isFinished && it.moves.size >= ReviewService.MIN_PLIES },
+            finished = all.count { it.isFinished && !it.isBranch && it.moves.size >= ReviewService.MIN_PLIES },
             reviewed = reviewed.size,
             analysing = busy,
             map = if (reviewed.size >= Skills.MIN_GAMES) Skills.map(reviewed) else null,
@@ -118,7 +118,7 @@ data class ProgressUiState(
 @HiltViewModel
 class ProgressViewModel @Inject constructor(games: GameRepository, service: ReviewService) : ViewModel() {
     val state: StateFlow<ProgressUiState> = combine(games.games, service.reviewed) { all, reviewed ->
-        val finished = all.filter { it.isFinished }
+        val finished = all.filter { it.isFinished && !it.isBranch }
         ProgressUiState(
             loading = false,
             finished = finished.size,

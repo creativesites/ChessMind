@@ -52,9 +52,9 @@ import app.chessmind.designsystem.CmImages
 import app.chessmind.designsystem.CmType
 import app.chessmind.designsystem.EmptyState
 import app.chessmind.designsystem.GlassCard
-import app.chessmind.designsystem.GoldButton
+import app.chessmind.designsystem.PrimaryButton
 import app.chessmind.designsystem.PageTitle
-import app.chessmind.designsystem.SpotBackground
+import app.chessmind.designsystem.PageBackground
 import app.chessmind.model.Opponents
 
 /** H1: the Games tab (prototype `#history`). */
@@ -66,7 +66,7 @@ fun GamesScreen(
     viewModel: GamesViewModel = hiltViewModel(),
 ) {
     val s by viewModel.state.collectAsStateWithLifecycle()
-    SpotBackground(spot = CmColors.Gold.copy(alpha = 0.08f)) {
+    PageBackground {
         Column(
             Modifier.fillMaxSize().statusBarsPadding().verticalScroll(rememberScrollState()).padding(horizontal = 20.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
@@ -78,7 +78,7 @@ fun GamesScreen(
                     title = "Your games will live here",
                     body = "Every game is saved with its replay and key moments, online or not.",
                     art = { Image(painterResource(CmImages.portrait("ada")), null, Modifier.size(110.dp).clip(RoundedCornerShape(32.dp))) },
-                    action = { GoldButton("Play your first game", onPlayFirst) },
+                    action = { PrimaryButton("Play your first game", onPlayFirst) },
                 )
             } else if (s.loaded) {
                 Summary(s)
@@ -102,8 +102,8 @@ private fun Summary(s: GamesUiState) {
                     val stroke = 8.dp.toPx()
                     val inset = stroke / 2
                     val arcSize = androidx.compose.ui.geometry.Size(size.width - stroke, size.height - stroke)
-                    drawArc(Color.White.copy(alpha = 0.08f), 0f, 360f, false, Offset(inset, inset), arcSize, style = Stroke(stroke))
-                    drawArc(CmColors.Emerald, -90f, 360f * s.scorePercent / 100f, false, Offset(inset, inset), arcSize, style = Stroke(stroke, cap = StrokeCap.Round))
+                    drawArc(CmColors.wash(0.08f), 0f, 360f, false, Offset(inset, inset), arcSize, style = Stroke(stroke))
+                    drawArc(CmColors.Good, -90f, 360f * s.scorePercent / 100f, false, Offset(inset, inset), arcSize, style = Stroke(stroke, cap = StrokeCap.Round))
                 }
                 Text("${s.scorePercent}%", style = CmType.Number.copy(fontSize = 17.sp))
             }
@@ -113,9 +113,9 @@ private fun Summary(s: GamesUiState) {
                 Text("$n game${if (n == 1) "" else "s"}", style = CmType.Strong.copy(fontSize = 20.sp))
                 Text(
                     buildAnnotatedString {
-                        withStyle(SpanStyle(color = CmColors.Emerald)) { append("${s.wins}W") }
+                        withStyle(SpanStyle(color = CmColors.Good)) { append("${s.wins}W") }
                         append(" · ${s.draws}D · ")
-                        withStyle(SpanStyle(color = CmColors.Coral)) { append("${s.losses}L") }
+                        withStyle(SpanStyle(color = CmColors.Warn)) { append("${s.losses}L") }
                         val open = s.all.size - s.finished.size
                         if (open > 0) append(" · $open unfinished")
                     },
@@ -136,13 +136,13 @@ private fun Chips(selected: GamesFilter, onSelect: (GamesFilter) -> Unit) {
                 Modifier
                     .height(34.dp)
                     .clip(shape)
-                    .background(if (on) CmColors.Gold else Color.White.copy(alpha = 0.03f))
-                    .border(1.dp, if (on) CmColors.Gold else CmColors.Line, shape)
+                    .background(if (on) CmColors.Primary else CmColors.wash(0.03f))
+                    .border(1.dp, if (on) CmColors.Primary else CmColors.Line, shape)
                     .selectable(on, role = Role.Tab) { onSelect(f) }
                     .padding(horizontal = 14.dp),
                 contentAlignment = Alignment.Center,
             ) {
-                Text(f.label, style = CmType.Strong.copy(fontSize = 13.sp, color = if (on) Color(0xFF2A1C06) else CmColors.Muted))
+                Text(f.label, style = CmType.Strong.copy(fontSize = 13.sp, color = if (on) CmColors.OnPrimary else CmColors.Muted))
             }
         }
     }
@@ -157,13 +157,13 @@ private fun GameRow(g: GameRecord, accuracy: Int?, onClick: () -> Unit) {
         !g.isFinished -> "in progress"
         accuracy != null -> "$accuracy% accuracy"
         else -> "AI · coached"
-    }
+    }.let { if (g.isBranch) "${g.versionLabel.lowercase()} · $it" else it }
     val sub = "${relativeDay(g.updatedAt)} · $moves move${if (moves == 1) "" else "s"} · $tail"
     Row(
         Modifier
             .fillMaxWidth()
             .clip(shape)
-            .background(CmColors.Glass)
+            .background(CmColors.Surface)
             .border(1.dp, CmColors.Line, shape)
             .clickable(role = Role.Button, onClick = onClick)
             .padding(horizontal = 12.dp, vertical = 10.dp)
@@ -188,10 +188,10 @@ private fun GameRow(g: GameRecord, accuracy: Int?, onClick: () -> Unit) {
 @Composable
 private fun ResultBadge(g: GameRecord) {
     val (text, fg, bg) = when (g.outcome) {
-        Outcome.WIN -> Triple("W", CmColors.Emerald, CmColors.Emerald.copy(alpha = 0.14f))
-        Outcome.LOSS -> Triple("L", CmColors.Coral, CmColors.Coral.copy(alpha = 0.14f))
-        Outcome.DRAW -> Triple("D", CmColors.Muted, Color.White.copy(alpha = 0.08f))
-        null -> Triple("", CmColors.Gold, CmColors.Gold.copy(alpha = 0.14f))
+        Outcome.WIN -> Triple("W", CmColors.Good, CmColors.Good.copy(alpha = 0.14f))
+        Outcome.LOSS -> Triple("L", CmColors.Warn, CmColors.Warn.copy(alpha = 0.14f))
+        Outcome.DRAW -> Triple("D", CmColors.Muted, CmColors.wash(0.08f))
+        null -> Triple("", CmColors.Primary, CmColors.Primary.copy(alpha = 0.14f))
     }
     Box(Modifier.size(30.dp).clip(RoundedCornerShape(10.dp)).background(bg), contentAlignment = Alignment.Center) {
         if (g.outcome == null) {

@@ -9,10 +9,12 @@ import androidx.datastore.preferences.core.emptyPreferences
 import androidx.datastore.preferences.core.floatPreferencesKey
 import androidx.datastore.preferences.core.intPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
+import app.chessmind.model.Appearance
 import app.chessmind.model.BoardStyle
 import app.chessmind.model.BoardTheme
 import app.chessmind.model.CameraView
 import app.chessmind.model.CoachLevel
+import app.chessmind.model.CoachPersona
 import app.chessmind.model.Experience
 import app.chessmind.model.MotionProfile
 import app.chessmind.model.PieceSet
@@ -73,6 +75,9 @@ internal object PreferencesMapper {
     private val TURN = floatPreferencesKey("camera_turn")
     private val ZOOM = floatPreferencesKey("camera_zoom")
 
+    private val APPEARANCE = stringPreferencesKey("appearance")
+    private val PERSONA = stringPreferencesKey("coach_persona")
+
     private val defaults = UserPreferences()
 
     fun read(p: Preferences) = UserPreferences(
@@ -81,7 +86,7 @@ internal object PreferencesMapper {
         seedRating = p[SEED],
         coachLevel = p[COACH].enumOrNull<CoachLevel>() ?: defaults.coachLevel,
         boardStyle = p[STYLE].enumOrNull<BoardStyle>() ?: defaults.boardStyle,
-        boardTheme = p[THEME].enumOrNull<BoardTheme>() ?: defaults.boardTheme,
+        boardTheme = p[THEME].enumOrNull<BoardTheme>() ?: BoardTheme.renamed(p[THEME]) ?: defaults.boardTheme,
         showCoordinates = p[COORDS] ?: defaults.showCoordinates,
         showLegalMoves = p[LEGAL] ?: defaults.showLegalMoves,
         confirmMoves = p[CONFIRM] ?: defaults.confirmMoves,
@@ -95,6 +100,8 @@ internal object PreferencesMapper {
             p[TURN] ?: defaults.camera.turn,
             p[ZOOM] ?: defaults.camera.zoom,
         ).clamped(),
+        appearance = p[APPEARANCE].enumOrNull<Appearance>() ?: defaults.appearance,
+        persona = p[PERSONA].enumOrNull<CoachPersona>() ?: defaults.persona,
     )
 
     fun write(p: MutablePreferences, u: UserPreferences) {
@@ -115,6 +122,8 @@ internal object PreferencesMapper {
         p[TILT] = u.camera.tilt
         p[TURN] = u.camera.turn
         p[ZOOM] = u.camera.zoom
+        p[APPEARANCE] = u.appearance.name
+        p[PERSONA] = u.persona.name
     }
 
     /** Unknown names (e.g. after an enum is renamed) fall back to defaults instead of crashing. */

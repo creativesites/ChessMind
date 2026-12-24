@@ -33,7 +33,7 @@ class StagePreviewTest {
 
     private fun inputs(position: Position, marks: List<SquareMark> = emptyList(), ghost: GhostMove? = null, lastMove: Move? = null, selected: Int? = null) =
         Inputs(
-            position, BoardTheme.FOREST, marks, ghost, lastMove, selected,
+            position, BoardTheme.SAGE, marks, ghost, lastMove, selected,
             selected?.let { s -> position.legalMoves().filter { it.from == s }.map { it.to }.toSet() } ?: emptySet(),
             null, emptyMap(), null, null, null, null, true, position.legalMoves(), false,
         )
@@ -88,7 +88,7 @@ class StagePreviewTest {
             Glb.Part("frame", b.frame, SetMaterial.FRAME),
             Glb.Part("light", b.light, SetMaterial.lightSquares(f.light and 0xFFFFFF)),
             Glb.Part("dark", b.dark, SetMaterial.darkSquares(f.dark and 0xFFFFFF)),
-            Glb.Part("inlay", b.inlay, SetMaterial.GOLD),
+            Glb.Part("inlay", b.inlay, SetMaterial.METAL),
         )
         for (side in Side.entries) {
             val body = MeshBuilder()
@@ -100,7 +100,7 @@ class StagePreviewTest {
             }
             val white = side == Side.WHITE
             parts += Glb.Part(side.name, body.build(), SetMaterial.body(side, f.pieceSet))
-            parts += Glb.Part(side.name + "Eyes", accent.build(), if (white) SetMaterial.OBSIDIAN else SetMaterial.GOLD)
+            parts += Glb.Part(side.name + "Eyes", accent.build(), if (white) SetMaterial.OBSIDIAN else SetMaterial.METAL)
         }
         // Overlays: each mark's shape as real geometry, flat on the squares, in an unlit translucent material.
         f.marks.forEachIndexed { i, m ->

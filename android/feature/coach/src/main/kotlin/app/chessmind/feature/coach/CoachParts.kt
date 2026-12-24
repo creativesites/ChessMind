@@ -32,8 +32,8 @@ import app.chessmind.designsystem.CmType
 
 /** Gold for a strength, coral for what's being worked on, ivory in between (prototype radar colours). */
 internal fun scoreColor(score: Int): Color = when {
-    score >= 60 -> CmColors.Gold
-    score < 45 -> CmColors.Coral
+    score >= 60 -> CmColors.Primary
+    score < 45 -> CmColors.Warn
     else -> CmColors.Text
 }
 
@@ -66,10 +66,10 @@ internal fun GoalPips(count: Int, done: Int, modifier: Modifier = Modifier) {
                     .weight(1f)
                     .height(8.dp)
                     .drawBehind {
-                        if (on) drawRoundRect(CmColors.Emerald.copy(alpha = 0.25f), topLeft = Offset(-3.dp.toPx(), -3.dp.toPx()), size = size.copy(size.width + 6.dp.toPx(), size.height + 6.dp.toPx()), cornerRadius = androidx.compose.ui.geometry.CornerRadius(7.dp.toPx()))
+                        if (on) drawRoundRect(CmColors.Good.copy(alpha = 0.25f), topLeft = Offset(-3.dp.toPx(), -3.dp.toPx()), size = size.copy(size.width + 6.dp.toPx(), size.height + 6.dp.toPx()), cornerRadius = androidx.compose.ui.geometry.CornerRadius(7.dp.toPx()))
                     }
                     .clip(RoundedCornerShape(4.dp))
-                    .background(if (on) CmColors.Emerald else Color.White.copy(alpha = 0.1f)),
+                    .background(if (on) CmColors.Good else CmColors.wash(0.1f)),
             )
         }
     }
@@ -83,7 +83,7 @@ internal fun ScoreRing(score: Int, color: Color, size: Dp = 96.dp) {
             val w = 8.dp.toPx()
             val inset = w / 2 + 4.dp.toPx()
             val arc = androidx.compose.ui.geometry.Size(this.size.width - inset * 2, this.size.height - inset * 2)
-            drawArc(Color.White.copy(alpha = 0.08f), 0f, 360f, false, Offset(inset, inset), arc, style = Stroke(w))
+            drawArc(CmColors.wash(0.08f), 0f, 360f, false, Offset(inset, inset), arc, style = Stroke(w))
             drawArc(color.copy(alpha = 0.25f), -90f, 3.6f * score, false, Offset(inset, inset), arc, style = Stroke(w * 2f, cap = StrokeCap.Round))
             drawArc(color, -90f, 3.6f * score, false, Offset(inset, inset), arc, style = Stroke(w, cap = StrokeCap.Round))
         }

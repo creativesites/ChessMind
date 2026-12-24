@@ -16,6 +16,9 @@ import app.chessmind.chess.review.Review
 import app.chessmind.common.AppResult
 import app.chessmind.data.GameRecord
 import app.chessmind.data.GameRepository
+import app.chessmind.data.branchPoint
+import app.chessmind.data.canBranchAt
+import java.util.UUID
 import app.chessmind.datastore.UserPreferencesRepository
 import app.chessmind.model.BoardStyle
 import app.chessmind.model.Opponent
@@ -96,6 +99,8 @@ data class ReviewUiState(
     val work: ReviewStatus? = null,
     /** The player's other reviewed games, newest first (for patterns in the learning report). */
     val history: List<ReviewedGame> = emptyList(),
+    /** A new version just saved from this game, to open and play. */
+    val branched: GameRecord? = null,
 ) {
     val ready: ReviewStatus.Ready? get() = status as? ReviewStatus.Ready
     val player: Side get() = record?.side ?: Side.WHITE
@@ -123,7 +128,7 @@ data class ReviewUiState(
 @HiltViewModel
 class ReviewViewModel @Inject constructor(
     savedState: SavedStateHandle,
-    games: GameRepository,
+    private val games: GameRepository,
     private val service: ReviewService,
     private val drills: DrillStore,
     private val prefs: UserPreferencesRepository,
@@ -236,7 +241,7 @@ class ReviewViewModel @Inject constructor(
         local.update { it.copy(autoplay = true) }
         playJob = viewModelScope.launch {
             while (true) {
-                delay((AUTOPLAY_MS / SPEEDS[local.value.speed]).toLong())
+                delay((readingMs(state.value) / SPEEDS[local.value.speed]).toLong())
                 val now = state.value
                 val b = now.browse ?: break
                 if (b >= now.notes.size - 1) break
@@ -245,6 +250,33 @@ class ReviewViewModel @Inject constructor(
             local.update { it.copy(autoplay = false) }
         }
     }
+
+    /** Long enough to read what is said about the move on screen. */
+    private fun readingMs(s: ReviewUiState): Long {
+        val note = s.note ?: return AUTOPLAY_MS
+        val game = s.game ?: return AUTOPLAY_MS
+        val review = s.review ?: return AUTOPLAY_MS
+        val copy = ReviewCopy.moveCopy(note, game.positionAt(note.ply), review.evals, s.player, s.opponent.firstName, review)
+        val words = "${copy.text} ${copy.takeaway.orEmpty()}".split(' ').count { it.isNotBlank() }
+        return (1_500L + 330L * words).coerceIn(AUTOPLAY_MS, MAX_AUTOPLAY_MS)
+    }
+
+    /** Starts a new version from the move at [index] (before your move, after theirs). This game is kept. */
+    fun playFrom(index: Int) {
+        val s = state.value
+        val record = s.record ?: return
+        val game = s.game ?: return
+        val ply = game.branchPoint(index, record.side)
+        if (!game.canBranchAt(ply, record.isFinished)) return
+        stopAutoplay()
+        viewModelScope.launch {
+            val branch = record.branch(UUID.randomUUID().toString(), ply, System.currentTimeMillis())
+            games.save(branch)
+            local.update { it.copy(branched = branch) }
+        }
+    }
+
+    fun branchOpened() = local.update { it.copy(branched = null) }
 
     private fun stopAutoplay() {
         playJob?.cancel()
@@ -437,7 +469,9 @@ class ReviewViewModel @Inject constructor(
 
     companion object {
         val SPEEDS = floatArrayOf(0.5f, 1f, 2f)
-        const val AUTOPLAY_MS = 1_600
+        /** The shortest and longest time autoplay stays on a move. */
+        const val AUTOPLAY_MS = 2_500L
+        const val MAX_AUTOPLAY_MS = 12_000L
         const val LINE_MS = 900L
         val CHECK = app.chessmind.chess.bot.SearchLimits(multiPv = 1, depth = 14, movetimeMs = 300)
     }

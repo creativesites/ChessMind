@@ -52,11 +52,11 @@ import app.chessmind.designsystem.CoachOrb
 import app.chessmind.designsystem.EmptyState
 import app.chessmind.designsystem.GlassCard
 import app.chessmind.designsystem.GlassIconButton
-import app.chessmind.designsystem.GoldButton
+import app.chessmind.designsystem.PrimaryButton
 import app.chessmind.designsystem.LineButton
 import app.chessmind.designsystem.PageTitle
 import app.chessmind.designsystem.ProgressPips
-import app.chessmind.designsystem.SpotBackground
+import app.chessmind.designsystem.PageBackground
 import app.chessmind.review.Insight
 import app.chessmind.review.Skill
 import app.chessmind.review.SkillMap
@@ -90,7 +90,7 @@ fun CoachContent(
     onProgress: () -> Unit,
     onThink: (Skill?) -> Unit,
 ) {
-    SpotBackground(spot = CmColors.Emerald.copy(alpha = 0.10f)) {
+    PageBackground {
         Column(
             Modifier.fillMaxSize().statusBarsPadding().verticalScroll(rememberScrollState()).padding(horizontal = 16.dp),
             verticalArrangement = Arrangement.spacedBy(16.dp),
@@ -111,7 +111,7 @@ fun CoachContent(
                     action = {
                         Column {
                             ProgressPips(3, s.reviewed.coerceAtMost(3) - 1, Modifier.width(180.dp).padding(bottom = 18.dp))
-                            GoldButton("Play a coached game", onPlayCoached)
+                            PrimaryButton("Play a coached game", onPlayCoached)
                         }
                     },
                 )
@@ -143,12 +143,12 @@ private fun FocusCard(f: app.chessmind.review.Focus, openDrills: Int, onThink: (
         Modifier
             .fillMaxWidth()
             .clip(shape)
-            .background(Brush.linearGradient(listOf(Color(0xB3123026), Color(0xB30C1014))))
-            .border(1.dp, CmColors.Emerald.copy(alpha = 0.25f), shape),
+            .background(CmColors.Surface)
+            .border(1.dp, CmColors.Good.copy(alpha = 0.25f), shape),
     ) {
         CoachOrb(150.dp, Modifier.align(Alignment.TopEnd).offset(x = 30.dp, y = (-30).dp))
         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            Kk("This week’s focus", CmColors.EmeraldText)
+            Kk("This week’s focus", CmColors.Good)
             Text(f.skill.label, style = CmType.display(38))
             Text(
                 CoachTabCopy.goal(f.skill, f.clean, f.goalGames, f.windowGames),
@@ -179,15 +179,15 @@ private fun Radar(scores: List<SkillScore>, onSkill: (Skill) -> Unit, modifier: 
                 val p = Path()
                 for (i in 0 until n) point(i, r0 * k, cx, cy).let { if (i == 0) p.moveTo(it.x, it.y) else p.lineTo(it.x, it.y) }
                 p.close()
-                drawPath(p, Color.White.copy(alpha = if (k == 1f) 0.13f else 0.06f), style = Stroke(1.dp.toPx()))
+                drawPath(p, CmColors.wash(if (k == 1f) 0.13f else 0.06f), style = Stroke(1.dp.toPx()))
             }
-            for (i in 0 until n) drawLine(Color.White.copy(alpha = 0.06f), Offset(cx, cy), point(i, r0, cx, cy), 1.dp.toPx())
+            for (i in 0 until n) drawLine(CmColors.wash(0.06f), Offset(cx, cy), point(i, r0, cx, cy), 1.dp.toPx())
             val shape = Path()
             scores.forEachIndexed { i, sc -> point(i, r0 * sc.score / 100f, cx, cy).let { if (i == 0) shape.moveTo(it.x, it.y) else shape.lineTo(it.x, it.y) } }
             shape.close()
-            drawPath(shape, Brush.radialGradient(listOf(CmColors.Gold.copy(alpha = 0.04f), CmColors.Gold.copy(alpha = 0.22f)), Offset(cx, cy), r0))
-            drawPath(shape, CmColors.Gold.copy(alpha = 0.2f), style = Stroke(5.dp.toPx(), join = StrokeJoin.Round))
-            drawPath(shape, CmColors.Gold, style = Stroke(1.5.dp.toPx(), join = StrokeJoin.Round, cap = StrokeCap.Round))
+            drawPath(shape, Brush.radialGradient(listOf(CmColors.Primary.copy(alpha = 0.04f), CmColors.Primary.copy(alpha = 0.22f)), Offset(cx, cy), r0))
+            drawPath(shape, CmColors.Primary.copy(alpha = 0.2f), style = Stroke(5.dp.toPx(), join = StrokeJoin.Round))
+            drawPath(shape, CmColors.Primary, style = Stroke(1.5.dp.toPx(), join = StrokeJoin.Round, cap = StrokeCap.Round))
             scores.forEachIndexed { i, sc ->
                 val c = point(i, r0 * sc.score / 100f, cx, cy)
                 drawCircle(scoreColor(sc.score).copy(alpha = 0.3f), 10.dp.toPx(), c)
@@ -199,8 +199,8 @@ private fun Radar(scores: List<SkillScore>, onSkill: (Skill) -> Unit, modifier: 
             content = {
                 scores.forEach { sc ->
                     val color = when {
-                        sc.score >= 60 -> Color(0xFFF7E1B0)
-                        sc.score < 45 -> CmColors.CoralText
+                        sc.score >= 60 -> CmColors.Text
+                        sc.score < 45 -> CmColors.Warn
                         else -> CmColors.Muted
                     }
                     Row(
@@ -235,9 +235,9 @@ private fun Radar(scores: List<SkillScore>, onSkill: (Skill) -> Unit, modifier: 
 @Composable
 private fun InsightCard(insight: Insight, onClick: () -> Unit) {
     val color = when {
-        insight.good -> CmColors.Emerald
-        insight.skill == Skill.OPENING -> CmColors.Gold
-        else -> Color(0xFFFF9B85)
+        insight.good -> CmColors.Good
+        insight.skill == Skill.OPENING -> CmColors.Primary
+        else -> CmColors.Warn
     }
     GlassCard(
         Modifier.fillMaxWidth().clip(RoundedCornerShape(20.dp)).clickable(role = Role.Button, onClick = onClick),
@@ -249,7 +249,7 @@ private fun InsightCard(insight: Insight, onClick: () -> Unit) {
             Text(insight.text, style = CmType.Body.copy(fontSize = 14.5.sp, lineHeight = 21.sp))
             Row(Modifier.fillMaxWidth()) {
                 Text("From your last ${insight.fromGames} games", style = CmType.Small.copy(fontWeight = FontWeight.SemiBold), modifier = Modifier.weight(1f))
-                Text("See the moments", style = CmType.Small.copy(fontWeight = FontWeight.Bold, color = CmColors.Gold))
+                Text("See the moments", style = CmType.Small.copy(fontWeight = FontWeight.Bold, color = CmColors.Primary))
             }
         }
     }
@@ -277,7 +277,7 @@ private fun ProgressCard(games: Int, blunders: List<Double>, onProgress: () -> U
 }
 
 @Composable
-internal fun Sparkline(values: List<Double>, modifier: Modifier, color: Color = CmColors.Gold) {
+internal fun Sparkline(values: List<Double>, modifier: Modifier, color: Color = CmColors.Primary) {
     Canvas(modifier) {
         if (values.size < 2) return@Canvas
         val lo = values.min()

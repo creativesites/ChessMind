@@ -119,13 +119,12 @@ object Board2DStats {
  * the held move's float) is read only while drawing, so a moving piece redraws one layer and never recomposes or
  * re-lays out the board.
  *
- * [framed] false draws the bare grid (thumbnails such as the Settings preview).
  */
 @Composable
 fun Board2D(
     position: Position,
     modifier: Modifier = Modifier,
-    theme: BoardTheme = BoardTheme.FOREST,
+    theme: BoardTheme = BoardTheme.SAGE,
     orientation: Side = Side.WHITE,
     marks: List<SquareMark> = emptyList(),
     arrows: List<BoardArrow> = emptyList(),
@@ -139,36 +138,17 @@ fun Board2D(
     /** Square taps when the board is not taking moves (e.g. "tap the piece that's in danger"). */
     onTapSquare: ((Int) -> Unit)? = null,
     callout: BoardCallout? = null,
-    framed: Boolean = true,
 ) {
     BoxWithConstraints(
         modifier
             .aspectRatio(1f)
             .semantics { contentDescription = BoardDescriber.describe(position, marks, ghost) },
     ) {
-        val size = maxWidth
-        if (framed) {
-            val margin = size * FRAME
-            Canvas(Modifier.fillMaxSize()) { drawFrame(size.toPx() * FRAME) }
-            if (showCoordinates) FrameCoordinates(size, margin, orientation)
-            Box(Modifier.offset(margin, margin).size(size - margin * 2)) {
-                BoardGrid(
-                    position, theme, orientation, marks, arrows, ghost, lastMove, movableSide, showLegalMoves, onMove,
-                    onTapSquare, callout, corner = 3.dp, coordinatesInside = false,
-                )
-            }
-        } else {
-            Box(
-                Modifier
-                    .fillMaxSize()
-                    .clip(RoundedCornerShape(8.dp))
-                    .border(1.dp, FRAME_GOLD.copy(alpha = 0.5f), RoundedCornerShape(8.dp)),
-            ) {
-                BoardGrid(
-                    position, theme, orientation, marks, arrows, ghost, lastMove, movableSide, showLegalMoves, onMove,
-                    onTapSquare, callout, corner = 8.dp, coordinatesInside = showCoordinates,
-                )
-            }
+        Box(Modifier.fillMaxSize().clip(RoundedCornerShape(CORNER))) {
+            BoardGrid(
+                position, theme, orientation, marks, arrows, ghost, lastMove, movableSide, showLegalMoves, onMove,
+                onTapSquare, callout, corner = CORNER, coordinatesInside = showCoordinates,
+            )
         }
     }
 }
@@ -501,12 +481,12 @@ private fun BoardGrid(
                     val (x, y) = cellOrigin(sq, orientation)
                     val c = Offset((x + 0.5f) * s, (y + 0.5f) * s)
                     drawRect(
-                        Brush.radialGradient(listOf(CmColors.Coral.copy(alpha = 0.85f), CmColors.Coral.copy(alpha = 0f)), c, s * 0.72f),
+                        Brush.radialGradient(listOf(CmColors.Warn.copy(alpha = 0.85f), CmColors.Warn.copy(alpha = 0f)), c, s * 0.72f),
                         Offset(x * s, y * s), Size(s, s),
                     )
                 }
                 selected?.let { fillSquare(it, s, orientation, SELECTED) }
-                rejectSquare?.let { sq -> if (reject.value > 0f) fillSquare(sq, s, orientation, CmColors.Coral.copy(alpha = 0.5f * reject.value)) }
+                rejectSquare?.let { sq -> if (reject.value > 0f) fillSquare(sq, s, orientation, CmColors.Warn.copy(alpha = 0.5f * reject.value)) }
                 marks.forEach { m -> drawMark(m, s, orientation, pulse?.value ?: 1f) }
                 if (showLegalMoves) {
                     targets.forEach { sq ->
@@ -690,12 +670,14 @@ private const val DRAG_LIFT = 0.30f
 private const val HOVER = 0.16f
 private const val GHOST_ORIGIN = 0.28f
 
-private const val FRAME = 0.05f
-private val FRAME_GOLD = Color(0xFFD6B26C)
+private val CORNER = 6.dp
+private val THREAT = Color(0xFFD6503C)
+private val SUPPORT = Color(0xFF3E9B74)
+private val HIGHLIGHT = Color(0xFFE3C13F)
 private val DOT_INK = Color(0xFF0A0C10)
-private val LAST_MOVE = Color(0x7AE6C27A) // rgba(230,194,122,.48)
-private val SELECTED = Color(0x47F4EFE6) // rgba(244,239,230,.28)
-private val HOVER_RING = Color(0x99F4EFE6)
+private val LAST_MOVE = Color(0x7AE8DB5E)
+private val SELECTED = Color(0xA8ECE064)
+private val HOVER_RING = Color(0xB3FFFFFF)
 
 /** Squares whose piece should slide in: the mover, plus the rook when castling. Value = square it came from. */
 fun slidingPieces(position: Position, lastMove: Move?): Map<Int, Int> {
@@ -710,51 +692,7 @@ fun slidingPieces(position: Position, lastMove: Move?): Map<Int, Int> {
     return result
 }
 
-/** The frame (prototype `.b2f` and `.b2in`): a dark gradient slab and a gold inlay around the grid. */
-private fun DrawScope.drawFrame(margin: Float) {
-    val r = size.width * 0.045f
-    drawRoundRect(
-        Brush.linearGradient(listOf(Color(0xFF17181E), Color(0xFF0A0B0F)), Offset(size.width * 0.33f, 0f), Offset(size.width * 0.67f, size.height)),
-        cornerRadius = CornerRadius(r),
-    )
-    drawRoundRect(Color(0x0FFFFFFF), cornerRadius = CornerRadius(r), style = Stroke(1.dp.toPx()))
-    drawLine(Color(0x12FFFFFF), Offset(r, 0.5f), Offset(size.width - r, 0.5f), 1.dp.toPx())
-    val inner = size.width - margin * 2
-    val corner = 3.dp.toPx()
-    drawRoundRect(Color(0x59000000), Offset(margin - 5.dp.toPx(), margin - 5.dp.toPx()), Size(inner + 10.dp.toPx(), inner + 10.dp.toPx()), CornerRadius(corner + 5.dp.toPx()))
-    val gold = 1.5.dp.toPx()
-    drawRoundRect(FRAME_GOLD.copy(alpha = 0.75f), Offset(margin - gold / 2, margin - gold / 2), Size(inner + gold, inner + gold), CornerRadius(corner + gold / 2), style = Stroke(gold))
-}
-
-/** Coordinates in the frame, in gold (prototype `.b2c`). */
-@Composable
-private fun FrameCoordinates(size: Dp, margin: Dp, orientation: Side) {
-    val cell = (size - margin * 2) / 8
-    val style = CmType.Label.copy(fontSize = (size.value * 0.028f).coerceIn(8f, 12f).sp, fontWeight = FontWeight.Bold, color = FRAME_GOLD.copy(alpha = 0.9f))
-    for (i in 0 until 8) {
-        val file = if (orientation == Side.WHITE) i else 7 - i
-        val rank = if (orientation == Side.WHITE) 8 - i else i + 1
-        CentredLabel(('a' + file).toString(), style, margin + cell * i + cell / 2, size - margin / 2)
-        CentredLabel(rank.toString(), style, margin / 2, margin + cell * i + cell / 2)
-    }
-}
-
-@Composable
-private fun CentredLabel(text: String, style: androidx.compose.ui.text.TextStyle, x: Dp, y: Dp) {
-    Text(
-        text,
-        style = style,
-        maxLines = 1,
-        modifier = Modifier.layout { measurable, constraints ->
-            val p = measurable.measure(constraints.copy(minWidth = 0, minHeight = 0))
-            layout(constraints.maxWidth, constraints.maxHeight) {
-                p.place((x.toPx() - p.width / 2f).roundToInt(), (y.toPx() - p.height / 2f).roundToInt())
-            }
-        },
-    )
-}
-
-/** Coordinates inside the edge squares, for the frameless board. */
+/** Coordinates inside the edge squares. */
 @Composable
 private fun InnerCoordinates(cell: Dp, orientation: Side, light: Color, dark: Color) {
     val coordStyle = CmType.Label.copy(fontSize = (cell.value * 0.2f).coerceIn(8f, 11f).sp)
@@ -799,7 +737,7 @@ fun CalloutChip(c: BoardCallout, modifier: Modifier = Modifier) {
     val text = androidx.compose.ui.text.buildAnnotatedString {
         c.parts.forEachIndexed { i, (t, kind) ->
             if (i > 0) append(" · ")
-            pushStyle(androidx.compose.ui.text.SpanStyle(color = if (kind == MarkKind.Threat) CmColors.CoralText else kind.color()))
+            pushStyle(androidx.compose.ui.text.SpanStyle(color = if (kind == MarkKind.Threat) CmColors.Warn else kind.color()))
             append(t)
             pop()
         }
@@ -811,7 +749,7 @@ fun CalloutChip(c: BoardCallout, modifier: Modifier = Modifier) {
         modifier = modifier
             .clip(RoundedCornerShape(12.dp))
             .background(Color(0xD10A0C10))
-            .border(1.dp, CmColors.Coral.copy(alpha = 0.45f), RoundedCornerShape(12.dp))
+            .border(1.dp, CmColors.Warn.copy(alpha = 0.45f), RoundedCornerShape(12.dp))
             .padding(horizontal = 10.dp, vertical = 6.dp),
     )
 }
@@ -898,9 +836,9 @@ internal fun cellOrigin(square: Int, orientation: Side): Pair<Int, Int> {
 
 /** The colour of a mark or arrow of this kind (shared by the 2D and 3D boards). */
 fun MarkKind.color(): Color = when (this) {
-    MarkKind.Threat -> CmColors.Coral
-    MarkKind.Support -> CmColors.Emerald
-    MarkKind.Selected, MarkKind.LastMove -> CmColors.Gold
+    MarkKind.Threat -> THREAT
+    MarkKind.Support -> SUPPORT
+    MarkKind.Selected, MarkKind.LastMove -> HIGHLIGHT
     MarkKind.Target -> Color(0xFF15161A)
 }
 
@@ -914,8 +852,8 @@ private fun DrawScope.drawMark(m: SquareMark, s: Float, orientation: Side, pulse
     val (x, y) = cellOrigin(m.square, orientation)
     when (m.kind) {
         MarkKind.Target -> drawCircle(m.kind.color().copy(alpha = 0.55f), s * 0.16f, Offset((x + 0.5f) * s, (y + 0.5f) * s))
-        MarkKind.Threat -> drawRect(CmColors.Coral.copy(alpha = 0.55f * pulse), Offset(x * s, y * s), Size(s, s))
-        MarkKind.Support -> drawRect(CmColors.Emerald.copy(alpha = 0.42f), Offset(x * s, y * s), Size(s, s))
+        MarkKind.Threat -> drawRect(THREAT.copy(alpha = 0.55f * pulse), Offset(x * s, y * s), Size(s, s))
+        MarkKind.Support -> drawRect(SUPPORT.copy(alpha = 0.42f), Offset(x * s, y * s), Size(s, s))
         MarkKind.Selected, MarkKind.LastMove -> drawRect(LAST_MOVE, Offset(x * s, y * s), Size(s, s))
     }
 }

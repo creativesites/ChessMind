@@ -61,30 +61,35 @@ import app.chessmind.data.GameRecord
 import app.chessmind.designsystem.CmColors
 import app.chessmind.designsystem.CmIcons
 import app.chessmind.designsystem.CmType
-import app.chessmind.designsystem.GoldButton
+import app.chessmind.designsystem.PrimaryButton
 import app.chessmind.designsystem.LineButton
+import androidx.compose.ui.graphics.luminance
 import app.chessmind.review.AnalysisLevel
 import app.chessmind.review.LearningReports
 import app.chessmind.review.ReviewStatus
 import app.chessmind.review.ReviewedGame
 
-internal fun qualityColor(q: MoveQuality): Color = when (q) {
-    MoveQuality.BOOK -> Color(0xFFC9B48A)
-    MoveQuality.GREAT -> Color(0xFF6FD3FF)
-    MoveQuality.BEST -> CmColors.Emerald
-    MoveQuality.EXCELLENT -> Color(0xFF7FE0BF)
-    MoveQuality.GOOD -> Color(0xFF9FD8C4)
-    MoveQuality.INACCURACY -> CmColors.Gold
-    MoveQuality.MISTAKE -> Color(0xFFFF9B85)
-    MoveQuality.MISSED_WIN, MoveQuality.MISSED_DRAW -> Color(0xFFFF8A6B)
-    MoveQuality.BLUNDER -> CmColors.Coral
+internal fun qualityColor(q: MoveQuality): Color {
+    // Each verdict has a pale tone for the dark page and a deep one for the light page, so the words stay readable.
+    val light = CmColors.Bg.luminance() > 0.5f
+    return when (q) {
+        MoveQuality.BOOK -> if (light) Color(0xFF75603A) else Color(0xFFC9B48A)
+        MoveQuality.GREAT -> if (light) Color(0xFF1D6A8C) else Color(0xFF6FD3FF)
+        MoveQuality.BEST -> CmColors.Good
+        MoveQuality.EXCELLENT -> if (light) Color(0xFF1F7058) else Color(0xFF7FE0BF)
+        MoveQuality.GOOD -> if (light) Color(0xFF3D6B5B) else Color(0xFF9FD8C4)
+        MoveQuality.INACCURACY -> CmColors.Primary
+        MoveQuality.MISTAKE -> if (light) Color(0xFFA8492F) else Color(0xFFFF9B85)
+        MoveQuality.MISSED_WIN, MoveQuality.MISSED_DRAW -> if (light) Color(0xFFA5432A) else Color(0xFFFF8A6B)
+        MoveQuality.BLUNDER -> CmColors.Warn
+    }
 }
 
 internal fun importanceColor(i: Importance): Color = when (i) {
-    Importance.CRITICAL -> CmColors.Coral
-    Importance.HIGH -> CmColors.Gold
-    Importance.MODERATE -> Color(0xFFB9B4A8)
-    Importance.INFO -> Color.White.copy(alpha = 0.55f)
+    Importance.CRITICAL -> CmColors.Warn
+    Importance.HIGH -> CmColors.Primary
+    Importance.MODERATE -> CmColors.Muted
+    Importance.INFO -> CmColors.wash(0.55f)
 }
 
 /** Every move of the game in a row of chips (tap to jump); the current one is lit and kept in view. */
@@ -111,7 +116,7 @@ internal fun NotationStrip(s: ReviewUiState, game: Game, onJump: (Int) -> Unit, 
                 Modifier
                     .fillMaxHeight()
                     .clip(shape)
-                    .background(if (on) Color.White.copy(alpha = 0.14f) else Color.Transparent)
+                    .background(if (on) CmColors.wash(0.14f) else Color.Transparent)
                     .then(if (on) Modifier.border(1.dp, CmColors.Line, shape) else Modifier)
                     .clickable(role = Role.Tab, onClickLabel = "Go to $label") { onJump(i) }
                     .semantics { selected = on }
@@ -130,7 +135,7 @@ internal fun Transport(s: ReviewUiState, onStep: (Int) -> Unit, more: ReviewMore
     val shape = RoundedCornerShape(14.dp)
     val line = s.line
     Row(
-        modifier.fillMaxWidth().height(44.dp).clip(shape).background(CmColors.Glass).border(1.dp, CmColors.Line, shape).padding(4.dp),
+        modifier.fillMaxWidth().height(44.dp).clip(shape).background(CmColors.Surface).border(1.dp, CmColors.Line, shape).padding(4.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(3.dp),
     ) {
@@ -159,7 +164,7 @@ internal fun Transport(s: ReviewUiState, onStep: (Int) -> Unit, more: ReviewMore
                 .clickable(role = Role.Button, onClickLabel = "Autoplay speed $speedText", onClick = more.onSpeed),
             contentAlignment = Alignment.Center,
         ) {
-            Text(speedText, style = CmType.Number.copy(fontSize = 12.5.sp, color = if (s.autoplay) CmColors.Gold else CmColors.Muted))
+            Text(speedText, style = CmType.Number.copy(fontSize = 12.5.sp, color = if (s.autoplay) CmColors.Primary else CmColors.Muted))
         }
     }
 }
@@ -170,12 +175,12 @@ private fun TransportButton(icon: ImageVector, label: String, enabled: Boolean, 
         modifier
             .height(36.dp)
             .clip(RoundedCornerShape(10.dp))
-            .background(if (lit) CmColors.Gold.copy(alpha = 0.16f) else Color.White.copy(alpha = if (enabled) 0.06f else 0.02f))
+            .background(if (lit) CmColors.Primary.copy(alpha = 0.16f) else CmColors.wash(if (enabled) 0.06f else 0.02f))
             .clickable(enabled = enabled, role = Role.Button, onClickLabel = label, onClick = onClick)
             .semantics { contentDescription = label },
         contentAlignment = Alignment.Center,
     ) {
-        Icon(icon, null, Modifier.size(18.dp), tint = if (!enabled) CmColors.Dim else if (lit) CmColors.Gold else CmColors.Text)
+        Icon(icon, null, Modifier.size(18.dp), tint = if (!enabled) CmColors.Dim else if (lit) CmColors.Primary else CmColors.Text)
     }
 }
 
@@ -212,12 +217,12 @@ internal fun EngineLines(note: MoveNote, game: Game, player: Side, onLine: (Int)
                     .fillMaxWidth()
                     .heightIn(min = 36.dp)
                     .clip(RoundedCornerShape(10.dp))
-                    .background(Color.White.copy(alpha = 0.04f))
+                    .background(CmColors.wash(0.04f))
                     .clickable(role = Role.Button, onClickLabel = "Play $tag on the board") { onLine(which) }
                     .padding(horizontal = 10.dp, vertical = 6.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                Text(tag, style = CmType.Label.copy(fontSize = 12.sp, color = if (which == 0) CmColors.Emerald else CmColors.Muted), modifier = Modifier.width(78.dp))
+                Text(tag, style = CmType.Label.copy(fontSize = 12.sp, color = if (which == 0) CmColors.Good else CmColors.Muted), modifier = Modifier.width(78.dp))
                 Text(text, style = CmType.Number.copy(fontSize = 13.sp), maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
                 Text(eval, style = CmType.Number.copy(fontSize = 12.sp, color = CmColors.Muted), modifier = Modifier.padding(start = 6.dp))
             }
@@ -232,7 +237,7 @@ internal fun LineCard(s: ReviewUiState, line: LineView, game: Game, more: Review
     val played = ReviewCopy.lineText(start, line.moves.take(line.shown), line.from)
     val rest = ReviewCopy.lineText(start, line.moves, line.from).removePrefix(played).trim()
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        Kicker(line.title, CmColors.Emerald, "Not played in the game")
+        Kicker(line.title, CmColors.Good, "Not played in the game")
         Text(
             androidx.compose.ui.text.buildAnnotatedString {
                 pushStyle(androidx.compose.ui.text.SpanStyle(color = CmColors.Text, fontWeight = FontWeight.Bold))
@@ -253,7 +258,7 @@ internal fun LineCard(s: ReviewUiState, line: LineView, game: Game, more: Review
         )
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             LineButton("Replay line", { more.onLineStep(-line.shown) })
-            GoldButton("Back to the game", more.onCloseLine, Modifier.weight(1f))
+            PrimaryButton("Back to the game", more.onCloseLine, Modifier.weight(1f))
         }
     }
 }
@@ -269,13 +274,13 @@ internal fun RetryCard(s: ReviewUiState, retry: Retry, note: MoveNote, game: Gam
     val refSan = retry.refutation?.takeIf { after != null && it in after.legalMoves() }?.let { San.of(after!!, it) }
     val (kicker, color, text) = when {
         retry.checking -> Triple("Checking", CmColors.Muted, "Checking $triedSan with the engine…")
-        retry.verdict == RetryVerdict.FOUND -> Triple("Found it", CmColors.Emerald, "$triedSan is the engine’s move. That’s what to look for next time.")
-        retry.verdict == RetryVerdict.ALSO_GOOD -> Triple("That works", CmColors.Emerald, "$triedSan keeps the position: it’s within a few points of the engine’s $bestSan.")
-        retry.verdict == RetryVerdict.SAME_MOVE -> Triple("Same move", CmColors.Coral, "That’s the move from the game." + (refSan?.let { " The problem is $it." } ?: ""))
-        retry.verdict == RetryVerdict.NOT_IT -> Triple("Not quite", CmColors.Gold, "$triedSan isn’t it either" + (refSan?.let { ": the answer $it shows why." } ?: "."))
+        retry.verdict == RetryVerdict.FOUND -> Triple("Found it", CmColors.Good, "$triedSan is the engine’s move. That’s what to look for next time.")
+        retry.verdict == RetryVerdict.ALSO_GOOD -> Triple("That works", CmColors.Good, "$triedSan keeps the position: it’s within a few points of the engine’s $bestSan.")
+        retry.verdict == RetryVerdict.SAME_MOVE -> Triple("Same move", CmColors.Warn, "That’s the move from the game." + (refSan?.let { " The problem is $it." } ?: ""))
+        retry.verdict == RetryVerdict.NOT_IT -> Triple("Not quite", CmColors.Primary, "$triedSan isn’t it either" + (refSan?.let { ": the answer $it shows why." } ?: "."))
         else -> Triple(
             "Retry · move ${ReviewCopy.moveNumber(retry.ply)}",
-            CmColors.Gold,
+            CmColors.Primary,
             "You played $playedSan here. Find something better. " + when (retry.hints) {
                 0 -> "Look at checks, captures and threats first."
                 1 -> "Hint: the marked piece has the move."
@@ -289,10 +294,10 @@ internal fun RetryCard(s: ReviewUiState, retry: Retry, note: MoveNote, game: Gam
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
             LineButton("Back", more.onCloseRetry, tone = CmColors.Muted)
             when {
-                retry.tried == null && retry.hints < 2 -> GoldButton("Hint", more.onHint, Modifier.weight(1f))
+                retry.tried == null && retry.hints < 2 -> PrimaryButton("Hint", more.onHint, Modifier.weight(1f))
                 retry.tried == null -> Spacer(Modifier.weight(1f))
-                retry.verdict == RetryVerdict.FOUND || retry.verdict == RetryVerdict.ALSO_GOOD -> GoldButton("Done", more.onCloseRetry, Modifier.weight(1f))
-                !retry.checking -> GoldButton("Try again", more.onRetryAgain, Modifier.weight(1f))
+                retry.verdict == RetryVerdict.FOUND || retry.verdict == RetryVerdict.ALSO_GOOD -> PrimaryButton("Done", more.onCloseRetry, Modifier.weight(1f))
+                !retry.checking -> PrimaryButton("Try again", more.onRetryAgain, Modifier.weight(1f))
                 else -> Spacer(Modifier.weight(1f))
             }
         }
@@ -307,7 +312,7 @@ internal fun ReportSheet(s: ReviewUiState, review: Review, record: GameRecord, g
     val player = s.player
     val opponent = s.opponent.firstName
     val learning = remember(review, s.history) { LearningReports.of(ReviewedGame(record, review), s.history) }
-    ModalBottomSheet(onDismissRequest = more.onCloseReport, containerColor = CmColors.InkRaised) {
+    ModalBottomSheet(onDismissRequest = more.onCloseReport, containerColor = CmColors.Surface) {
         Column(
             Modifier.verticalScroll(rememberScrollState()).padding(horizontal = 22.dp).padding(bottom = 28.dp),
             verticalArrangement = Arrangement.spacedBy(14.dp),
@@ -317,7 +322,7 @@ internal fun ReportSheet(s: ReviewUiState, review: Review, record: GameRecord, g
 
             // Accuracy, both sides.
             Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                AccuracyTile("You", review.accuracy(player), CmColors.Gold, Modifier.weight(1f))
+                AccuracyTile("You", review.accuracy(player), CmColors.Primary, Modifier.weight(1f))
                 AccuracyTile(opponent, review.accuracy(player.opposite), CmColors.Muted, Modifier.weight(1f))
             }
 
@@ -383,14 +388,14 @@ internal fun ReportSheet(s: ReviewUiState, review: Review, record: GameRecord, g
 
             // What this game teaches.
             Section("What to take from it")
-            ReportLine("Did well", learning.didWell.joinToString(" "), CmColors.Emerald)
+            ReportLine("Did well", learning.didWell.joinToString(" "), CmColors.Good)
             learning.weakness?.let { w ->
-                ReportLine("Biggest weakness", "${w.label}: ${learning.weaknessCount} costly ${if (learning.weaknessCount == 1) "move" else "moves"}" + (learning.weaknessPly?.let { ", the first on move ${ReviewCopy.moveNumber(it)}" } ?: "") + ".", CmColors.Coral)
+                ReportLine("Biggest weakness", "${w.label}: ${learning.weaknessCount} costly ${if (learning.weaknessCount == 1) "move" else "moves"}" + (learning.weaknessPly?.let { ", the first on move ${ReviewCopy.moveNumber(it)}" } ?: "") + ".", CmColors.Warn)
             }
-            learning.thinkingError?.let { ReportLine("The thinking behind it", it, CmColors.Gold) }
-            learning.pattern?.let { ReportLine("Pattern", it, CmColors.Gold) }
+            learning.thinkingError?.let { ReportLine("The thinking behind it", it, CmColors.Primary) }
+            learning.pattern?.let { ReportLine("Pattern", it, CmColors.Primary) }
             ReportLine("Practise", learning.practise, CmColors.Muted)
-            ReportLine("Next game", learning.nextGameFocus, CmColors.Gold)
+            ReportLine("Next game", learning.nextGameFocus, CmColors.Primary)
             learning.weaknessPly?.let { ply -> LineButton("Go to that move", { more.onCloseReport(); more.onJump(ply) }) }
 
             // How deep the engine looked.
@@ -408,23 +413,23 @@ internal fun ReportSheet(s: ReviewUiState, review: Review, record: GameRecord, g
                 style = BodyText.copy(color = CmColors.Muted, fontSize = 13.5.sp),
             )
             if (ready != null && (ready.level < AnalysisLevel.DEEP || !ready.hasLines) && work !is ReviewStatus.Analysing) {
-                LineButton("Analyse deeper", more.onDeepen, tone = CmColors.Gold)
+                LineButton("Analyse deeper", more.onDeepen, tone = CmColors.Primary)
             }
             Spacer(Modifier.height(4.dp))
-            GoldButton("Back to the review", more.onCloseReport, Modifier.fillMaxWidth())
+            PrimaryButton("Back to the review", more.onCloseReport, Modifier.fillMaxWidth())
         }
     }
 }
 
 @Composable
 private fun Section(title: String) {
-    Text(title.uppercase(), style = CmType.Kicker.copy(color = CmColors.Emerald), modifier = Modifier.padding(top = 6.dp))
+    Text(title.uppercase(), style = CmType.Kicker.copy(color = CmColors.Good), modifier = Modifier.padding(top = 6.dp))
 }
 
 @Composable
 private fun AccuracyTile(who: String, accuracy: Int?, color: Color, modifier: Modifier) {
     val shape = RoundedCornerShape(18.dp)
-    Column(modifier.clip(shape).background(CmColors.Glass).border(1.dp, CmColors.Line, shape).padding(14.dp)) {
+    Column(modifier.clip(shape).background(CmColors.Surface).border(1.dp, CmColors.Line, shape).padding(14.dp)) {
         Text(who, style = CmType.Small.copy(color = CmColors.Muted), maxLines = 1)
         Text(accuracy?.let { "$it%" } ?: "–", style = CmType.display(34).copy(color = color))
         Text("accuracy", style = CmType.Small.copy(color = CmColors.Dim))
@@ -442,14 +447,14 @@ private fun PhaseRow(phase: Phase, me: Int?, them: Int?, opponent: String, onJum
             Text(phase.name.lowercase().replaceFirstChar { it.uppercase() }, style = BodyText.copy(fontSize = 14.sp), modifier = Modifier.weight(1f))
             Text("You ${me?.let { "$it%" } ?: "–"} · $opponent ${them?.let { "$it%" } ?: "–"}", style = CmType.Number.copy(fontSize = 13.sp, color = CmColors.Muted))
         }
-        Bar(me, CmColors.Gold)
+        Bar(me, CmColors.Primary)
         Bar(them, CmColors.Muted.copy(alpha = 0.7f))
     }
 }
 
 @Composable
 private fun Bar(value: Int?, color: Color) {
-    Box(Modifier.fillMaxWidth().height(5.dp).clip(RoundedCornerShape(3.dp)).background(Color.White.copy(alpha = 0.06f))) {
+    Box(Modifier.fillMaxWidth().height(5.dp).clip(RoundedCornerShape(3.dp)).background(CmColors.wash(0.06f))) {
         if (value != null) Box(Modifier.fillMaxWidth(value / 100f).height(5.dp).clip(RoundedCornerShape(3.dp)).background(color))
     }
 }
@@ -464,7 +469,7 @@ private fun KeyRow(k: KeyMoment, review: Review, game: Game, player: Side, oppon
             .fillMaxWidth()
             .heightIn(min = 44.dp)
             .clip(RoundedCornerShape(12.dp))
-            .background(Color.White.copy(alpha = 0.04f))
+            .background(CmColors.wash(0.04f))
             .clickable(role = Role.Button, onClickLabel = "Go to move ${ReviewCopy.moveNumber(k.ply)}", onClick = onClick)
             .padding(horizontal = 12.dp, vertical = 8.dp),
         verticalAlignment = Alignment.CenterVertically,

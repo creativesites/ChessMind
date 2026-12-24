@@ -81,7 +81,7 @@ class ChessSetTest {
             Glb.Part("frame", b.frame, SetMaterial.FRAME),
             Glb.Part("light", b.light, SetMaterial.lightSquares(0xD9CBB0)),
             Glb.Part("dark", b.dark, SetMaterial.darkSquares(0x2C5446)),
-            Glb.Part("inlay", b.inlay, SetMaterial.GOLD),
+            Glb.Part("inlay", b.inlay, SetMaterial.METAL),
         )
         val back = listOf(PieceType.ROOK, PieceType.KNIGHT, PieceType.BISHOP, PieceType.QUEEN, PieceType.KING, PieceType.BISHOP, PieceType.KNIGHT, PieceType.ROOK)
         for (side in Side.entries) {
@@ -97,7 +97,7 @@ class ChessSetTest {
             }
             val white = side == Side.WHITE
             parts += Glb.Part("${side.name.lowercase()}", body.build(), if (white) SetMaterial.IVORY else SetMaterial.OBSIDIAN)
-            parts += Glb.Part("${side.name.lowercase()}Eyes", accent.build(), if (white) SetMaterial.OBSIDIAN else SetMaterial.GOLD)
+            parts += Glb.Part("${side.name.lowercase()}Eyes", accent.build(), if (white) SetMaterial.OBSIDIAN else SetMaterial.METAL)
         }
         return Glb.write(parts)
     }

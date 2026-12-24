@@ -1,0 +1,66 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>ChessMind match redesign</title>
+<meta name="claude:search" content="A playable chess game with a turnable 3D board, a flat 2D board, and a 3D owl coach who comments on particular moves. You play computer opponents, get hints and takebacks, and step through a game review. A dark, high-end chess app design prototype.">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Instrument+Serif:ital@0;1&family=Manrope:wght@500;600;700;800&family=JetBrains+Mono:wght@500;700&display=swap">
+<link rel="stylesheet" href="css/app.css">
+</head>
+<body>
+<div id="app" data-mode="play" data-view="3d">
+  <div id="stage3d"></div>
+
+  <header class="top">
+    <button type="button" class="ib" data-act="leave" aria-label="Leave match (saved)" data-icon="down"></button>
+    <button type="button" class="title" data-act="level">
+      <span class="t1" id="title1">Coached · Guided</span>
+      <span class="t2" id="title2">New game</span>
+    </button>
+    <button type="button" class="ib" data-act="look" aria-label="Board and coach settings" data-icon="sliders"></button>
+    <button type="button" class="ib" data-act="menu" aria-label="Game menu" data-icon="more"></button>
+  </header>
+
+  <div class="plate opp" id="plateOpp"></div>
+  <div class="strip" id="strip" aria-label="Moves"></div>
+
+  <div class="zone" id="zone">
+    <div class="evalbar" id="evalbar" hidden><i></i><span></span></div>
+    <div id="stage2d"></div>
+    <div class="callout" id="callout3d" hidden></div>
+    <div class="cams" id="cams" role="group" aria-label="Camera view">
+      <button type="button" data-cam="player" aria-pressed="true">Player</button>
+      <button type="button" data-cam="top" aria-pressed="false">Top</button>
+      <button type="button" data-cam="cinema" aria-pressed="false">Cinema</button>
+      <button type="button" data-cam="side" aria-pressed="false">Side</button>
+      <button type="button" data-cam="flip" aria-label="Flip board" data-icon="flip"></button>
+    </div>
+  </div>
+
+  <div class="graph" id="graph" hidden></div>
+  <div class="plate me" id="plateMe"></div>
+
+  <section class="coach" id="coach" aria-label="Coach">
+    <button type="button" class="owl" id="owlSlot" data-act="owl" aria-label="Ask Sage about this position"></button>
+    <div class="bubble" id="bubble" aria-live="polite"></div>
+  </section>
+
+  <nav class="actions" id="actions"></nav>
+
+  <div class="toast" id="toast" role="status" hidden></div>
+  <div id="layer"></div>
+</div>
+
+<script src="https://cdn.jsdelivr.net/npm/three@0.147.0/build/three.min.js"></script>
+<script src="js/chess.js"></script>
+<script src="js/engine.js"></script>
+<script src="js/coach.js"></script>
+<script src="js/sound.js"></script>
+<script src="js/stage3d.js"></script>
+<script src="js/owl.js"></script>
+<script src="js/board2d.js"></script>
+<script src="js/app.js"></script>
+</body>
+</html>

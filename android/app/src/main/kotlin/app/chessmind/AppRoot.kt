@@ -63,7 +63,7 @@ import kotlinx.serialization.Serializable
 @Composable
 fun AppRoot(viewModel: AppViewModel = hiltViewModel()) {
     val state by viewModel.state.collectAsStateWithLifecycle()
-    Box(Modifier.fillMaxSize().background(CmColors.Ink)) {
+    Box(Modifier.fillMaxSize().background(CmColors.Bg)) {
         Crossfade(state, label = "app") { s ->
             when (s) {
                 AppState.Loading -> Unit // the splash screen stays up until this resolves (MainActivity)
@@ -167,7 +167,12 @@ private fun MainShell() {
             }
             composable<ProgressRoute> { ProgressScreen(onBack = { nav.popBackStack() }) }
             composable<ThinkRoute> { ThinkScreen(onBack = { nav.popBackStack() }) }
-            composable<ReviewRoute> { ReviewScreen(onBack = { if (!nav.popBackStack()) tab(GamesRoute) }) }
+            composable<ReviewRoute> {
+                ReviewScreen(
+                    onBack = { if (!nav.popBackStack()) tab(GamesRoute) },
+                    onPlayFrom = { opponentId, gameId -> nav.navigate(MatchRoute.resume(opponentId, gameId)) },
+                )
+            }
             composable<SettingsRoute> {
                 SettingsScreen(onBack = { nav.popBackStack() }, appVersion = BuildConfig.VERSION_NAME)
             }
@@ -180,7 +185,7 @@ private fun MainShell() {
             )
         }
         SnackbarHost(snackbar, Modifier.align(Alignment.BottomCenter).navigationBarsPadding().padding(bottom = 90.dp)) {
-            androidx.compose.material3.Snackbar(containerColor = CmColors.InkRaised, contentColor = CmColors.Text) { Text(it.visuals.message) }
+            androidx.compose.material3.Snackbar(containerColor = CmColors.Surface, contentColor = CmColors.Text) { Text(it.visuals.message) }
         }
     }
 }

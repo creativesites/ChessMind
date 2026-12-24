@@ -94,18 +94,35 @@ import app.chessmind.designsystem.CmIcons
 import app.chessmind.designsystem.CmType
 import app.chessmind.designsystem.GlassCard
 import app.chessmind.designsystem.GlassIconButton
-import app.chessmind.designsystem.GoldButton
+import app.chessmind.designsystem.PrimaryButton
 import app.chessmind.designsystem.LineButton
-import app.chessmind.designsystem.SpotBackground
+import app.chessmind.designsystem.PageBackground
 import app.chessmind.model.BoardStyle
 import app.chessmind.review.ReviewStatus
+import app.chessmind.data.branchPoint
+import app.chessmind.data.canBranchAt
 import kotlin.math.max
 import kotlin.math.tanh
 import kotlinx.coroutines.delay
+import app.chessmind.chess.review.MoveQuality
+import app.chessmind.designsystem.CoachMood
+import app.chessmind.designsystem.CoachFigure
+import app.chessmind.designsystem.TextAction
 
 @Composable
-fun ReviewScreen(onBack: () -> Unit, viewModel: ReviewViewModel = hiltViewModel()) {
+fun ReviewScreen(
+    onBack: () -> Unit,
+    /** Opens a saved version to play: opponent id, game id. */
+    onPlayFrom: (String, String) -> Unit = { _, _ -> },
+    viewModel: ReviewViewModel = hiltViewModel(),
+) {
     val s by viewModel.state.collectAsStateWithLifecycle()
+    LaunchedEffect(s.branched?.id) {
+        s.branched?.let {
+            viewModel.branchOpened()
+            onPlayFrom(it.opponentId, it.id)
+        }
+    }
     ReviewContent(
         s = s,
         onBack = onBack,
@@ -141,6 +158,7 @@ fun ReviewScreen(onBack: () -> Unit, viewModel: ReviewViewModel = hiltViewModel(
             onCloseReport = viewModel::closeReport,
             onGameTake = viewModel::gameTake,
             onDeepen = viewModel::deepen,
+            onPlayFrom = viewModel::playFrom,
         ),
     )
 }
@@ -165,6 +183,7 @@ class ReviewMore(
     val onCloseReport: () -> Unit = {},
     val onGameTake: () -> Unit = {},
     val onDeepen: () -> Unit = {},
+    val onPlayFrom: (Int) -> Unit = {},
 )
 
 /** The game review (prototype `#review`): title, the advantage ribbon with its moments, the board and the moment card. */
@@ -196,7 +215,7 @@ fun ReviewContent(
     BackHandler(enabled = s.concept == null && s.retry == null && s.line != null, onBack = more.onCloseLine)
     BackHandler(enabled = s.concept == null && s.retry == null && s.line == null && s.browse != null && s.moments.isNotEmpty(), onBack = onExitBrowse)
 
-    SpotBackground(spot = CmColors.Gold.copy(alpha = 0.08f)) {
+    PageBackground {
         Column(Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding().padding(horizontal = 10.dp)) {
             Spacer(Modifier.height(8.dp))
             Row(Modifier.fillMaxWidth().padding(horizontal = 6.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -219,23 +238,26 @@ fun ReviewContent(
                 return@Column
             }
 
-            Column(Modifier.padding(horizontal = 12.dp).padding(top = 10.dp)) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text(
-                        record?.let { ReviewCopy.title(it.result, player, s.opponent.firstName) } ?: "",
-                        style = CmType.display(40),
-                        modifier = Modifier.weight(1f),
-                    )
-                    val accuracy = s.review?.accuracy(player)
-                    if (s.notes.isNotEmpty() && s.browse == null) {
-                        EveryMovePill(accuracy) { onStep(if (s.current != null) 0 else 1) }
+            // Going through the moves, the room is better spent on the board and the coach than on the result again.
+            if (s.browse == null) {
+                Column(Modifier.padding(horizontal = 12.dp).padding(top = 10.dp)) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text(
+                            record?.let { ReviewCopy.title(it.result, player, s.opponent.firstName) } ?: "",
+                            style = CmType.display(40),
+                            modifier = Modifier.weight(1f),
+                        )
+                        val accuracy = s.review?.accuracy(player)
+                        if (s.notes.isNotEmpty()) {
+                            EveryMovePill(accuracy) { onStep(if (s.current != null) 0 else 1) }
+                        }
                     }
+                    Text(
+                        record?.let { ReviewCopy.subtitle(it.moves.size, it.coached, s.review) } ?: "",
+                        style = CmType.Lead.copy(fontSize = 13.5.sp),
+                        modifier = Modifier.padding(top = 4.dp),
+                    )
                 }
-                Text(
-                    record?.let { ReviewCopy.subtitle(it.moves.size, it.coached, s.review) } ?: "",
-                    style = CmType.Lead.copy(fontSize = 13.5.sp),
-                    modifier = Modifier.padding(top = 4.dp),
-                )
             }
             Spacer(Modifier.height(12.dp))
             Ribbon(
@@ -286,25 +308,25 @@ fun ReviewContent(
                     moveCopy != null -> MoveCard(s, moveCopy, player, onSave, onStep, onExitBrowse, more)
                     copy != null -> MomentCard(s, copy, onExplain, onSave, onNext, onConcept)
                     status is ReviewStatus.Failed -> {
-                        Kicker("Review", CmColors.Coral, null)
+                        Kicker("Review", CmColors.Warn, null)
                         Text(status.message, style = BodyText)
                         Spacer(Modifier.weight(1f, fill = false))
-                        Row { GoldButton("Try again", onRetry, Modifier.weight(1f)) }
+                        Row { PrimaryButton("Try again", onRetry, Modifier.weight(1f)) }
                     }
                     status is ReviewStatus.Ready -> {
-                        Kicker("Review", CmColors.Gold, null)
+                        Kicker("Review", CmColors.Primary, null)
                         Text(
                             "No single moment decided this game. Go through it move by move to see how each one rated.",
                             style = BodyText,
                         )
                         if (s.notes.isNotEmpty()) {
                             Spacer(Modifier.height(10.dp))
-                            Row { GoldButton("Go through every move", { onBrowse(0) }, Modifier.weight(1f)) }
+                            Row { PrimaryButton("Go through every move", { onBrowse(0) }, Modifier.weight(1f)) }
                         }
                     }
                     else -> {
                         val a = status as? ReviewStatus.Analysing
-                        Kicker("Analysing on your phone", CmColors.Emerald, null)
+                        Kicker("Analysing on your phone", CmColors.Good, null)
                         Text(
                             buildAnnotatedString {
                                 append("Finding the moments that decided the game… ")
@@ -330,11 +352,12 @@ fun ReviewContent(
     }
 }
 
-internal val BodyText = CmType.Body.copy(fontSize = 14.5.sp, lineHeight = 21.5.sp)
+internal val BodyText get() = CmType.Body.copy(fontSize = 14.5.sp, lineHeight = 21.5.sp)
 
 // ---- the advantage ribbon ---------------------------------------------------------------------------------------------
 
 private val RibbonHeight = 100.dp
+private val SlimRibbonHeight = 48.dp
 private const val AXIS = 0.54f
 private const val PAWN_PX = 8f
 
@@ -345,9 +368,9 @@ private fun advantage(whiteCp: Int, player: Side): Float {
 }
 
 private fun toneColor(kind: MomentKind) = when (kind) {
-    MomentKind.GOOD_MOVE, MomentKind.GOOD_HABIT -> CmColors.Emerald
-    MomentKind.MISSED_CHANCE -> CmColors.Gold
-    MomentKind.TURNING_POINT -> CmColors.Coral
+    MomentKind.GOOD_MOVE, MomentKind.GOOD_HABIT -> CmColors.Good
+    MomentKind.MISSED_CHANCE -> CmColors.Primary
+    MomentKind.TURNING_POINT -> CmColors.Warn
 }
 
 /** The prototype's `.rib`: the advantage line (gold above, coral below), with numbered pins on the moments. */
@@ -367,7 +390,8 @@ private fun Ribbon(
     LaunchedEffect(review != null) {
         if (review != null) reveal.animateTo(1f, tween(1_200, easing = FastOutSlowInEasing))
     }
-    BoxWithConstraints(modifier.fillMaxWidth().height(RibbonHeight)) {
+    // Move by move, the graph is a slim scrubber so the board gets the room.
+    BoxWithConstraints(modifier.fillMaxWidth().height(if (browse != null) SlimRibbonHeight else RibbonHeight)) {
         val widthPx = constraints.maxWidth.toFloat()
         val evals = review?.evals.orEmpty()
         val last = max(1, evals.size - 1)
@@ -399,7 +423,7 @@ private fun Ribbon(
             fun x(i: Int) = i.toFloat() / last * (w - 8.dp.toPx()) + 4.dp.toPx()
             fun y(v: Float) = (cy - v * unit).coerceIn(2f, h - 2f)
             drawLine(
-                Color.White.copy(alpha = 0.12f), Offset(0f, cy), Offset(w, cy), 1.dp.toPx(),
+                CmColors.wash(0.12f), Offset(0f, cy), Offset(w, cy), 1.dp.toPx(),
                 pathEffect = PathEffect.dashPathEffect(floatArrayOf(2.dp.toPx(), 4.dp.toPx())),
             )
             if (evals.size < 2) return@Canvas
@@ -419,25 +443,25 @@ private fun Ribbon(
                 drawPath(
                     area,
                     Brush.verticalGradient(
-                        0f to CmColors.Gold.copy(alpha = 0.45f), AXIS to CmColors.Gold.copy(alpha = 0f),
-                        AXIS to CmColors.Coral.copy(alpha = 0f), 1f to CmColors.Coral.copy(alpha = 0.45f),
+                        0f to CmColors.Primary.copy(alpha = 0.45f), AXIS to CmColors.Primary.copy(alpha = 0f),
+                        AXIS to CmColors.Warn.copy(alpha = 0f), 1f to CmColors.Warn.copy(alpha = 0.45f),
                     ),
                 )
                 val stroke = Stroke(1.8.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round)
                 val glow = Stroke(5.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round)
                 clipRect(bottom = cy) {
-                    drawPath(line, CmColors.Gold.copy(alpha = 0.22f), style = glow)
-                    drawPath(line, Color(0xFFF7E7C4), style = stroke)
+                    drawPath(line, CmColors.Primary.copy(alpha = 0.22f), style = glow)
+                    drawPath(line, CmColors.Text, style = stroke)
                 }
                 clipRect(top = cy) {
-                    drawPath(line, CmColors.Coral.copy(alpha = 0.22f), style = glow)
-                    drawPath(line, CmColors.CoralText, style = stroke)
+                    drawPath(line, CmColors.Warn.copy(alpha = 0.22f), style = glow)
+                    drawPath(line, CmColors.Warn, style = stroke)
                 }
             }
             val scrubPly = browse ?: review?.moments?.getOrNull(selected)?.ply
             scrubPly?.let { p ->
                 val sx = x((p + 1).coerceAtMost(evals.size - 1))
-                drawLine(Color.White.copy(alpha = 0.5f * reveal.value), Offset(sx, 0f), Offset(sx, h), 1.dp.toPx())
+                drawLine(CmColors.wash(0.5f * reveal.value), Offset(sx, 0f), Offset(sx, h), 1.dp.toPx())
             }
             // In the move-by-move view, the key moments (both sides) are dots on the line, coloured by importance.
             if (browse != null) {
@@ -452,11 +476,13 @@ private fun Ribbon(
                     }
                 }
                 val p = Offset(x(browse + 1), y(advantage(evals[(browse + 1).coerceAtMost(evals.size - 1)], player)))
-                drawCircle(Color.White, 4.dp.toPx(), p)
+                drawCircle(CmColors.Text, 4.dp.toPx(), p)
             }
         }
-        Text("You better", style = AxisLabel, modifier = Modifier.offset(y = 24.dp))
-        Text("$opponentFirstName better", style = AxisLabel, modifier = Modifier.align(Alignment.BottomStart).padding(bottom = 2.dp))
+        if (browse == null) {
+            Text("You better", style = AxisLabel, modifier = Modifier.offset(y = 24.dp))
+            Text("$opponentFirstName better", style = AxisLabel, modifier = Modifier.align(Alignment.BottomStart).padding(bottom = 2.dp))
+        }
 
         if (browse == null) review?.moments?.forEachIndexed { i, m ->
             val ply = (m.ply + 1).coerceAtMost(evals.size - 1)
@@ -476,7 +502,7 @@ private fun Ribbon(
     }
 }
 
-private val AxisLabel = CmType.Small.copy(fontSize = 10.5.sp, fontWeight = FontWeight.Bold, color = CmColors.Dim)
+private val AxisLabel get() = CmType.Small.copy(fontSize = 10.5.sp, fontWeight = FontWeight.Bold, color = CmColors.Dim)
 
 @Composable
 private fun Pin(number: Int, color: Color, on: Boolean, visible: Boolean, label: String, onClick: () -> Unit, modifier: Modifier) {
@@ -494,7 +520,7 @@ private fun Pin(number: Int, color: Color, on: Boolean, visible: Boolean, label:
             .semantics { contentDescription = label; selected = on },
         contentAlignment = Alignment.Center,
     ) {
-        Text("$number", style = CmType.Number.copy(fontSize = if (on) 10.sp else 12.sp, fontWeight = FontWeight.Bold, color = Color(0xFF0B0B0B).copy(alpha = alpha)))
+        Text("$number", style = CmType.Number.copy(fontSize = if (on) 10.sp else 12.sp, fontWeight = FontWeight.Bold, color = CmColors.Bg.copy(alpha = alpha)))
     }
 }
 
@@ -614,7 +640,7 @@ private fun BoardView(
 private fun MomentSwitch(played: String, better: String?, showingBetter: Boolean, onShowBetter: (Boolean) -> Unit, modifier: Modifier) {
     val shape = RoundedCornerShape(14.dp)
     Row(
-        modifier.fillMaxWidth().height(44.dp).clip(shape).background(CmColors.Glass).border(1.dp, CmColors.Line, shape).padding(4.dp),
+        modifier.fillMaxWidth().height(44.dp).clip(shape).background(CmColors.Surface).border(1.dp, CmColors.Line, shape).padding(4.dp),
         horizontalArrangement = Arrangement.spacedBy(4.dp),
     ) {
         SwitchOption(played, on = !showingBetter, better = false, enabled = true, Modifier.weight(1f)) { onShowBetter(false) }
@@ -627,13 +653,13 @@ private fun SwitchOption(text: String, on: Boolean, better: Boolean, enabled: Bo
     val bg by animateColorAsState(
         when {
             !on -> Color.Transparent
-            better -> CmColors.Emerald.copy(alpha = 0.14f)
-            else -> Color.White.copy(alpha = 0.10f)
+            better -> CmColors.Good.copy(alpha = 0.14f)
+            else -> CmColors.wash(0.10f)
         },
         label = "seg",
     )
     val fg = when {
-        on && better -> Color(0xFFCFF7EA)
+        on && better -> CmColors.Good
         on -> CmColors.Text
         else -> CmColors.Muted
     }
@@ -668,29 +694,37 @@ private fun MomentCard(
     onConcept: (Concept?) -> Unit,
 ) {
     val color = when (copy.tone) {
-        Tone.Good -> CmColors.Emerald
-        Tone.Chance -> CmColors.Gold
-        Tone.Turn -> CmColors.Coral
+        Tone.Good -> CmColors.Good
+        Tone.Chance -> CmColors.Primary
+        Tone.Turn -> CmColors.Warn
     }
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Kicker(copy.kicker, color, "${s.moment + 1} of ${s.moments.size}")
         val spans = if (s.showingBetter) copy.better.orEmpty() else copy.played
-        Column(Modifier.heightIn(max = 150.dp).verticalScroll(rememberScrollState())) {
-            Text(spansText(spans, onConcept), style = BodyText)
-            AnimatedVisibility(s.explanation.open, enter = fadeIn(), exit = fadeOut()) {
-                Text(
-                    if (s.explanation.loading) "The coach is thinking…" else s.explanation.text.orEmpty(),
-                    style = BodyText.copy(color = CmColors.Muted),
-                    modifier = Modifier.padding(top = 8.dp).semantics { liveRegion = LiveRegionMode.Polite },
-                )
+        val mood = when (copy.tone) {
+            Tone.Good -> CoachMood.HAPPY
+            Tone.Chance -> CoachMood.THINKING
+            Tone.Turn -> CoachMood.CONCERNED
+        }
+        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            CoachFigure(mood, speech = copy.kicker, size = 92.dp)
+            Column(Modifier.weight(1f).heightIn(max = 150.dp).verticalScroll(rememberScrollState())) {
+                Text(spansText(spans, onConcept), style = BodyText)
+                androidx.compose.animation.AnimatedVisibility(s.explanation.open, enter = fadeIn(), exit = fadeOut()) {
+                    Text(
+                        if (s.explanation.loading) "The coach is thinking…" else s.explanation.text.orEmpty(),
+                        style = BodyText.copy(color = CmColors.Muted),
+                        modifier = Modifier.padding(top = 8.dp).semantics { liveRegion = LiveRegionMode.Polite },
+                    )
+                }
             }
         }
         val saved = s.current?.ply in s.savedPlies
         val next = s.moments.getOrNull(s.moment + 1)
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
             LineButton(if (s.explanation.open) "Less" else "Explain more", onExplain)
-            LineButton(if (saved) "Saved" else "Save", { if (!saved) onSave() }, tone = if (saved) CmColors.Muted else CmColors.Emerald)
-            GoldButton(
+            LineButton(if (saved) "Saved" else "Save", { if (!saved) onSave() }, tone = if (saved) CmColors.Muted else CmColors.Good)
+            PrimaryButton(
                 if (next != null) "Next · move ${ReviewCopy.moveNumber(next.ply)}" else if (s.moments.size > 1) "Back to first" else "Replay",
                 onNext,
                 Modifier.weight(1f),
@@ -710,7 +744,7 @@ private fun spansText(spans: List<Span>, onConcept: (Concept?) -> Unit): Annotat
                 LinkAnnotation.Clickable(
                     tag = c.name,
                     styles = TextLinkStyles(
-                        SpanStyle(color = CmColors.Emerald, fontWeight = FontWeight.Bold, background = CmColors.Emerald.copy(alpha = 0.09f)),
+                        SpanStyle(color = CmColors.Good, fontWeight = FontWeight.Bold, background = CmColors.Good.copy(alpha = 0.09f)),
                     ),
                     linkInteractionListener = { onConcept(c) },
                 ),
@@ -728,15 +762,15 @@ private fun EveryMovePill(accuracy: Int?, onClick: () -> Unit) {
         Modifier
             .heightIn(min = 40.dp)
             .clip(shape)
-            .background(CmColors.Glass)
-            .border(1.dp, CmColors.Gold.copy(alpha = 0.35f), shape)
+            .background(CmColors.Surface)
+            .border(1.dp, CmColors.Primary.copy(alpha = 0.35f), shape)
             .clickable(role = Role.Button, onClickLabel = "Go through every move", onClick = onClick)
             .padding(horizontal = 14.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(6.dp),
     ) {
         Text("Every move", style = CmType.Label.copy(fontSize = 13.sp, color = CmColors.Text))
-        accuracy?.let { Text("$it%", style = CmType.Number.copy(fontSize = 13.sp, color = CmColors.Gold)) }
+        accuracy?.let { Text("$it%", style = CmType.Number.copy(fontSize = 13.sp, color = CmColors.Primary)) }
     }
 }
 
@@ -766,11 +800,21 @@ private fun MoveCard(
         verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
         Kicker(copy.kicker, qualityColor(copy.quality), ReviewCopy.indicator(note.ply, s.notes.size, note.mover))
-        Column(Modifier.heightIn(max = 132.dp).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-            if (copy.tags.isNotEmpty()) {
-                Text(copy.tags.joinToString(" · "), style = CmType.Small.copy(color = qualityColor(copy.quality), fontWeight = FontWeight.Bold))
+        val mood = when {
+            copy.quality.isError -> if (copy.mine) CoachMood.CONCERNED else CoachMood.THINKING
+            copy.quality == MoveQuality.GREAT || (copy.mine && copy.quality == MoveQuality.BEST) -> CoachMood.HAPPY
+            else -> CoachMood.CALM
+        }
+        Column(Modifier.heightIn(max = 172.dp).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                CoachFigure(mood, speech = copy.text, size = 92.dp)
+                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    if (copy.tags.isNotEmpty()) {
+                        Text(copy.tags.joinToString(" · "), style = CmType.Small.copy(color = qualityColor(copy.quality), fontWeight = FontWeight.Bold))
+                    }
+                    Text(copy.text, style = BodyText, modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite })
+                }
             }
-            Text(copy.text, style = BodyText, modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite })
             if (s.ready?.hasLines == true) EngineLines(note, game, player, more.onLine)
             copy.takeaway?.let { Text(it, style = BodyText.copy(color = CmColors.Muted)) }
         }
@@ -778,10 +822,14 @@ private fun MoveCard(
         val canRetry = note.mover == player && note.quality.isError
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
             if (s.moments.isNotEmpty()) LineButton("Moments", onExitBrowse)
-            if (canRetry) LineButton("Retry", more.onStartRetry, tone = CmColors.Gold)
-            if (s.browseError != null) LineButton(if (saved) "Saved" else "Save", { if (!saved) onSave() }, tone = if (saved) CmColors.Muted else CmColors.Emerald)
+            if (canRetry) LineButton("Retry", more.onStartRetry, tone = CmColors.Primary)
+            if (s.browseError != null) LineButton(if (saved) "Saved" else "Save", { if (!saved) onSave() }, tone = if (saved) CmColors.Muted else CmColors.Good)
             val atEnd = note.ply >= s.notes.size - 1
-            GoldButton(if (atEnd) "Report" else "Next", { if (atEnd) more.onReport() else onStep(1) }, Modifier.weight(1f))
+            PrimaryButton(if (atEnd) "Report" else "Next", { if (atEnd) more.onReport() else onStep(1) }, Modifier.weight(1f))
+        }
+        val point = game.branchPoint(note.ply, player)
+        if (game.canBranchAt(point, s.record?.isFinished == true)) {
+            TextAction(if (point == note.ply) "Play differently from here" else "Play on from here", { more.onPlayFrom(note.ply) }, Modifier.fillMaxWidth())
         }
     }
 }
@@ -789,14 +837,14 @@ private fun MoveCard(
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun ConceptSheet(concept: Concept, onClose: () -> Unit) {
-    ModalBottomSheet(onDismissRequest = onClose, containerColor = CmColors.InkRaised) {
+    ModalBottomSheet(onDismissRequest = onClose, containerColor = CmColors.Surface) {
         Column(Modifier.padding(horizontal = 22.dp).padding(bottom = 28.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             Text(concept.title, style = CmType.display(40))
-            Text(concept.body, style = BodyText.copy(color = Color(0xFFD3D0C8)))
-            Text("THE HABIT", style = CmType.Kicker.copy(color = CmColors.Emerald))
+            Text(concept.body, style = BodyText.copy(color = CmColors.Muted))
+            Text("THE HABIT", style = CmType.Kicker.copy(color = CmColors.Good))
             Text(concept.habit, style = BodyText)
             Spacer(Modifier.height(4.dp))
-            GoldButton("Got it", onClose, Modifier.fillMaxWidth())
+            PrimaryButton("Got it", onClose, Modifier.fillMaxWidth())
         }
     }
 }
@@ -818,7 +866,7 @@ private fun ReviewToast(message: String?, onShown: () -> Unit, modifier: Modifie
             style = CmType.Strong.copy(fontSize = 13.5.sp),
             modifier = Modifier
                 .clip(RoundedCornerShape(999.dp))
-                .background(Color(0xE611131B))
+                .background(CmColors.Raised)
                 .border(1.dp, CmColors.Line, RoundedCornerShape(999.dp))
                 .padding(horizontal = 16.dp, vertical = 10.dp)
                 .semantics { liveRegion = LiveRegionMode.Polite },
