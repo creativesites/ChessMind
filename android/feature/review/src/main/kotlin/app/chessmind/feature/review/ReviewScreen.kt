@@ -248,7 +248,7 @@ fun ReviewContent(
                             modifier = Modifier.weight(1f),
                         )
                         val accuracy = s.review?.accuracy(player)
-                        if (s.notes.isNotEmpty() && s.browse == null) {
+                        if (s.notes.isNotEmpty()) {
                             EveryMovePill(accuracy) { onStep(if (s.current != null) 0 else 1) }
                         }
                     }
@@ -520,7 +520,7 @@ private fun Pin(number: Int, color: Color, on: Boolean, visible: Boolean, label:
             .semantics { contentDescription = label; selected = on },
         contentAlignment = Alignment.Center,
     ) {
-        Text("$number", style = CmType.Number.copy(fontSize = if (on) 10.sp else 12.sp, fontWeight = FontWeight.Bold, color = Color(0xFF0B0B0B).copy(alpha = alpha)))
+        Text("$number", style = CmType.Number.copy(fontSize = if (on) 10.sp else 12.sp, fontWeight = FontWeight.Bold, color = CmColors.Bg.copy(alpha = alpha)))
     }
 }
 

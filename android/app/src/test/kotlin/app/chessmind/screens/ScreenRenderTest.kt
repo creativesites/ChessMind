@@ -378,7 +378,7 @@ class ScreenRenderTest {
         return record to review
     }
 
-    private fun review(name: String, state: ReviewUiState, ms: Long = 1_000) = render(name, ms) {
+    private fun review(name: String, state: ReviewUiState, ms: Long = 1_000, dark: Boolean = true) = render(name, ms, dark) {
         ReviewContent(state, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {})
     }
 
@@ -395,6 +395,11 @@ class ScreenRenderTest {
     @Test fun r3ReviewEveryMove() {
         val (record, r) = friedLiver()
         review("r3_review_moves", ReviewUiState(record = record, opponent = Opponents.marco, status = ReviewStatus.Ready(r), browse = 9, game = record.toGame()), ms = 1_500)
+    }
+
+    @Test fun r3ReviewEveryMoveLight() {
+        val (record, r) = friedLiver()
+        review("r3_review_moves_light", ReviewUiState(record = record, opponent = Opponents.marco, status = ReviewStatus.Ready(r), browse = 9, game = record.toGame()), ms = 1_500, dark = false)
     }
 
     @Test fun r4ReviewReport() {

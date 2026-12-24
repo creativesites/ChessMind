@@ -63,21 +63,26 @@ import app.chessmind.designsystem.CmIcons
 import app.chessmind.designsystem.CmType
 import app.chessmind.designsystem.PrimaryButton
 import app.chessmind.designsystem.LineButton
+import androidx.compose.ui.graphics.luminance
 import app.chessmind.review.AnalysisLevel
 import app.chessmind.review.LearningReports
 import app.chessmind.review.ReviewStatus
 import app.chessmind.review.ReviewedGame
 
-internal fun qualityColor(q: MoveQuality): Color = when (q) {
-    MoveQuality.BOOK -> Color(0xFFC9B48A)
-    MoveQuality.GREAT -> Color(0xFF6FD3FF)
-    MoveQuality.BEST -> CmColors.Good
-    MoveQuality.EXCELLENT -> Color(0xFF7FE0BF)
-    MoveQuality.GOOD -> Color(0xFF9FD8C4)
-    MoveQuality.INACCURACY -> CmColors.Primary
-    MoveQuality.MISTAKE -> Color(0xFFFF9B85)
-    MoveQuality.MISSED_WIN, MoveQuality.MISSED_DRAW -> Color(0xFFFF8A6B)
-    MoveQuality.BLUNDER -> CmColors.Warn
+internal fun qualityColor(q: MoveQuality): Color {
+    // Each verdict has a pale tone for the dark page and a deep one for the light page, so the words stay readable.
+    val light = CmColors.Bg.luminance() > 0.5f
+    return when (q) {
+        MoveQuality.BOOK -> if (light) Color(0xFF75603A) else Color(0xFFC9B48A)
+        MoveQuality.GREAT -> if (light) Color(0xFF1D6A8C) else Color(0xFF6FD3FF)
+        MoveQuality.BEST -> CmColors.Good
+        MoveQuality.EXCELLENT -> if (light) Color(0xFF1F7058) else Color(0xFF7FE0BF)
+        MoveQuality.GOOD -> if (light) Color(0xFF3D6B5B) else Color(0xFF9FD8C4)
+        MoveQuality.INACCURACY -> CmColors.Primary
+        MoveQuality.MISTAKE -> if (light) Color(0xFFA8492F) else Color(0xFFFF9B85)
+        MoveQuality.MISSED_WIN, MoveQuality.MISSED_DRAW -> if (light) Color(0xFFA5432A) else Color(0xFFFF8A6B)
+        MoveQuality.BLUNDER -> CmColors.Warn
+    }
 }
 
 internal fun importanceColor(i: Importance): Color = when (i) {
