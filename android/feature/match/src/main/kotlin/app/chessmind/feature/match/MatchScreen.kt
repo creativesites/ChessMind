@@ -3,19 +3,10 @@ package app.chessmind.feature.match
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.Animatable
-import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.FastOutSlowInEasing
-import androidx.compose.animation.core.LinearEasing
-import androidx.compose.animation.core.RepeatMode
-import androidx.compose.animation.core.animateFloat
-import androidx.compose.animation.core.infiniteRepeatable
-import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
-import androidx.compose.animation.slideInVertically
-import androidx.compose.animation.slideOutVertically
-import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -53,30 +44,23 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.draw.scale
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.layout.onSizeChanged
-import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.zIndex
@@ -102,7 +86,6 @@ import app.chessmind.designsystem.CmImages
 import app.chessmind.designsystem.CmType
 import app.chessmind.designsystem.CoachOrb
 import app.chessmind.designsystem.GlassCard
-import app.chessmind.designsystem.GlassIconButton
 import app.chessmind.designsystem.PrimaryButton
 import app.chessmind.designsystem.LineButton
 import app.chessmind.designsystem.PageBackground
@@ -143,6 +126,7 @@ fun MatchScreen(
         onView = viewModel::toggleBoardStyle,
         onConfirm = viewModel::confirmMove,
         onCancelConfirm = viewModel::cancelConfirm,
+        onAskCoach = viewModel::askCoach,
     )
 }
 
@@ -168,16 +152,14 @@ fun MatchContent(
     onView: () -> Unit = {},
     onConfirm: () -> Unit = {},
     onCancelConfirm: () -> Unit = {},
+    onAskCoach: () -> Unit = {},
 ) {
     var menu by rememberSaveable { mutableStateOf(false) }
     var moves by rememberSaveable { mutableStateOf(false) }
     var confirmResign by rememberSaveable { mutableStateOf(false) }
-    val accent = Color(s.opponent.accent)
     BackHandler(enabled = menu || moves) { menu = false; moves = false }
-    // The coach panel replaces the player capsule and action bar; the board shrinks to keep clear of it.
-    val density = LocalDensity.current
-    var panelHeight by remember { mutableStateOf(0.dp) }
-    val reserve by animateDpAsState(if (s.coach != null) panelHeight else 0.dp, label = "panel")
+    val accent = Color(s.opponent.accent)
+    val material = remember(s.game) { Material.of(s.game) }
     // Checkmate and stalemate sound as the last piece lands; other endings (resignation, time, draws) sound here.
     val sounds = LocalBoardSounds.current
     val endedAtStart = remember { s.outcome != null }
@@ -187,120 +169,106 @@ fun MatchContent(
     }
 
     PageBackground {
-        Column(
-            Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding().padding(horizontal = 12.dp),
-        ) {
-            Spacer(Modifier.height(8.dp))
-            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                GlassIconButton(CmIcons.ChevronDown, "Leave match (saved)", onLeave)
-                Spacer(Modifier.weight(1f))
-                LevelPill("Coached · ${s.coachLevel.label}")
-                Spacer(Modifier.weight(1f))
-                GlassIconButton(CmIcons.More, "Game menu", { menu = true })
-            }
-            Spacer(Modifier.height(10.dp))
-            val oppSide = s.playerSide.opposite
-            PlayerCapsule(
-                portrait = CmImages.portrait(s.opponent.id),
-                name = s.opponent.name,
-                sub = "${s.opponent.rating} · ${s.opponent.style}",
-                clockMs = s.clock?.of(oppSide),
-                clockOn = s.clock?.running == oppSide,
-                thinking = s.thinking,
-            )
-            MoveStrip(s.sans, s.held?.san, Modifier.padding(vertical = 8.dp))
-            Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
-                val marks = buildList {
-                    s.hintFrom?.let { add(SquareMark(it, MarkKind.Support)) }
-                    addAll(s.overlay.marks)
+        Column(Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding()) {
+            Column(Modifier.weight(1f).fillMaxWidth().padding(horizontal = 12.dp)) {
+                Spacer(Modifier.height(6.dp))
+                MatchTopBar(s.coachLevel.label, s.opening, onLeave) { menu = true }
+                Spacer(Modifier.height(6.dp))
+                val oppSide = s.playerSide.opposite
+                PlayerPlate(
+                    portrait = CmImages.portrait(s.opponent.id),
+                    name = s.opponent.name,
+                    detail = if (s.thinking) "thinking…" else "${s.opponent.rating}",
+                    side = oppSide,
+                    material = material,
+                    clockMs = s.clock?.of(oppSide),
+                    active = s.clock?.running == oppSide,
+                )
+                MoveStrip(s.sans, s.held?.san, Modifier.padding(vertical = 4.dp))
+                Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
+                    val marks = buildList {
+                        s.hintFrom?.let { add(SquareMark(it, MarkKind.Support)) }
+                        addAll(s.overlay.marks)
+                    }
+                    val arrows = buildList {
+                        if (s.hintRevealed && s.hintMove != null) add(BoardArrow(s.hintMove.from, s.hintMove.to, MarkKind.Support))
+                        addAll(s.overlay.arrows)
+                    }
+                    val context = LocalContext.current
+                    val stage3d = s.prefs.boardStyle == BoardStyle.THREE_D && remember { FilamentStageFactory.supported(context) }
+                    if (stage3d) {
+                        Board3D(
+                            position = s.game.position,
+                            theme = s.prefs.boardTheme,
+                            orientation = s.orientation,
+                            marks = marks,
+                            arrows = arrows,
+                            ghost = s.pendingMove?.let { GhostMove(it.from, it.to) },
+                            showCoordinates = s.prefs.showCoordinates,
+                            lastMove = s.game.lastMove,
+                            movableSide = if (s.boardMovable) s.playerSide else null,
+                            showLegalMoves = s.prefs.showLegalMoves,
+                            onMove = onMove,
+                            onTapSquare = if (s.scanTappable) onSquareTap else null,
+                            callout = s.overlay.callout,
+                            // The stage runs edge to edge, past the screen's side padding, as in the prototype.
+                            modifier = Modifier.fillMaxSize().layout { measurable, constraints ->
+                                val bleed = 24.dp.roundToPx()
+                                val w = constraints.maxWidth + bleed
+                                val p = measurable.measure(constraints.copy(minWidth = w, maxWidth = w))
+                                layout(constraints.maxWidth, p.height) { p.place(-bleed / 2, 0) }
+                            },
+                        )
+                    } else {
+                        Board2D(
+                            position = s.game.position,
+                            theme = s.prefs.boardTheme,
+                            orientation = s.orientation,
+                            marks = marks,
+                            arrows = arrows,
+                            ghost = s.pendingMove?.let { GhostMove(it.from, it.to) },
+                            showCoordinates = s.prefs.showCoordinates,
+                            lastMove = s.game.lastMove,
+                            movableSide = if (s.boardMovable) s.playerSide else null,
+                            showLegalMoves = s.prefs.showLegalMoves,
+                            onMove = onMove,
+                            onTapSquare = if (s.scanTappable) onSquareTap else null,
+                            callout = s.overlay.callout,
+                            // No fillMaxWidth: the board stays square inside whatever height is left around the coach.
+                            modifier = Modifier.widthIn(max = 560.dp),
+                        )
+                    }
                 }
-                val arrows = buildList {
-                    if (s.hintRevealed && s.hintMove != null) add(BoardArrow(s.hintMove.from, s.hintMove.to, MarkKind.Support))
-                    addAll(s.overlay.arrows)
-                }
-                val context = LocalContext.current
-                val stage3d = s.prefs.boardStyle == BoardStyle.THREE_D && remember { FilamentStageFactory.supported(context) }
-                if (stage3d) {
-                    Board3D(
-                        position = s.game.position,
-                        theme = s.prefs.boardTheme,
-                        orientation = s.orientation,
-                        marks = marks,
-                        arrows = arrows,
-                        ghost = s.pendingMove?.let { GhostMove(it.from, it.to) },
-                        showCoordinates = s.prefs.showCoordinates,
-                        lastMove = s.game.lastMove,
-                        movableSide = if (s.boardMovable) s.playerSide else null,
-                        showLegalMoves = s.prefs.showLegalMoves,
-                        onMove = onMove,
-                        onTapSquare = if (s.scanTappable) onSquareTap else null,
-                        callout = s.overlay.callout,
-                        // The stage runs edge to edge, past the screen's side padding, as in the prototype.
-                        modifier = Modifier.fillMaxSize().layout { measurable, constraints ->
-                            val bleed = 24.dp.roundToPx()
-                            val w = constraints.maxWidth + bleed
-                            val p = measurable.measure(constraints.copy(minWidth = w, maxWidth = w))
-                            layout(constraints.maxWidth, p.height) { p.place(-bleed / 2, 0) }
-                        },
-                    )
-                } else {
-                    Board2D(
-                        position = s.game.position,
-                        theme = s.prefs.boardTheme,
-                        orientation = s.orientation,
-                        marks = marks,
-                        arrows = arrows,
-                        ghost = s.pendingMove?.let { GhostMove(it.from, it.to) },
-                        showCoordinates = s.prefs.showCoordinates,
-                        lastMove = s.game.lastMove,
-                        movableSide = if (s.boardMovable) s.playerSide else null,
-                        showLegalMoves = s.prefs.showLegalMoves,
-                        onMove = onMove,
-                        onTapSquare = if (s.scanTappable) onSquareTap else null,
-                        callout = s.overlay.callout,
-                        // No fillMaxWidth: the board stays square inside whatever height is left above the coach panel.
-                        modifier = Modifier.widthIn(max = 560.dp),
-                    )
-                }
-            }
-            if (s.coach != null) {
-                Spacer(Modifier.height(reserve))
-            } else {
-                Spacer(Modifier.height(8.dp))
-                PlayerCapsule(
+                Spacer(Modifier.height(6.dp))
+                PlayerPlate(
                     portrait = CmImages.player,
                     name = "You",
-                    sub = "${s.playerRating} · ${if (s.playerSide == Side.WHITE) "White" else "Black"}",
+                    detail = "${s.playerRating}",
+                    side = s.playerSide,
+                    material = material,
                     clockMs = s.clock?.of(s.playerSide),
-                    clockOn = s.clock?.running == s.playerSide,
-                    thinking = false,
+                    active = s.clock?.running == s.playerSide,
                 )
-                Spacer(Modifier.height(10.dp))
-                val context = LocalContext.current
-                val can3d = remember { FilamentStageFactory.supported(context) }
-                val in3d = s.prefs.boardStyle == BoardStyle.THREE_D && can3d
-                val confirming = s.confirming
-                if (confirming != null) {
+                Spacer(Modifier.height(4.dp))
+                CoachRow(s.prefs.persona, s.coach, s.checking != null, onCoach, onAskCoach)
+                Spacer(Modifier.height(8.dp))
+            }
+            val context = LocalContext.current
+            val can3d = remember { FilamentStageFactory.supported(context) }
+            val in3d = s.prefs.boardStyle == BoardStyle.THREE_D && can3d
+            val confirming = s.confirming
+            if (confirming != null) {
+                Box(Modifier.padding(horizontal = 12.dp)) {
                     ConfirmBar(app.chessmind.chess.San.of(s.game.position, confirming), onConfirm, onCancelConfirm)
-                } else ActionBar(
+                }
+            } else {
+                MatchTabs(
                     onTakeBack = onTakeBack,
                     onHint = onHint,
                     viewLabel = if (in3d) "2D" else "3D",
                     onView = { if (can3d) onView() else onSay("The 3D stage can’t run on this device, so you’re on the 2D board.") },
                     onMoves = { moves = true },
                 )
-                Spacer(Modifier.height(6.dp))
-            }
-        }
-
-        AnimatedVisibility(
-            visible = s.coach != null,
-            enter = slideInVertically { it } + fadeIn(),
-            exit = slideOutVertically { it } + fadeOut(),
-            modifier = Modifier.align(Alignment.BottomCenter).zIndex(6f),
-        ) {
-            s.coach?.let { panel ->
-                CoachPanelView(panel, onCoach, Modifier.onSizeChanged { panelHeight = with(density) { it.height.toDp() } })
             }
         }
 
@@ -334,118 +302,6 @@ fun MatchContent(
 
 // ---- Pieces of the match screen ---------------------------------------------------------------------------------------
 
-@Composable
-private fun LevelPill(text: String) {
-    Row(
-        Modifier
-            .height(36.dp)
-            .clip(RoundedCornerShape(999.dp))
-            .background(CmColors.Surface)
-            .border(1.dp, CmColors.Line, RoundedCornerShape(999.dp))
-            .padding(start = 10.dp, end = 14.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
-    ) {
-        CoachOrb(14.dp)
-        Text(text, style = CmType.Strong.copy(fontSize = 13.sp))
-    }
-}
-
-@Composable
-private fun PlayerCapsule(portrait: Int, name: String, sub: String, clockMs: Long?, clockOn: Boolean, thinking: Boolean) {
-    val shape = RoundedCornerShape(20.dp)
-    Row(
-        Modifier
-            .fillMaxWidth()
-            .height(58.dp)
-            .clip(shape)
-            .background(CmColors.Surface)
-            .border(1.dp, CmColors.Line, shape)
-            .padding(start = 8.dp, end = 10.dp)
-            .semantics(mergeDescendants = true) {},
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(12.dp),
-    ) {
-        Box(Modifier.size(42.dp), contentAlignment = Alignment.Center) {
-            Image(
-                painterResource(portrait), null, contentScale = ContentScale.Crop,
-                modifier = Modifier.size(42.dp).clip(RoundedCornerShape(13.dp)).background(CmColors.Raised),
-            )
-            if (thinking) ThinkingRing()
-        }
-        Column(Modifier.weight(1f)) {
-            Text(name, style = CmType.Strong.copy(fontSize = 14.5.sp), maxLines = 1, overflow = TextOverflow.Ellipsis)
-            Text(if (thinking) "Thinking…" else sub, style = CmType.Small.copy(fontSize = 12.sp))
-        }
-        if (clockMs != null) Clock(clockMs, clockOn)
-    }
-}
-
-@Composable
-private fun ThinkingRing() {
-    val t = rememberInfiniteTransition(label = "think")
-    val angle by t.animateFloat(0f, 360f, infiniteRepeatable(tween(1000, easing = LinearEasing)), label = "spin")
-    Canvas(Modifier.size(50.dp).rotate(angle)) {
-        drawArc(
-            Brush.sweepGradient(listOf(Color.Transparent, CmColors.Warn.copy(alpha = 0.4f), CmColors.Warn)),
-            startAngle = 0f, sweepAngle = 180f, useCenter = false, style = Stroke(2.dp.toPx()),
-        )
-    }
-}
-
-@Composable
-private fun Clock(ms: Long, on: Boolean) {
-    val shape = RoundedCornerShape(12.dp)
-    val bg = if (on) {
-        Modifier.background(Brush.verticalGradient(listOf(CmColors.Primary.copy(alpha = 0.28f), CmColors.Primary.copy(alpha = 0.12f))), shape)
-            .border(1.dp, CmColors.Primary.copy(alpha = 0.55f), shape)
-    } else {
-        Modifier.background(CmColors.wash(0.04f), shape)
-    }
-    Text(
-        formatClock(ms),
-        style = CmType.Number.copy(fontSize = 19.sp, color = if (on) CmColors.Text else CmColors.Dim),
-        modifier = Modifier.then(bg).padding(horizontal = 11.dp, vertical = 5.dp),
-    )
-}
-
-internal fun formatClock(ms: Long): String {
-    if (ms < 10_000) return "0:%02d.%d".format(ms / 1000, (ms % 1000) / 100)
-    val total = (ms + 999) / 1000
-    return "%d:%02d".format(total / 60, total % 60)
-}
-
-@Composable
-private fun MoveStrip(sans: List<String>, held: String?, modifier: Modifier = Modifier) {
-    // A held move shows at the end in coral with a "?" until the player decides (prototype `.mv.held`).
-    val all = if (held != null) sans + "$held?" else sans
-    val shown = all.withIndex().toList().takeLast(8)
-    Row(
-        modifier.fillMaxWidth().height(26.dp).padding(horizontal = 6.dp),
-        horizontalArrangement = Arrangement.spacedBy(12.dp, Alignment.End),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        shown.forEachIndexed { i, (ply, san) ->
-            val label = if (ply % 2 == 0) "${ply / 2 + 1}. $san" else san
-            val last = i == shown.lastIndex
-            val isHeld = held != null && last
-            Text(
-                label,
-                style = TextStyle12Mono.copy(
-                    color = when {
-                        isHeld -> CmColors.Warn
-                        last -> CmColors.Text
-                        else -> CmColors.Dim
-                    },
-                    fontWeight = if (isHeld) FontWeight.Bold else FontWeight.Medium,
-                ),
-                modifier = Modifier.alpha(0.35f + 0.65f * (i + 1) / shown.size),
-                maxLines = 1,
-            )
-        }
-    }
-}
-
 private val TextStyle12Mono get() = CmType.Number.copy(fontSize = 12.sp, fontWeight = FontWeight.Medium)
 
 @Composable
@@ -453,170 +309,6 @@ private fun ConfirmBar(san: String, onConfirm: () -> Unit, onCancel: () -> Unit)
     Row(Modifier.fillMaxWidth().height(64.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         TextAction("Cancel", onCancel)
         PrimaryButton("Play $san", onConfirm, Modifier.weight(1f))
-    }
-}
-
-@Composable
-private fun ActionBar(onTakeBack: () -> Unit, onHint: () -> Unit, viewLabel: String, onView: () -> Unit, onMoves: () -> Unit) {
-    val shape = RoundedCornerShape(22.dp)
-    Row(
-        Modifier.fillMaxWidth().height(64.dp).clip(shape).background(CmColors.Surface).border(1.dp, CmColors.Line, shape),
-    ) {
-        ActionButton("Takeback", CmIcons.Takeback, onTakeBack)
-        ActionButton("Hint", null, onHint) { CoachOrb(20.dp) }
-        ActionButton(viewLabel, CmIcons.Layers, onView, description = "Switch to the $viewLabel board")
-        ActionButton("Moves", CmIcons.Moves, onMoves)
-    }
-}
-
-@Composable
-private fun androidx.compose.foundation.layout.RowScope.ActionButton(
-    label: String,
-    icon: ImageVector?,
-    onClick: () -> Unit,
-    description: String = label,
-    art: (@Composable () -> Unit)? = null,
-) {
-    Column(
-        Modifier
-            .weight(1f)
-            .fillMaxSize()
-            .clickable(role = Role.Button, onClickLabel = description, onClick = onClick)
-            .semantics { contentDescription = description },
-        horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.Center,
-    ) {
-        if (art != null) art() else if (icon != null) Icon(icon, null, tint = CmColors.Muted, modifier = Modifier.size(22.dp))
-        Spacer(Modifier.height(4.dp))
-        Text(label, style = CmType.Label.copy(fontSize = 11.sp, fontWeight = FontWeight.SemiBold))
-    }
-}
-
-@Composable
-private fun CoachPanelView(panel: CoachPanel, onAct: (CoachAct) -> Unit, modifier: Modifier = Modifier) {
-    val shape = RoundedCornerShape(28.dp)
-    val alarm = panel.kicker == "Held move" || panel.kicker == "That cost you"
-    Column(
-        Modifier
-            .navigationBarsPadding()
-            .padding(10.dp)
-            .then(modifier)
-            .fillMaxWidth()
-            .clip(shape)
-            .background(CmColors.Surface)
-            .border(1.dp, (if (alarm) CmColors.Warn else CmColors.Good).copy(alpha = 0.22f), shape)
-            .padding(start = 16.dp, end = 16.dp, top = 16.dp, bottom = 14.dp)
-            .semantics { liveRegion = LiveRegionMode.Polite },
-        verticalArrangement = Arrangement.spacedBy(10.dp),
-    ) {
-        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            CoachOrb(22.dp)
-            Text("Coach", style = CmType.Strong.copy(fontSize = 13.sp, fontWeight = FontWeight.ExtraBold, color = CmColors.Good))
-            Spacer(Modifier.weight(1f))
-            Text(
-                panel.kicker,
-                style = CmType.Label.copy(fontSize = 11.5.sp, color = if (alarm) CmColors.Warn else CmColors.Dim),
-            )
-        }
-        panel.step?.let { StepPills(it) }
-        Text(coachText(panel.text), style = CmType.Body.copy(fontSize = 15.5.sp, lineHeight = 23.sp, color = CmColors.Text))
-        panel.rows.forEach { CandidateRowView(it) }
-        when {
-            panel.aiBusy -> AiThinking()
-            panel.aiText != null -> Text(
-                coachText(panel.aiText),
-                style = CmType.Body.copy(fontSize = 14.5.sp, lineHeight = 21.sp, color = CmColors.Good),
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .clip(RoundedCornerShape(14.dp))
-                    .background(CmColors.Good.copy(alpha = 0.06f))
-                    .padding(horizontal = 12.dp, vertical = 10.dp),
-            )
-            panel.canExplain -> Text(
-                "Explain more",
-                style = CmType.Strong.copy(fontSize = 13.5.sp, color = CmColors.Good),
-                modifier = Modifier
-                    .clip(RoundedCornerShape(10.dp))
-                    .clickable(role = Role.Button) { onAct(CoachAct.EXPLAIN) }
-                    .padding(vertical = 4.dp),
-            )
-        }
-        if (panel.habit) {
-            Text(
-                "✓ Scan · ✓ Candidates · ✓ Check",
-                style = CmType.Strong.copy(fontSize = 13.sp, color = CmColors.Good),
-            )
-        }
-        val buttons = panel.actions.filter { it.act != CoachAct.EXPLAIN }
-        if (buttons.isNotEmpty()) {
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-                buttons.forEach { b ->
-                    val m = Modifier.weight(if (b.quiet) 0.85f else 1f)
-                    when {
-                        b.quiet -> TextAction(b.label, { onAct(b.act) }, m)
-                        b.primary -> LineButton(b.label, { onAct(b.act) }, m)
-                        else -> LineButton(b.label, { onAct(b.act) }, m, tone = CmColors.Text)
-                    }
-                }
-            }
-        } else if (panel.actions.isEmpty()) {
-            Text("Checking…", style = CmType.Small.copy(color = CmColors.Dim))
-        }
-    }
-}
-
-@Composable
-private fun AiThinking() {
-    val t = rememberInfiniteTransition(label = "ai")
-    val a by t.animateFloat(0.35f, 1f, infiniteRepeatable(tween(700), RepeatMode.Reverse), label = "pulse")
-    Text("The coach is putting it into words…", style = CmType.Small.copy(color = CmColors.Good), modifier = Modifier.alpha(a))
-}
-
-@Composable
-private fun StepPills(current: ThinkStep) {
-    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-        ThinkStep.entries.forEach { step ->
-            val done = step.ordinal < current.ordinal || current == ThinkStep.COMMIT
-            val on = step == current
-            val tone = when {
-                on -> CmColors.Primary
-                done -> CmColors.Good
-                else -> CmColors.Dim
-            }
-            val shape = RoundedCornerShape(999.dp)
-            Text(
-                (if (done && !on) "✓ " else "") + step.label,
-                style = CmType.Label.copy(fontSize = 11.sp, fontWeight = FontWeight.Bold, color = if (on || done) tone else CmColors.Dim),
-                modifier = Modifier
-                    .clip(shape)
-                    .background(tone.copy(alpha = if (on) 0.14f else 0.05f))
-                    .border(1.dp, tone.copy(alpha = if (on) 0.5f else 0.18f), shape)
-                    .padding(horizontal = 10.dp, vertical = 4.dp),
-            )
-        }
-    }
-}
-
-@Composable
-private fun CandidateRowView(row: CandidateRow) {
-    val tone = if (row.ok) CmColors.Good else CmColors.Warn
-    val shape = RoundedCornerShape(14.dp)
-    Row(
-        Modifier
-            .fillMaxWidth()
-            .clip(shape)
-            .background(tone.copy(alpha = 0.06f))
-            .border(1.dp, tone.copy(alpha = 0.25f), shape)
-            .padding(horizontal = 12.dp, vertical = 9.dp)
-            .semantics(mergeDescendants = true) {},
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(12.dp),
-    ) {
-        Text(row.san, style = TextStyle12Mono.copy(fontSize = 15.sp, fontWeight = FontWeight.Bold, color = CmColors.Text), modifier = Modifier.width(64.dp))
-        Text(
-            (if (row.ok) "✓ " else "✗ ") + row.verdict,
-            style = CmType.Body.copy(fontSize = 14.sp, color = if (row.ok) CmColors.Good else CmColors.Warn),
-        )
     }
 }
 
@@ -786,7 +478,6 @@ private fun Versus(s: MatchUiState, accent: Color) {
             .fillMaxSize()
             .zIndex(20f)
             .background(CmColors.Bg)
-            .background(Brush.radialGradient(listOf(Color(0x2EFF6B57), Color.Transparent), radius = 900f))
             .clickable(remember { MutableInteractionSource() }, indication = null) {},
         contentAlignment = Alignment.Center,
     ) {

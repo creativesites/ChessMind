@@ -62,6 +62,10 @@ import app.chessmind.feature.play.PlayScreen
 import app.chessmind.feature.settings.SettingsScreen
 import app.chessmind.feature.settings.SettingsViewModel
 import app.chessmind.model.CoachLevel
+import app.chessmind.model.CoachPersona
+import app.chessmind.chess.review.MoveQuality
+import app.chessmind.designsystem.CoachMood
+import app.chessmind.feature.match.CoachVoice
 import app.chessmind.model.Experience
 import app.chessmind.model.UserPreferences
 import app.chessmind.testing.FakeAuthRepository
@@ -96,8 +100,8 @@ class ScreenRenderTest {
     private val prefs = FakeUserPreferencesRepository(UserPreferences(onboardingComplete = true, seedRating = 1180))
     private val auth = FakeAuthRepository().apply { setUser(userFor("dana@example.com", verified = false)) }
 
-    private fun render(name: String, ms: Long = 1_000, content: @Composable () -> Unit) {
-        compose.setContent { ChessMindTheme(content = content) }
+    private fun render(name: String, ms: Long = 1_000, dark: Boolean = true, content: @Composable () -> Unit) {
+        compose.setContent { ChessMindTheme(dark, content) }
         compose.mainClock.advanceTimeBy(ms)
         val bitmap = compose.onRoot().captureToImage().asAndroidBitmap()
         val dir = File("build/screens").apply { mkdirs() }
@@ -173,7 +177,7 @@ class ScreenRenderTest {
         prefs = UserPreferences(onboardingComplete = true),
     )
 
-    private fun match(name: String, s: MatchUiState) = render(name) {
+    private fun match(name: String, s: MatchUiState, dark: Boolean = true) = render(name, dark = dark) {
         MatchContent(s, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {})
     }
 
@@ -204,6 +208,28 @@ class ScreenRenderTest {
             ),
         )
     }
+
+    /** Pieces off the board on both sides, and a remark about the move that lost the queen. */
+    private fun remarkState(persona: CoachPersona): MatchUiState {
+        val game = Game.fromSanMoves("e4 d5 exd5 Qxd5 Nc3 Qxg2 Bxg2".split(" "))
+        val text = "**Qxg2** leaves your queen on g2 [c]loose[/c]: 1 attacker, 0 defenders."
+        val vars = mapOf("san" to "Qxg2", "piece" to "queen", "square" to "g2", "attackers" to "1", "defenders" to "0")
+        return matchState(game).copy(
+            playerSide = Side.BLACK,
+            orientation = Side.BLACK,
+            opening = "Scandinavian Defence",
+            prefs = UserPreferences(onboardingComplete = true, persona = persona),
+            coach = CoachPanel(
+                "3… Qxg2", CoachVoice.line(persona, "hangs", text, vars),
+                listOf(CoachButton(CoachAct.TAKE_BACK, "Try again", primary = true), CoachButton(CoachAct.EXPLAIN, "Explain more", quiet = true)),
+                passive = true, priority = 3, mood = CoachMood.CONCERNED, quality = MoveQuality.BLUNDER,
+            ),
+        )
+    }
+
+    @Test fun g9Remark() = match("g9_remark", remarkState(CoachPersona.VEX))
+    @Test fun g9RemarkLight() = match("g9_remark_light", remarkState(CoachPersona.PIP), dark = false)
+    @Test fun g1MatchLight() = match("g1_match_light", matchState(), dark = false)
 
     // ---- Think Before You Move ----
 
