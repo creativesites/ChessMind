@@ -1,6 +1,11 @@
-# ChessMind prototype v4: the island
+# The island
 
-A playable 3D world for the whole app, replacing the dark "Night Match" screens. The island is an 8×8 board, you are a pawn on e2, and every screen is a place you can walk to. Concept only: the Android app is unchanged.
+A playable 3D world for the whole app, replacing the dark "Night Match" screens. The island is an 8×8 board, you are a pawn on e2, and every screen is a place you can walk to. The files in `www/` run in two places:
+
+- **In the Android app**, packaged by `android/feature/world` and shown first when the app opens. Stockfish plays and judges; games, reviews, settings and the skill map are the app's own.
+- **In a browser**, as a prototype on its own. It then uses its own small search, sample skill history, and the browser's storage.
+
+There is no build step: change a file here and both change.
 
 | Place | Square | Replaces |
 |---|---|---|
@@ -35,7 +40,7 @@ Ported from the Android app's teaching work (`claude/nice-lovelace-wx2gst`, draf
 
 New here: a verdict and reason after every coached move, a word when the rival slips, and **Ask**, a question box about the position on the board. The AI coach only appears where the page can reach Claude (inside a claude.ai artifact). It gets chess facts and an allowed list of moves; an answer that names any other move is not shown. Without it, the built-in words do everything except typed questions.
 
-**How far to trust the verdicts.** This is a small JavaScript search, not Stockfish. On 240 moves from bot games labelled by Stockfish 16 at depth 13, it flagged 74 of 120 real mistakes (24 of 28 blunders), praised 7 of them, and called 3 of 120 sound moves mistakes. The search was tuned while looking at this same set, so expect somewhat worse on new games. The app keeps Stockfish.
+**How far to trust the verdicts.** In the app they come from Stockfish. In a browser they come from a small JavaScript search. On 240 moves from bot games labelled by Stockfish 16 at depth 13, it flagged 74 of 120 real mistakes (24 of 28 blunders), praised 7 of them, and called 3 of 120 sound moves mistakes. The search was tuned while looking at this same set, so expect somewhat worse on new games.
 
 ### Notes for the Android branch
 
@@ -46,11 +51,30 @@ Found while porting; by reading the code, not by running it there.
 
 ## Run
 
-Serve this folder over HTTP and open `index.html`. three.js r166 comes from jsDelivr. Add `#lite` for the lowest graphics setting.
+Serve `www/` over HTTP and open `index.html`. Nothing is loaded from the network: three.js r166 and the fonts are in `www/vendor`, with their licences. Add `#lite` for the lowest graphics setting.
+
+To try the page against the real app code and a real Stockfish without a phone, see `WorldServer` in `android/feature/world/src/test`. It answers the messages below over HTTP; give the page a `window.chessmind` that posts to it.
+
+## How the page talks to the app
+
+`js/app.js` holds a message port that Android gives only to this page (`addWebMessageListener`). The page sends `{id, op, ...}` and gets `{id, r}` or `{id, e}`; the app also sends news as `{ev, d}`. Kotlin's side is `WorldApi.kt`.
+
+| `op` | What it does |
+|---|---|
+| `boot` | Settings, saved island, starting rating, unfinished games, skill map |
+| `search` | Stockfish's best lines in a position |
+| `pick` | The rival's move, from the app's bots and opening book |
+| `game` | Keeps the game after every move; a finished one is reviewed |
+| `games`, `review` | Finished games; Stockfish's lines for each position of one |
+| `save`, `prefs`, `onboard` | The island's own state; shared settings; the first question |
+| `ai` | The AI coach, when the app has a route to one |
+| `ready`, `buzz`, `go` | Loaded; vibrate; open a classic screen |
+
+`js/engine.js` turns Stockfish's lines into the answers `chess.js` gives, so the coaching code is the same in both places. If Stockfish can't run, the page says so and uses its own search.
 
 ## Code
 
-- `js/chess.js`: rules and search, also the Worker. Two run: one plays, one explains. Demo strength; the app keeps Stockfish.
+- `js/chess.js`: rules and search, also the Worker. Two run: one plays, one explains. In the app it only stands in if Stockfish can't run.
 - `js/world.js`: height field, terrain, grass, water, sky, places. `js/kit.js`: geometry, particles, sound.
 - `js/flat.js`, `js/pieces2d.js`: the 2D board and its pieces. `js/board.js` passes every call on to it, so both boards always show the same position.
 - `js/board.js`, `js/match.js`, `js/lane.js`: boards, play and coaching, game review.

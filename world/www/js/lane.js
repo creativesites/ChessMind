@@ -6,6 +6,7 @@ import { platforms, LAKE } from './world.js';
 import { OPERA, COL } from './data.js';
 import { ask, bold, keep } from './match.js';
 import * as T from './teach.js';
+import { app } from './app.js';
 const C = self.Chess, $ = s => document.querySelector(s), lite = m => ({ from: m.from, to: m.to, promo: m.promo });
 
 /** Memory Lane: a finished game as a walkable path. Stone height is the advantage; the raft replays each move.
@@ -20,10 +21,10 @@ export class Lane {
   }
   switch() { for (const b of $('#lS').children) b.setAttribute('aria-pressed', b.dataset.v === this.mode); }
   async load(last) {
-    const id = this.id = {}; this.info = last ? { title: `You against ${last.who}`, side: last.side, who: last.who } : { title: 'Morphy’s Opera Game, Paris 1858', side: 1, opera: true }; this.you = last ? last.side : 0; this.sans = last?.sans || OPERA; this.g.clear(); for (const s of this.stones) platforms.splice(platforms.indexOf(s.pf), 1); this.stones = []; this.ply = -1; this.st = null; this.want = null; this.quiz = null; this.told = new Set(); this.notes = {}; this.done = false; this.board.g.rotation.y = this.info.side < 0 ? Math.PI : 0; this.board.set(new C.Game(), false, this.info.side); this.switch();
+    const id = this.id = {}; this.info = last ? { title: `You against ${last.who}`, side: last.side, who: last.who } : { title: 'Morphy’s Opera Game, Paris 1858', side: 1, opera: true }; this.you = last ? last.side : 0; this.game = last?.game; this.sans = last?.sans || OPERA; this.g.clear(); for (const s of this.stones) platforms.splice(platforms.indexOf(s.pf), 1); this.stones = []; this.ply = -1; this.st = null; this.want = null; this.quiz = null; this.told = new Set(); this.notes = {}; this.done = false; this.board.g.rotation.y = this.info.side < 0 ? Math.PI : 0; this.board.set(new C.Game(), false, this.info.side); this.switch();
     // every position once, so any move can be shown and explained without replaying the game
     const g = new C.Game(); this.fens = [g.fen()]; this.ms = []; for (const s of this.sans) { const m = g.find(s); if (!m) break; this.ms.push(m); g.play(m); this.fens.push(g.fen()); } this.sans = this.sans.slice(0, this.ms.length);
-    const w = await ask('walk', { sans: this.sans }); if (id !== this.id || !w) return; this.scores = w.s; this.bad = w.bad; this.plan(); const n = this.sans.length, k = Math.ceil(n / 44), cnt = Math.ceil(n / k), R = 15; this.k = k;
+    const w = await ask('walk', { sans: this.sans, game: last?.game }); if (id !== this.id || !w) return; this.scores = w.s; this.bad = w.bad; this.plan(); const n = this.sans.length, k = Math.ceil(n / 44), cnt = Math.ceil(n / k), R = 15; this.k = k;
     for (let i = 0; i < cnt; i++) {
       const ply = Math.min(n - 1, i * k + k - 1), a = Math.PI / 2 + (i + .5) / cnt * Math.PI, x = LAKE.x + Math.cos(a) * R, z = LAKE.z + Math.sin(a) * R, adv = this.scores[ply] * this.info.side, h = 1.35 + clamp(adv / 500, -1, 1) * (adv > 0 ? 1.7 : .85), v = this.verdict(ply), white = ply % 2 === 0, rad = Math.min(.98, Math.PI * R / cnt * .56);
       const b = new Builder().cyl(rad, rad * .82, h + 3, v.col || (white ? '#fff6e2' : '#7a68b8'), 0, (h - 3) / 2, 0, 24).torus(rad * .93, .06, v.bad ? '#ffd9d4' : '#ffc233', 0, h, 0), m = b.mesh(MAT.shiny); m.position.set(x, -5, z); this.g.add(m); tween(.5, q => m.position.y = -5 * (1 - q), ease.back, i * .03); const pf = { x, z, r: rad + .12, top: h }; platforms.push(pf); this.stones.push({ x, z, h, ply, pf, m });
@@ -80,7 +81,7 @@ export class Lane {
   finish() {
     const X = this.X, p = this.worst; this.quiz = null; if (!this.you) { X.coach('That’s Morphy’s masterpiece. Finish a game of your own and it takes this one’s place on the lake.', [], 8); return; } if (this.done) return; this.done = true; const n = p !== undefined && this.note(p), added = n && keep(X.S, n, this.you); X.save(); X.refresh();
     const own = this.order.filter(q => this.bad[q] && this.mine(q)), req = () => ({ kind: 'reflect', side: this.you, level: X.S.voice, facts: [this.solved ? `In the review the player found the better move on their own ${this.solved} time(s).` : null, ...own.slice(0, 6).map(q => { const e = this.note(q); return `Move ${e.no}: ${e.text} ${e.better ? `Better was ${e.better}.` : ''}`; }), own.length ? null : 'The player made no big mistakes.'].filter(Boolean), moves: own.flatMap(q => this.note(q).moves), q: 'Write the reflection.' });
-    X.coach(n ? `<b>One thing to take away.</b> Move ${n.no}, ${bold(n.text, n.moves)}${n.better ? ` Better was ${bold(n.better, n.moves)}.` : ''} <span class="g">${n.habit}</span> ${added ? 'I saved the position for you, and next game I’ll watch for this.' : 'Next game I’ll watch for this.'}` : 'No big mistakes in this one. Keep the same routine: their threats first, then your checks and captures.', [n && ['Practise it now', () => X.practise(n.fen)], ['Done', () => this.leave(), 1]], 0, req);
+    X.coach(n ? `<b>One thing to take away.</b> Move ${n.no}, ${bold(n.text, n.moves)}${n.better ? ` Better was ${bold(n.better, n.moves)}.` : ''} <span class="g">${n.habit}</span> ${added ? 'I saved the position for you, and next game I’ll watch for this.' : 'Next game I’ll watch for this.'}` : 'No big mistakes in this one. Keep the same routine: their threats first, then your checks and captures.', [n && ['Practise it now', () => X.practise(n.fen)], app.on && this.game && ['Full report', () => app.send('go', { to: 'review', game: this.game }), 1], ['Done', () => this.leave(), 1]], 0, req);
   }
   leave() { this.quiz = null; this.X.player.fly(0, 37); }
   update(t, pl) {

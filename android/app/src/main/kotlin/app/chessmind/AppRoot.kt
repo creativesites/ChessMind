@@ -50,11 +50,14 @@ import app.chessmind.feature.match.MatchScreen
 import app.chessmind.feature.onboarding.OnboardingScreen
 import app.chessmind.feature.play.PlayScreen
 import app.chessmind.feature.settings.SettingsScreen
+import app.chessmind.feature.world.WorldExit
+import app.chessmind.feature.world.WorldScreen
 import app.chessmind.model.MatchSetup
 import app.chessmind.model.Opponents
 import kotlinx.coroutines.launch
 import kotlinx.serialization.Serializable
 
+@Serializable data object WorldRoute
 @Serializable data object HomeRoute
 @Serializable data class PlayRoute(val opponentId: String? = null, val online: Boolean = false, val openSetup: Boolean = false, val lessonId: String? = null)
 @Serializable data object CoachRoute
@@ -64,6 +67,7 @@ import kotlinx.serialization.Serializable
 @Composable
 fun AppRoot(viewModel: AppViewModel = hiltViewModel()) {
     val state by viewModel.state.collectAsStateWithLifecycle()
+    val world by viewModel.worldAvailable.collectAsStateWithLifecycle()
     Box(Modifier.fillMaxSize().background(CmColors.Ink)) {
         Crossfade(state, label = "app") { s ->
             when (s) {
@@ -77,13 +81,13 @@ fun AppRoot(viewModel: AppViewModel = hiltViewModel()) {
                         )
                     },
                 )
-                AppState.Main -> MainShell()
+                AppState.Main -> MainShell(world, viewModel::worldFailed)
             }
         }
     }
 }
 
-private val TABS = listOf(
+private val CLASSIC_TABS = listOf(
     DockItem("Home", CmIcons.Home),
     DockItem("Play", CmIcons.Play),
     DockItem("Coach", CmIcons.Coach),
@@ -91,19 +95,22 @@ private val TABS = listOf(
 )
 
 @Composable
-private fun MainShell() {
+private fun MainShell(world: Boolean, onWorldFailed: () -> Unit) {
     val nav = rememberNavController()
     val snackbar = remember { SnackbarHostState() }
     val scope = rememberCoroutineScope()
     val entry by nav.currentBackStackEntryAsState()
     val dest = entry?.destination
-    val selected = when {
+    // The island is one more tab, in front, when this phone can run it.
+    val tabs = if (world) listOf(DockItem("Island", CmIcons.Globe)) + CLASSIC_TABS else CLASSIC_TABS
+    val onWorld = world && (dest == null || dest.hasRoute<WorldRoute>())
+    val selected = (if (world) 1 else 0) + when {
         dest?.hasRoute<PlayRoute>() == true -> 1
         dest?.hasRoute<CoachRoute>() == true -> 2
         dest?.hasRoute<GamesRoute>() == true -> 3
         else -> 0
     }
-    val showDock = dest?.hasRoute<SettingsRoute>() != true && dest?.hasRoute<MatchRoute>() != true &&
+    val showDock = !onWorld && dest?.hasRoute<SettingsRoute>() != true && dest?.hasRoute<MatchRoute>() != true &&
         dest?.hasRoute<ReplayRoute>() != true && dest?.hasRoute<ReviewRoute>() != true &&
         dest?.hasRoute<SkillRoute>() != true && dest?.hasRoute<ProgressRoute>() != true && dest?.hasRoute<ThinkRoute>() != true
 
@@ -117,7 +124,24 @@ private fun MainShell() {
     val leaveMatch: () -> Unit = { if (!nav.popBackStack()) tab(HomeRoute) }
 
     Box(Modifier.fillMaxSize()) {
-        NavHost(nav, startDestination = HomeRoute) {
+        // Under the classic screens rather than in the NavHost, so the island is still there when they close.
+        if (world) {
+            WorldScreen(
+                active = onWorld,
+                onExit = { e ->
+                    when (e) {
+                        WorldExit.Settings -> nav.navigate(SettingsRoute)
+                        WorldExit.Progress -> nav.navigate(ProgressRoute)
+                        WorldExit.Classic -> nav.navigate(HomeRoute)
+                        is WorldExit.Review -> nav.navigate(ReviewRoute(e.gameId))
+                    }
+                },
+                onUnavailable = onWorldFailed,
+            )
+            if (!onWorld) Box(Modifier.fillMaxSize().background(CmColors.Ink))
+        }
+        NavHost(nav, startDestination = if (world) WorldRoute else HomeRoute) {
+            composable<WorldRoute> {}
             composable<HomeRoute> {
                 HomeScreen(
                     onOpenSettings = { nav.navigate(SettingsRoute) },
@@ -176,8 +200,8 @@ private fun MainShell() {
         }
         if (showDock) {
             Dock(
-                TABS, selected,
-                onSelect = { i -> tab(listOf(HomeRoute, PlayRoute(), CoachRoute, GamesRoute)[i]) },
+                tabs, selected,
+                onSelect = { i -> tab((if (world) listOf(WorldRoute) else emptyList<Any>()).plus(listOf(HomeRoute, PlayRoute(), CoachRoute, GamesRoute))[i]) },
                 modifier = Modifier.align(Alignment.BottomCenter).navigationBarsPadding().padding(horizontal = 16.dp, vertical = 10.dp),
             )
         }

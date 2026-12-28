@@ -5,6 +5,8 @@ import { tween, ease, wait, Sound, clamp } from './kit.js';
 import { OPP, DRILLS, PLACES, COL } from './data.js';
 import { npcs, SCELL } from './world.js';
 import * as T from './teach.js';
+import { app } from './app.js';
+import { stockfish, uci } from './engine.js';
 
 const C = self.Chess, NAMES = ['', 'pawn', 'knight', 'bishop', 'rook', 'queen', 'king'], $ = s => document.querySelector(s);
 // The search runs in two workers, one for the game and one for the coach, so an explanation never holds up a reply. If they can't
@@ -15,10 +17,13 @@ class Mind {
   ask(d, limit) { return new Promise(res => { if (!this.w) return setTimeout(() => res(C.run[d.op](d)), 20); const id = ++this.n; this.wait.set(id, { d, res }); this.w.postMessage({ id, ...d }); setTimeout(() => { if (this.wait.delete(id)) res(C.run[d.op]({ ...d, ms: 80 })); }, limit); }); }
 }
 const player = new Mind(), tutor = new Mind();
-export const ask = (op, d) => ['look', 'walk'].includes(op) ? tutor.ask({ ...d, op }, op === 'walk' ? 45000 : 15000) : player.ask({ ...d, op }, 9000);
+const own = (op, d) => ['look', 'walk'].includes(op) ? tutor.ask({ ...d, op }, op === 'walk' ? 45000 : 15000) : player.ask({ ...d, op }, 9000);
+let lost = false; /** Stockfish in the app; the page's own search in a browser, and if the engine can't run on this phone. */
+export const ask = (op, d) => app.on && !lost ? stockfish.ask(op, d).catch(e => { if (/engine/i.test(e.message)) { lost = true; ask.lost?.(); } return own(op, d); }) : own(op, d);
 
 const plural = (n, w) => `${n} ${w}${n === 1 ? '' : 's'}`;
 const list = a => a.length < 2 ? a.join('') : a.slice(0, -1).join(', ') + ' and ' + a[a.length - 1];
+const ENDED = { mate: 'CHECKMATE', stalemate: 'STALEMATE', fifty: 'FIFTY_MOVES', threefold: 'THREEFOLD_REPETITION', material: 'INSUFFICIENT_MATERIAL', time: 'TIMEOUT' };
 const TALK = { take: { ada: 'Into the vault.', elena: 'As planned.', tomasz: 'Loose! Mine!', marco: 'Ha! More!', iris: 'Ooh, shiny.' }, lost: { ada: 'The wall has a crack.', elena: 'Hm. I allowed for that.', tomasz: 'Hey! That was a good one.', marco: 'It was in my way.', iris: 'Take it. I have ideas.' }, check: { ada: 'Check. Politely.', elena: 'Check.', tomasz: 'Check! And what else?', marco: 'CHECK!', iris: 'Check, from over here.' } };
 
 /** Makes the moves in a sentence bold. The words come from teach.js, never from a player or a model. */
@@ -39,17 +44,17 @@ export class Match {
   }
   /** cfg: {id, mode:'coached'|'rated'|'online', side:1|-1, rival?} or {drill:n} */
   async start(cfg) {
-    const X = this.X; this.cfg = cfg; this.on = true; this.over = false; this.busy = true; this.sans = []; this.past = []; this.hintStep = 0; this.pass = new Set(); this.notes = []; this.offered = new Set(); this.saw = null; this.spoke = -99; this.owed = null; this.lesson = null; this.slips = 0; this.note(); this.token = {}; const tk = this.token;
-    this.drill = cfg.prac ? this.practice(cfg.prac) : cfg.drill !== undefined ? DRILLS[cfg.drill] : null; const L = cfg.lesson && T.lessons.find(l => l.id === cfg.lesson); if (L) cfg.side = L.side; this.o = this.drill ? null : OPP.find(o => o.id === cfg.id); this.me = this.drill?.me || cfg.side || 1; this.game = new C.Game(this.drill?.fen); this.coached = cfg.mode === 'coached' || !!this.drill;
+    const X = this.X; this.cfg = cfg; this.on = true; this.over = false; this.busy = true; this.sans = []; this.past = []; this.hintStep = 0; this.pass = new Set(); this.notes = []; this.offered = new Set(); this.saw = null; this.spoke = -99; this.owed = null; this.lesson = null; this.slips = 0; this.tally = { hints: 0, takebacks: 0, held: 0, rethought: 0, anyway: 0 }; if (cfg.resume) { const { hints, takebacks, held, rethought, anyway } = cfg.resume; this.tally = { hints, takebacks, held, rethought, anyway }; } this.gid = cfg.resume?.id || crypto.randomUUID(); this.t0 = cfg.resume?.at || Date.now(); this.note(); this.token = {}; const tk = this.token;
+    this.drill = cfg.prac ? this.practice(cfg.prac) : cfg.drill !== undefined ? DRILLS[cfg.drill] : null; const L = cfg.lesson && T.lessons.find(l => l.id === cfg.lesson); if (L) cfg.side = L.side; this.o = this.drill ? null : OPP.find(o => o.id === cfg.id); this.me = this.drill?.me || cfg.side || 1; this.game = new C.Game(this.drill?.fen); this.coached = cfg.mode === 'coached' || !!this.drill; for (const u of cfg.resume?.moves || []) { const m = this.game.moves().find(m => uci(m) === u); if (!m) break; this.sans.push(this.game.san(m)); this.past.push(m); this.game.play(m); }
     const at = this.drill ? PLACES[1] : this.o, base = this.drill ? at.h : at.h + .45; X.idle(this.drill ? 'grove' : this.o.id, false);
     this.board = new Board(X.scene, at.x, base, at.z, { cell: SCELL, rival: this.o?.col || '#4b3a86', theme: X.S.theme, flat: this.flat }); this.board.g.rotation.y = this.me < 0 ? Math.PI : 0; this.board.g.updateMatrixWorld(true);
-    document.body.classList.add('inmatch'); document.body.classList.remove('free'); $('#match').hidden = false; $('#mO').style.setProperty('--acc', this.o?.col || COL.coach); $('#mO b').textContent = cfg.rival || this.o?.name || 'Think it through'; $('#mO span').textContent = this.drill ? this.drill.name : cfg.rival ? '1195, sample rival' : this.o.rating + (this.coached ? ', coached' : ', rated'); $('#log').textContent = '';
+    document.body.classList.add('inmatch'); document.body.classList.remove('free'); $('#match').hidden = false; $('#mO').style.setProperty('--acc', this.o?.col || COL.coach); $('#mO b').textContent = cfg.rival || this.o?.name || 'Think it through'; $('#mO span').textContent = this.drill ? this.drill.name : cfg.rival ? '1195, sample rival' : this.o.rating + (this.coached ? ', coached' : ', rated'); $('#log').replaceChildren(...this.sans.map((s, i) => this.entry(s, i)));
     for (const b of ['#tH', '#tB', '#tP', '#tA']) $(b).hidden = !this.coached; $('#tools').classList.toggle('bare', !this.coached); $('#tools').hidden = !!this.drill; $('#sO').style.setProperty('--acc', this.o?.col || COL.coach); X.layout();
     this.clock = cfg.mode === 'online' ? [cfg.mins * 60, cfg.mins * 60] : null; $('#mC').hidden = !this.clock; this.tick(); this.strips();
     X.hush(); X.player.v.set(0, 0, 0); if (X.player.ride) X.player.mount(false); X.player.busy = true; const p0 = X.player.p.clone(), p1 = new THREE.Vector3(at.x, base, at.z + 7.4); X.player.yaw = Math.PI; tween(.7, k => { X.player.p.lerpVectors(p0, p1, k); X.player.p.y += Math.sin(k * Math.PI) * 2; }, ease.io).then(() => X.player.pawn.squash());
     X.cam.match(this.board, () => this.X.talking());
     if (this.o) { npcs[this.o.id].hop = 1; X.say(npcs[this.o.id].g, cfg.rival ? 'Sitting in for your rival. Good luck!' : this.o.hi, 3.4, 4.6); }
-    this.board.set(this.game, true, this.me); await wait(X.flat() ? .75 : 1.7); if (tk !== this.token) return; this.busy = false;
+    this.board.set(this.game, true, this.me); await wait(X.flat() ? .75 : 1.7); if (tk !== this.token) return; this.busy = false; const p = this.past.at(-1); if (p) { this.board.mark([[p.from, '#ffd873'], [p.to, '#ffc233']]); return this.turn(); }
     if (this.drill) return this.scan(); if (L) this.teach(L); if (this.coached && X.once('trem')) X.coach('Tap a piece, then a square. If a piece of yours starts to <b>shiver</b>, it can be taken for free. After each move I’ll say what it did.', [['Got it', () => this.turn()]]); else { this.turn(); const f = X.S.focus; if (this.coached && !L && f && !X.talking()) X.coach(`${f.text ? `Last time: ${f.text} ` : ''}<b>This game:</b> ${T.HABITS[f.skill].toLowerCase().replace(/^./, c => c.toUpperCase())}`, [], 9); }
   }
   /** A position from one of your own games, back for another try. */
@@ -57,21 +62,27 @@ export class Match {
   scan() { const d = this.drill; if (!d.scan) { this.step = 'go'; return this.X.coach(d.go, []); } this.need = new Set(d.find); this.step = 'scan'; this.X.coach(`<b>Scan.</b> ${d.scan}`, []); }
   turn() {
     if (this.over) return; const st = this.game.status(); if (st) return this.end(st); this.tick(); this.strips();
-    if (this.game.turn === this.me) { this.busy = false; this.hintStep = 0; this.board.scared = new Set(this.coached ? this.game.loose(this.me) : []); if (this.coached) this.mentor(); } else { this.board.scared = new Set(); this.reply(); }
+    if (this.game.turn === this.me) { this.busy = false; this.hintStep = 0; this.board.scared = new Set(this.coached ? this.game.loose(this.me) : []); if (this.coached) { app.on && stockfish.ready(this.game.fen()); this.mentor(); } } else { this.board.scared = new Set(); this.reply(); }
   }
   async reply() {
     this.busy = true; const tk = this.token, g = this.game, fen = g.fen(), slip = { ada: 62, elena: 56, tomasz: 50, marco: 46, iris: 40 }[this.o.id]; const t0 = performance.now();
     const L = this.lesson, r = L?.l.reply(g, this.learnt(L.l).done); if (L && !r) this.graduate(); if (r) L.note = r.note;
-    const known = r ? r.san : g.fen0 ? null : T.book(this.o.id, this.sans, g.turn), m = known && g.find(known) || await ask('pick', { fen, style: this.o.id, ms: 420, slip }); if (L && L.read) await wait(L.read); await wait(Math.max(0, .6 - (performance.now() - t0) / 1000)); if (tk !== this.token || this.over) return;
+    const known = r ? r.san : T.book(this.o.id, this.sans, g.turn), m = known && g.find(known) || await ask('pick', { fen, style: this.o.id, ms: 420, slip, start: C.START, moves: this.past.map(uci) }); if (L && L.read) await wait(L.read); await wait(Math.max(0, .6 - (performance.now() - t0) / 1000)); if (tk !== this.token || this.over) return;
     await this.play(g.moves().find(x => C.same(x, m)) || g.moves()[0]); if (tk === this.token) { if (this.coached && !this.lesson) this.watch(g, fen, m); this.turn(); }
   }
   async play(m) {
     const g = this.game, mine = g.turn === this.me, san = g.san(m), o = this.o; this.board.select(null); this.board.showMoves([]); this.board.showBeams([]); this.board.scared = new Set(); this.past.push(m); if (mine) this.note();
     const go = this.board.move(g, m, (p, hit) => this.X.puffs.emit(hit ? 22 : 7, p.x, p.y, p.z, { col: hit === 'promo' ? ['#ffc233', '#ffffff'] : hit ? ['#ffffff', o?.col || '#ffc233', '#ffe08a'] : '#fff6e2', speed: hit ? 5 : 1.6, up: hit ? 4 : .5, size: hit ? .7 : .4, grav: hit ? -8 : 0 }));
-    g.play(m); this.sans.push(san); this.strips(); this.board.mark([[m.from, '#ffd873'], [m.to, '#ffc233']]); const li = document.createElement('span'); li.textContent = (this.sans.length % 2 ? Math.ceil(this.sans.length / 2) + '. ' : '') + san; $('#log').append(li); $('#log').scrollTop = 1e6;
+    g.play(m); this.sans.push(san); this.strips(); this.board.mark([[m.from, '#ffd873'], [m.to, '#ffc233']]); $('#log').append(this.entry(san, this.sans.length - 1)); $('#log').scrollTop = 1e6; this.record();
     await go; if (this.clock) this.tick(); if (!o) return; const n = npcs[o.id];
     if (san.includes('+')) { Sound.check(); this.X.shake(.25); const k = this.board.men.get(g.kings[g.turn]); if (k) { this.board.nudge(g.kings[g.turn], .4); this.board.mark([[m.from, '#ffd873'], [m.to, '#ffc233'], [g.kings[g.turn], COL.danger]]); } if (!mine) this.X.say(n.g, TALK.check[o.id], 1.8, 4.6); }
     else if (m.cap && Math.abs(m.cap) > 1) { n.hop = 1; n.mad = mine ? 1 : 0; this.X.say(n.g, TALK[mine ? 'lost' : 'take'][o.id], 1.9, 4.6); if (Math.abs(m.cap) > 2) this.X.shake(.16); }
+  }
+  entry(san, i) { const e = document.createElement('span'); e.textContent = (i % 2 ? '' : (i >> 1) + 1 + '. ') + san; return e; }
+  /** Keeps the game in the app after every move, so it can be picked up again and reviewed. */
+  record(result, end) {
+    if (!app.on || this.drill || !this.past.length) return; const t = this.tally, r = { id: this.gid, opponent: this.o.id, side: this.me > 0 ? 'w' : 'b', at: this.t0, moves: this.past.map(uci), result, end, coached: this.coached, level: ['SUBTLE', 'GUIDED', 'DIRECT'][this.X.S.voice], hints: t.hints, takebacks: t.takebacks, held: t.held, rethought: t.rethought, anyway: t.anyway, lesson: this.lesson?.l.id };
+    app.boot.open = app.boot.open.filter(x => x.id !== r.id); if (!result) app.boot.open.unshift(r); app.send('game', { game: r });
   }
   /** Pointer released on the board. */
   tap(ray) { if (this.on) { const { man, sq } = this.board.pick(ray); this.choose(man, sq); } }
@@ -101,7 +112,7 @@ export class Match {
   }
   /** The held move: the piece hangs in the air until you decide. */
   hold(m, j, key, man, shown = false) {
-    const X = this.X, g = this.game, us = this.me, opp = us > 0 ? 'Black' : 'White', lvl = X.S.voice, san = g.san(m), betterM = g.moves().find(x => C.same(x, j.best)), better = betterM && g.san(betterM);
+    if (!shown) this.tally.held++; const X = this.X, g = this.game, us = this.me, opp = us > 0 ? 'Black' : 'White', lvl = X.S.voice, san = g.san(m), betterM = g.moves().find(x => C.same(x, j.best)), better = betterM && g.san(betterM);
     g.make(m); const r = g.moves().find(x => C.same(x, j.reply)), rs = r && g.san(r), why = j.why?.[0], v = why?.victim ?? null; let text, beams = []; const nm = s => NAMES[Math.abs(g.b[s])] + ' ' + C.name(s), more = why ? `<b>${san}</b> ${why.text}.` : `<b>${san}</b> ${j.mate ? `lets ${opp} force mate` : `gives away about ${plural(Math.max(1, Math.round(j.loss / 100)), 'pawn')}`}${rs ? ` after <b>${rs}</b>` : ''}.`;
     if (v !== null) { const A = g.attackers(v, -us), D = g.attackers(v, us); beams = [...A.map(s => ({ from: s, to: v, col: COL.danger })), ...D.map(s => ({ from: s, to: v, col: COL.coach }))];
       text = lvl === 0 ? `Take another look at <b>${C.name(v)}</b> before you let go.` : lvl === 1 && !shown ? `Before you let go: how many <span class="d">${opp} pieces attack ${C.name(v)}</span>, and how many of yours <span class="g">defend it</span>?` : lvl === 1 ? `<span class="d">${plural(A.length, 'attacker')}</span> (${list(A.map(nm))}) and <span class="g">${plural(D.length, 'defender')}</span>. ${more}` : more;
@@ -109,7 +120,7 @@ export class Match {
     if (lvl === 2 && better) text += ` Stronger is <b>${better}</b>.`;
     g.undo(); if (shown || lvl === 2) this.board.showBeams(beams);
     const drop = () => { this.board.showBeams([]); X.hush(); }, req = () => ({ fen: g.fen(), side: us, level: lvl, facts: [...(j.why || []).map(w => `${san} ${w.text}.`), !j.why?.length && `The engine rates ${san} as a clear mistake.`, rs && `After ${san}, ${opp}'s best reply is ${rs}.`, better && `A stronger move is ${better}.`, this.story().recall && `Earlier in the game: ${this.story().recall}`].filter(Boolean), moves: [san, rs, better, ...(j.why || []).flatMap(w => w.moves)].filter(Boolean), q: `Explain why ${san} is a mistake and how to spot this kind of problem before moving.` });
-    X.orbTo(this.board.world(m.to, 1.9).add(new THREE.Vector3(1.7, 0, 0))); X.coach(text, [['Reconsider', () => { drop(); this.board.drop(); this.board.hop(man, this.board.at(m.from), .35, .5).then(() => { this.busy = false; this.turn(); if (!X.talking()) X.coach(this.nudge(j), [], 6); }); this.saves = (this.saves || 0) + 1; }], lvl === 1 && !shown && ['Show me', () => this.hold(m, j, key, man, true), 1], ['Play anyway', async () => { const tk = this.token, fen = g.fen(); drop(); this.pass.add(key); await this.play(m); if (tk !== this.token) return; this.owed = { reply: j.reply, n: this.past.length, san, rs }; this.reflect(fen, m); this.turn(); }, 2]], 0, (shown || lvl === 2) && req);
+    X.orbTo(this.board.world(m.to, 1.9).add(new THREE.Vector3(1.7, 0, 0))); X.coach(text, [['Reconsider', () => { drop(); this.board.drop(); this.board.hop(man, this.board.at(m.from), .35, .5).then(() => { this.busy = false; this.turn(); if (!X.talking()) X.coach(this.nudge(j), [], 6); }); this.saves = (this.saves || 0) + 1; this.tally.rethought++; }], lvl === 1 && !shown && ['Show me', () => this.hold(m, j, key, man, true), 1], ['Play anyway', async () => { const tk = this.token, fen = g.fen(); drop(); this.tally.anyway++; this.pass.add(key); await this.play(m); if (tk !== this.token) return; this.owed = { reply: j.reply, n: this.past.length, san, rs }; this.reflect(fen, m); this.turn(); }, 2]], 0, (shown || lvl === 2) && req);
   }
   async commit(m) {
     const X = this.X, tk = this.token, g = this.game, j = await ask('judge', { fen: g.fen(), move: { from: m.from, to: m.to, promo: m.promo }, ms: 600 }); if (tk !== this.token) return;
@@ -187,10 +198,10 @@ export class Match {
     const last = this.notes[this.past.length - 1] || this.notes[this.past.length]; if (last) { facts.push(`The player's last move was ${last.san} (${last.v.t}): ${last.text}`); moves.push(...last.moves); } const loose = [...T.hanging(g, this.me).keys()].map(s => `${NAMES[Math.abs(g.b[s])]} on ${C.name(s)}`); facts.push(loose.length ? `The player's pieces in danger right now: ${list(loose)}.` : 'None of the player’s pieces can be won right now.'); const prey = [...T.hanging(g, -this.me).keys()].map(s => `${NAMES[Math.abs(g.b[s])]} on ${C.name(s)}`); if (prey.length) facts.push(`Opponent pieces that can be won right now: ${list(prey)}.`);
     return { kind: 'ask', fen, side: this.me, level: this.X.S.voice, facts, moves, q: `The player asks: "${q.slice(0, 300)}"`, plain: { plan: p ? p.text : T.general(now), safe: loose.length ? `Your ${list(loose)} can be won right now. Deal with that first.` : `Nothing of yours is hanging.${prey.length ? ` Your opponent’s ${list(prey)} can be won, though.` : ''}`, last: last ? `${bold(last.text, last.moves)}${last.better ? ` Better was ${bold(last.better, last.moves)}.` : ''}` : 'Make a move and I’ll tell you what it did.' } };
   }
-  async hint() { if (this.busy || this.over || this.game.turn !== this.me) return; this.busy = true; const tk = this.token, j = await ask('rank', { fen: this.game.fen(), ms: 450 }); if (tk !== this.token) return; this.busy = false; const m = j?.[0]?.m; if (!m) return; if (!this.hintStep) { this.hintStep = 1; this.board.mark([[m.from, COL.coach]]); this.board.nudge(m.from, .4); this.X.toast('This piece has the best idea. Tap Hint again to see it.'); } else { this.board.mark([[m.from, COL.coach], [m.to, COL.coach]]); this.board.showBeams([{ from: m.from, to: m.to, col: COL.coach }]); } Sound.coin(); }
+  async hint() { if (this.busy || this.over || this.game.turn !== this.me) return; this.busy = true; const tk = this.token, j = await ask('rank', { fen: this.game.fen(), ms: 450 }); if (tk !== this.token) return; this.busy = false; const m = j?.[0]?.m; if (!m) return; if (!this.hintStep) { this.hintStep = 1; this.tally.hints++; this.board.mark([[m.from, COL.coach]]); this.board.nudge(m.from, .4); this.X.toast('This piece has the best idea. Tap Hint again to see it.'); } else { this.board.mark([[m.from, COL.coach], [m.to, COL.coach]]); this.board.showBeams([{ from: m.from, to: m.to, col: COL.coach }]); } Sound.coin(); }
   undo1() { this.game.back(); this.past.pop(); this.sans.pop(); $('#log').lastChild?.remove(); }
   back() { if (this.busy || this.over) return; const n = this.game.turn === this.me ? 2 : 1; if (this.past.length < n) return; for (let i = 0; i < n; i++) this.undo1(); this.settle(); }
-  settle() { this.notes.length = Math.min(this.notes.length, this.past.length); this.owed = null; this.note(); this.X.hush(); this.sel = null; this.board.set(this.game); const p = this.past[this.past.length - 1]; if (p) this.board.mark([[p.from, '#ffd873'], [p.to, '#ffc233']]); Sound.hop2(); this.turn(); }
+  settle() { this.tally.takebacks++; this.record(); this.notes.length = Math.min(this.notes.length, this.past.length); this.owed = null; this.note(); this.X.hush(); this.sel = null; this.board.set(this.game); const p = this.past[this.past.length - 1]; if (p) this.board.mark([[p.from, '#ffd873'], [p.to, '#ffc233']]); Sound.hop2(); this.turn(); }
   tick() { if (!this.clock) return; const f = s => { s = Math.max(0, Math.ceil(s)); return `${s / 60 | 0}:${String(s % 60).padStart(2, '0')}`; }; $('#mC').textContent = `You ${f(this.clock[0])}  ·  ${f(this.clock[1])}`; }
   update(dt, t) { if (!this.on) return; this.board.update(dt, t); if (this.clock && !this.over && this.sans.length) { const i = this.game.turn === this.me ? 0 : 1; this.clock[i] -= dt; this.tk = (this.tk || 0) + dt; if (this.tk > .25) { this.tk = 0; this.tick(); this.strips(); } if (this.clock[i] <= 0) this.end('time'); } }
   async end(st, resigned) {
@@ -199,7 +210,7 @@ export class Match {
     const n = npcs[o.id]; n.hop = r < 0 ? 3 : 1; n.mad = r > 0 ? 1 : 0; X.say(n.g, r > 0 ? o.win : r < 0 ? o.loss : o.draw, 5, 4.6);
     if (r > 0) for (let i = 0; i < 5; i++) tween(.1, () => {}, ease.lin, i * .28).then(() => X.puffs.emit(34, o.x + (Math.random() - .5) * 9, o.h + 5 + Math.random() * 2, o.z + (Math.random() - .5) * 6, { col: ['#ffc233', '#ff5a4d', '#1fd6a0', '#4a8dff', '#ffffff'], speed: 5, up: 4, life: 1.8, grav: -5, size: .5 }));
     let d = 0; if (this.cfg.mode === 'rated') { const e = 1 / (1 + 10 ** ((o.rating - S.rating) / 400)); d = Math.round(24 * ((r + 1) / 2 - e)); S.rating += d; }
-    const firstWin = r > 0 && !this.cfg.rival && !S.beaten.includes(o.id); if (firstWin) S.beaten.push(o.id); const prize = r > 0 ? (this.coached ? 20 : 30) : 5; X.coins(prize); if (this.sans.length > 3) S.last = { sans: this.sans.slice(0, 200), who: this.cfg.rival || o.first, side: this.me, r }; const take = this.takeaway(); X.save();
+    const firstWin = r > 0 && !this.cfg.rival && !S.beaten.includes(o.id); if (firstWin) S.beaten.push(o.id); const prize = r > 0 ? (this.coached ? 20 : 30) : 5; X.coins(prize); if (this.sans.length > 3) S.last = { sans: this.sans.slice(0, 400), who: this.cfg.rival || o.first, side: this.me, r, game: app.on && this.past.length > 5 ? this.gid : undefined }; const won = r * this.me; this.lesson = null; this.record(won > 0 ? '1-0' : won < 0 ? '0-1' : '1/2-1/2', resigned ? 'RESIGNATION' : ENDED[st]); const take = this.takeaway(); X.save();
     await wait(2.6); if (tk !== this.token) return; const why = { mate: 'Checkmate', stalemate: 'Stalemate', fifty: 'Fifty quiet moves', threefold: 'Same position three times', material: 'Not enough pieces left', time: 'Out of time' }[st] || 'You resigned';
     X.result({ r, why, d, o, prize, firstWin, saves: this.saves || 0, coached: this.coached, take, long: this.sans.length > 3, again: () => { const c = this.cfg; this.close(true); this.start(c); }, back: () => this.close(), review: () => { this.close(); X.toLane(); } }); this.saves0 = this.saves || 0; this.saves = 0;
   }
