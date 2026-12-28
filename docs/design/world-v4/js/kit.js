@@ -77,6 +77,33 @@ const PROFILE = {
   5: [[.31, .125, .26, .15, .19, .21, .14, .3, .115, .48, .22, .53, .22, .55, .13, .58, .16, .68, .21, .8, .235, .85], [.17, .85, .1, .9, 0, .92]],
   6: [[.31, .125, .26, .15, .2, .21, .15, .3, .125, .52, .23, .57, .23, .59, .14, .62, .17, .72, .21, .86, .215, .9], [.15, .9, .1, .95, 0, .965]],
 };
+// The set you play with: no faces, bigger heads, one unmistakable top per piece.
+const PLAY = {
+  1: [[.33, .12, .24, .15, .16, .21, .12, .3, .2, .34, .2, .37, .1, .39, 0, .4]],
+  2: [[.34, .12, .31, .15, .29, .18, .27, .2], [0, .2]],
+  3: [[.34, .12, .24, .16, .15, .24, .12, .42, .23, .47, .23, .5, .12, .53, .2, .62, .22, .72, .16, .84, .06, .95, 0, .97]],
+  4: [[.35, .12, .29, .16, .235, .24, .22, .5, .24, .54, .33, .58, .33, .66], [.24, .66, .24, .6, 0, .6]],
+  5: [[.35, .12, .26, .16, .17, .25, .125, .52, .25, .58, .25, .61, .13, .65, .17, .8, .31, 1], [.24, 1, .13, .93, 0, .93]],
+  6: [[.35, .12, .27, .16, .19, .25, .15, .54, .27, .6, .27, .64, .16, .68, .19, .82, .27, .97, .25, 1.02, .1, 1.08, 0, 1.09]],
+};
+/** One merged mesh for a playable piece. `trim` picks out the parts that tell pieces apart. */
+export function playGeo(type, color, trim, seg = 28) {
+  const key = ['play', type, color, trim, seg].join(); if (cache.has(key)) return cache.get(key); const [tail, end = []] = PLAY[type], b = new Builder(), q = seg > 20 ? 2.4 : 1.3;
+  b.add(new THREE.LatheGeometry([...v2(BASE), ...new THREE.SplineCurve(v2(tail)).getPoints(seg > 20 ? 26 : 12), ...v2(end)].map(p => new THREE.Vector2(Math.max(0, p.x), p.y)), seg), color).torus(.355, .03, trim, 0, .075, 0);
+  if (type === 1) b.sph(.185, color, 0, .53, 0, 1, q);
+  if (type === 3) b.sph(.07, trim, 0, 1, 0, 1, q * .7).add(new THREE.TorusGeometry(.198, .024, 8, 28), trim, 0, .73, 0, 0, Math.PI / 2 + .75).torus(.215, .028, trim, 0, .485, 0);
+  if (type === 4) { b.cyl(.235, .235, .02, trim, 0, .605, 0, seg); for (let i = 0; i < 4; i++) { const a = (i + .5) / 2 * Math.PI; b.box(.24, .16, .12, color, Math.sin(a) * .265, .72, Math.cos(a) * .265, a, .025); } }
+  if (type === 5) { b.torus(.235, .028, trim, 0, .595, 0).sph(.1, trim, 0, 1.02, 0, 1, q); for (let i = 0; i < 8; i++) { const a = i / 4 * Math.PI; b.cone(.075, .2, color, Math.sin(a) * .28, 1.05, Math.cos(a) * .28, 10).sph(.055, trim, Math.sin(a) * .285, 1.16, Math.cos(a) * .285, 1, q * .6); } }
+  if (type === 6) b.torus(.255, .03, trim, 0, .62, 0).box(.12, .46, .1, trim, 0, 1.3, 0, 0, .02).box(.38, .12, .1, trim, 0, 1.35, 0, 0, .02);
+  if (type === 2) {
+    const c = new THREE.CatmullRomCurve3(v2([-.22, .15, .22, .15, .19, .25, .11, .34, .12, .42, .24, .47, .35, .52, .4, .59, .35, .67, .2, .76, .13, .84, .1, .98, .02, .89, -.08, .86, -.18, .76, -.24, .62, -.27, .46, -.27, .28]).map(p => new THREE.Vector3(p.x, p.y, 0)), true), ex = (pts, depth, bv) => new THREE.ExtrudeGeometry(new THREE.Shape(pts), { depth, bevelThickness: bv, bevelSize: bv * .7, bevelSegments: seg > 20 ? 3 : 1, curveSegments: 4 }).translate(0, 0, -depth / 2);
+    b.add(ex(c.getPoints(seg > 20 ? 48 : 24).map(p => new THREE.Vector2(p.x, p.y)), .2, .06), color, 0, 0, 0, -Math.PI / 2);
+    for (let i = 0; i < 5; i++) b.box(.1, .15, .13, trim, 0, .84 - i * .125, -.13 - Math.sin((i + .6) / 5 * 2.2) * .13, 0, .03, .5 - i * .16); for (const s of [-1, 1]) b.sph(.04, color === '#f4e3c1' ? '#1c1230' : trim, s * .163, .7, .15, [.6, 1.1, 1], 1.4);
+  }
+  const g = b.done(); cache.set(key, g); return g;
+}
+/** Ink line around a piece, so it stands off any square: the same mesh, swollen and seen from behind. */
+export const INK = new THREE.MeshBasicMaterial({ color: '#1c1230', side: THREE.BackSide }); INK.onBeforeCompile = s => { s.vertexShader = s.vertexShader.replace('#include <begin_vertex>', 'vec3 transformed = position + normalize(normal) * .022;'); };
 const v2 = a => { const o = []; for (let i = 0; i < a.length; i += 2) o.push(new THREE.Vector2(a[i], a[i + 1])); return o; };
 const FACE = { 1: [.485, .128, .85], 3: [.62, .176, 1], 4: [.42, .2, 1.15], 5: [.72, .175, 1], 6: [.76, .182, 1] };
 const cache = new Map();

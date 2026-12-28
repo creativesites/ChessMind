@@ -57,8 +57,8 @@ export const DRILLS = [
 export const OPERA = 'e4 e5 Nf3 d6 d4 Bg4 dxe5 Bxf3 Qxf3 dxe5 Bc4 Nf6 Qb3 Qe7 Nc3 c6 Bg5 b5 Nxb5 cxb5 Bxb5+ Nbd7 O-O-O Rd8 Rxd7 Rxd7 Rd1 Qe6 Bxd7+ Nxd7 Qb8+ Nxb8 Rd8#'.split(' ');
 
 export const THEMES = {
-  Forest: { l: '#e6c793', d: '#3c8f62', frame: '#3b2a63' }, Walnut: { l: '#e8bd7e', d: '#94512b', frame: '#5a2f22' },
-  Lagoon: { l: '#b5dbe3', d: '#2b86ad', frame: '#234a80' }, Candy: { l: '#f2c3d2', d: '#d9567f', frame: '#6a2a6b' },
+  Forest: { l: '#e6c793', d: '#3c8f62', l2: '#efe8cc', d2: '#74a063', frame: '#3b2a63' }, Walnut: { l: '#e8bd7e', d: '#94512b', l2: '#f0d9b5', d2: '#b58863', frame: '#5a2f22' },
+  Lagoon: { l: '#b5dbe3', d: '#2b86ad', l2: '#e3edf0', d2: '#7da7c0', frame: '#234a80' }, Candy: { l: '#f2c3d2', d: '#d9567f', l2: '#fbe9ef', d2: '#de93ac', frame: '#6a2a6b' },
 };
 export const HATS = [{ id: 'none', name: 'Bare head', cost: 0 }, { id: 'cap', name: 'Party hat', cost: 10 }, { id: 'horse', name: 'Knight ears', cost: 25 }, { id: 'wizard', name: 'Wizard hat', cost: 40 }, { id: 'crown', name: 'Tiny crown', cost: 60 }];
 export const SCARVES = ['#ff5a4d', '#ffc233', '#1fd6a0', '#4a8dff', '#b06bff', '#ff7fb5'];

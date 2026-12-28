@@ -35,12 +35,13 @@
   <div id="pads"><button id="ride" class="round" aria-label="Ride the knight"><svg viewBox="0 0 24 24"><path d="M7 21h11c0-5-1-7-3-9l3-1 1-3-6-4-1-2-1 2c-4 1-6 5-6 9 0 3 2 5 2 8z"/></svg></button><button id="jump" class="round big" aria-label="Jump"><svg viewBox="0 0 24 24"><path d="M12 4v16M5 11l7-7 7 7"/></svg></button></div>
 </div>
 
-<div id="lane" hidden><div><b id="lM"></b><em id="lV"></em></div><p id="lT"></p><nav><button id="lP" class="round" aria-label="Previous move"><svg viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7"/></svg></button><span id="lN"></span><button id="lX" class="round" aria-label="Next move"><svg viewBox="0 0 24 24"><path d="M9 5l7 7-7 7"/></svg></button></nav></div>
+<div id="lane" hidden><div id="lB"></div><div class="lh"><b id="lM"></b><em id="lV"></em></div><p id="lT"></p><nav><button id="lP" class="round" aria-label="Previous move"><svg viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7"/></svg></button><span id="lN"></span><button id="lX" class="round" aria-label="Next move"><svg viewBox="0 0 24 24"><path d="M9 5l7 7-7 7"/></svg></button></nav></div>
 
 <div id="match" hidden>
-  <header><button id="mQ" class="round" aria-label="Leave the match"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg></button><div class="chip" id="mO"><b></b><span></span></div><div class="chip" id="mC" hidden></div></header>
+  <header><button id="mQ" class="round" aria-label="Leave the match"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg></button><div class="chip" id="mO"><b></b><span></span></div><div class="chip" id="mC" hidden></div><button id="mV" class="chip"></button></header>
+  <div id="flat"><div id="sO" class="strip"><b></b><small></small><span></span><time hidden></time></div><div id="fB"></div><div id="sM" class="strip"><b></b><small></small><span></span><time hidden></time></div></div>
   <div id="log"></div>
-  <footer><div id="tools"><button id="tH">Hint</button><button id="tB">Take back</button><button id="tV">Top view</button></div></footer>
+  <footer><div id="tools"><button id="tH">Hint</button><button id="tB">Take back</button></div></footer>
 </div>
 
 <div id="coach" hidden role="status"><i></i><div><p></p><nav></nav></div></div>
