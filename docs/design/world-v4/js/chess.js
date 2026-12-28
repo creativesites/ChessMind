@@ -22,6 +22,12 @@
   };
   for (const k in T) T[k] = T[k].split(',').map(Number);
 
+  // Zobrist keys, two 32-bit halves: one finds the slot in the hash table, the other proves it's the same position.
+  let seed = 20240711; const r32 = () => { seed = Math.imul(seed ^ seed >>> 15, 0x2c1b3c6d) + 0x9e3779b9 | 0; let x = seed; x = Math.imul(x ^ x >>> 12, 0x297a2d39); return x ^ x >>> 15; };
+  const fill = n => Int32Array.from({ length: n }, r32), Z1 = fill(13 * 128), Z2 = fill(13 * 128), E1 = fill(256), E2 = fill(256), T1 = r32(), T2 = r32();
+
+  const WP = new Int8Array(8), BP = new Int8Array(8), WR = new Int8Array(8), BR = new Int8Array(8), PASS = [0, 5, 10, 22, 42, 75, 130, 0], DANGER = [0, 0, 8, 22, 42, 66, 95, 128, 165, 200], near = (a, b) => Math.max(Math.abs((a & 7) - (b & 7)), Math.abs((a >> 4) - (b >> 4)));
+
   class Game {
     constructor(fen = START) { this.load(fen); }
     load(fen) {
@@ -40,9 +46,12 @@
       this.cast = ['K', 'Q', 'k', 'q'].reduce((a, c, i) => a | ((cast || '-').includes(c) ? 1 << i : 0), 0);
       this.ep = ep && ep !== '-' ? sq(ep) : -1;
       this.half = +half || 0;
+      this.h1 = this.h2 = 0; this.b.forEach((p, s) => { if (p) this.flip(p, s); }); this.meta(); if (this.turn < 0) { this.h1 ^= T1; this.h2 ^= T2; }
       this.keys = [this.key()];
       return this;
     }
+    flip(p, s) { const i = (p + 6) * 128 + s; this.h1 ^= Z1[i]; this.h2 ^= Z2[i]; }
+    meta() { this.h1 ^= E1[this.cast] ^ E1[17 + this.ep]; this.h2 ^= E2[this.cast] ^ E2[17 + this.ep]; }
     key() { return this.b.join('') + this.turn + '/' + this.cast + '/' + this.ep; }
     fen() {
       const rows = [];
@@ -116,26 +125,27 @@
     /** Returns false if it leaves the mover's king in check; call undo() either way. */
     make(m) {
       const b = this.b, us = this.turn, p = b[m.from];
-      this.stack.push([m, p, this.cast, this.ep, this.half]);
-      b[m.to] = m.promo ? us * m.promo : p; b[m.from] = 0;
+      this.stack.push([m, p, this.cast, this.ep, this.half, this.h1, this.h2]); this.meta();
+      if (m.cap) this.flip(m.cap, m.flag === 'e' ? m.to - 16 * us : m.to); this.flip(p, m.from);
+      b[m.to] = m.promo ? us * m.promo : p; b[m.from] = 0; this.flip(b[m.to], m.to);
       if (m.flag === 'e') b[m.to - 16 * us] = 0;
-      if (m.flag === 'k') { b[m.to - 1] = b[m.to + 1]; b[m.to + 1] = 0; }
-      if (m.flag === 'q') { b[m.to + 1] = b[m.to - 2]; b[m.to - 2] = 0; }
+      if (m.flag === 'k') { b[m.to - 1] = b[m.to + 1]; b[m.to + 1] = 0; this.flip(us * R, m.to + 1); this.flip(us * R, m.to - 1); }
+      if (m.flag === 'q') { b[m.to + 1] = b[m.to - 2]; b[m.to - 2] = 0; this.flip(us * R, m.to - 2); this.flip(us * R, m.to + 1); }
       if (p === us * K) { this.kings[us] = m.to; this.cast &= us > 0 ? 12 : 3; }
       for (const s of [m.from, m.to]) { if (s === 0) this.cast &= ~2; if (s === 7) this.cast &= ~1; if (s === 112) this.cast &= ~8; if (s === 119) this.cast &= ~4; }
       this.ep = m.flag === 'd' ? m.from + 16 * us : -1;
       this.half = m.cap || p === us * P ? 0 : this.half + 1;
-      this.turn = -us;
+      this.turn = -us; this.meta(); this.h1 ^= T1; this.h2 ^= T2;
       return !this.inCheck(us);
     }
     undo() {
-      const [m, p, cast, ep, half] = this.stack.pop(), b = this.b, us = -this.turn;
+      const [m, p, cast, ep, half, h1, h2] = this.stack.pop(), b = this.b, us = -this.turn;
       this.turn = us; b[m.from] = p; b[m.to] = m.flag === 'e' ? 0 : m.cap;
       if (m.flag === 'e') b[m.to - 16 * us] = m.cap;
       if (m.flag === 'k') { b[m.to + 1] = b[m.to - 1]; b[m.to - 1] = 0; }
       if (m.flag === 'q') { b[m.to - 2] = b[m.to + 1]; b[m.to + 1] = 0; }
       if (p === us * K) this.kings[us] = m.from;
-      this.cast = cast; this.ep = ep; this.half = half;
+      this.cast = cast; this.ep = ep; this.half = half; this.h1 = h1; this.h2 = h2;
     }
     /** Play for real: remembers the position for repetition. */
     play(m) { this.make(m); this.keys.push(this.key()); return this; }
@@ -177,63 +187,85 @@
       }
       return out;
     }
+    /** Has something besides pawns and the king. */
+    pieces(side) { for (let s = 0; s < 120; s++) { const p = this.b[s] * side; if (p > P && p < K) return true; } return false; }
     eval() {
-      let s = 0, mat = 0; const b = this.b;
+      let s = 0, mat = 0; const b = this.b; WP.fill(0); BP.fill(0); WR.fill(9); BR.fill(-1); let wb = 0, bb = 0, wa = 0, ba = 0; const wk = this.kings[1], bk = this.kings[-1];
+      for (let i = 16; i < 112; i++) { if (i & 0x88) { i += 7; continue; } const f = i & 7, r = i >> 4; if (b[i] === P) { WP[f]++; if (r < WR[f]) WR[f] = r; } else if (b[i] === -P) { BP[f]++; if (r > BR[f]) BR[f] = r; } }
       for (let i = 0; i < 128; i++) {
         if (i & 0x88) { i += 7; continue; }
         const p = b[i]; if (!p) continue;
         const a = Math.abs(p); if (a !== P && a !== K) mat += VAL[a];
         if (a === K) continue;
         const t = p > 0 ? (7 - (i >> 4)) * 8 + (i & 7) : (i >> 4) * 8 + (i & 7);
-        s += Math.sign(p) * (VAL[a] + T[a][t]);
+        s += Math.sign(p) * (VAL[a] + T[a][t]); const f = i & 7, r = i >> 4;
+        if (a === P) {
+          if (p > 0) { if (!(f && WP[f - 1]) && !(f < 7 && WP[f + 1])) s -= 12; if (BR[f] <= r && (!f || BR[f - 1] <= r) && (f > 6 || BR[f + 1] <= r)) s += PASS[r]; }
+          else { if (!(f && BP[f - 1]) && !(f < 7 && BP[f + 1])) s += 12; if (WR[f] >= r && (!f || WR[f - 1] >= r) && (f > 6 || WR[f + 1] >= r)) s -= PASS[7 - r]; }
+          continue;
+        }
+        if (a === N) { const e = p > 0 ? near(i, bk) : near(i, wk); if (e < 4) p > 0 ? wa += 1 : ba += 1; continue; }
+        let mob = 0, hit = 0; const k = p > 0 ? bk : wk, D = STEPS[a]; for (let j = 0; j < D.length; j++) for (let q = i + D[j]; !(q & 0x88); q += D[j]) { mob++; if (near(q, k) < 2) hit = 1; if (b[q]) break; }
+        if (a === B) { if (p > 0) wb++; else bb++; s += Math.sign(p) * 4 * (mob - 6); } else if (a === R) s += Math.sign(p) * 3 * (mob - 6); else s += Math.sign(p) * (mob - 12); if (hit) { const w = a === Q ? 3 : a === R ? 2 : 1; if (p > 0) wa += w; else ba += w; }
       }
+      if (wb > 1) s += 30; if (bb > 1) s -= 30; for (let f = 0; f < 8; f++) { if (WP[f] > 1) s -= 14 * (WP[f] - 1); if (BP[f] > 1) s += 14 * (BP[f] - 1); }
       const w = this.kings[1], k = this.kings[-1], mid = clamp((mat - 1500) / 4000, 0, 1);
+      // a king's cover: pawns in front of it, and how many pieces look at the squares around it
+      const cover = (k, side) => { let c = 0; for (let f = Math.max(0, (k & 7) - 1); f <= Math.min(7, (k & 7) + 1); f++) { const a = b[k - (k & 7) + f + 16 * side], z = b[k - (k & 7) + f + 32 * side]; c += a === side * P ? 0 : z === side * P ? 8 : (side > 0 ? WP[f] : BP[f]) ? 20 : 30; } return c; };
+      s += mid * (cover(bk, -1) - cover(wk, 1)) + mid * (DANGER[Math.min(wa, 9)] - DANGER[Math.min(ba, 9)]);
       s += mid * (T[K][(7 - (w >> 4)) * 8 + (w & 7)] - T[K][(k >> 4) * 8 + (k & 7)]);
       const edge = x => Math.abs((x & 7) - 3.5) + Math.abs((x >> 4) - 3.5);
       s += (1 - mid) * 6 * (edge(k) - edge(w));
       if (mid < .3 && Math.abs(s) > 300) s += Math.sign(s) * 4 * (14 - Math.abs((w & 7) - (k & 7)) - Math.abs((w >> 4) - (k >> 4)));
-      return s * this.turn;
+      return Math.round(s * this.turn + 8);
     }
   }
 
   // ---- search ----
-  let stop = 0, nodes = 0; const OUT = {};
-  const order = (g, ms, first) => {
-    for (const m of ms) m.o = (first && m.from === first.from && m.to === first.to ? 1e6 : 0) + (m.cap ? 1e4 + VAL[Math.abs(m.cap)] * 10 - VAL[Math.abs(g.b[m.from])] : 0) + (m.promo ? VAL[m.promo] : 0);
+  let stop = 0, nodes = 0; const OUT = {}, SIZE = 1 << 19, LOW = 1, HIGH = 2;
+  let tab = null; const hist = new Int32Array(128 * 128), kill = Array.from({ length: 40 }, () => [0, 0]), code = m => m.from << 7 | m.to | (m.promo || 0) << 14;
+  const table = () => tab ||= { key: new Int32Array(SIZE), s: new Int16Array(SIZE), m: new Int32Array(SIZE), d: new Int8Array(SIZE), f: new Uint8Array(SIZE) };
+  const order = (g, ms, first = 0, ply = 39) => {
+    const [k1, k2] = kill[ply]; for (const m of ms) { const c = code(m); m.o = c === first ? 1e9 : m.cap ? 1e7 + VAL[Math.abs(m.cap)] * 10 - VAL[Math.abs(g.b[m.from])] : m.promo ? 1e7 + VAL[m.promo] : c === k1 ? 9e6 : c === k2 ? 8e6 : hist[m.from << 7 | m.to]; }
     return ms.sort((a, b) => b.o - a.o);
   };
+  const tick = () => { if (!(++nodes & 511) && performance.now() > stop) throw OUT; };
   function quiet(g, a, b, d) {
-    if (!(++nodes & 1023) && performance.now() > stop) throw OUT;
-    const s = g.eval();
-    if (s >= b) return b; if (s > a) a = s; if (d > 6) return a;
+    tick(); const s = g.eval();
+    if (s >= b) return b; if (s > a) a = s; if (d > 7) return a;
     for (const m of order(g, g.pseudo(true))) {
+      if (s + VAL[Math.abs(m.cap)] + (m.promo ? 900 : 0) + 180 < a) continue;
       const ok = g.make(m); let v; try { v = ok ? -quiet(g, -b, -a, d + 1) : -1e9; } finally { g.undo(); }
       if (v >= b) return b; if (v > a) a = v;
     }
     return a;
   }
-  function ab(g, d, a, b, ply) {
-    if (!(++nodes & 1023) && performance.now() > stop) throw OUT;
-    if (g.half >= 100) return 0;
-    const chk = g.inCheck();
-    if (d <= 0 && !chk) return quiet(g, a, b, 0);
-    if (ply > 14) return g.eval();
-    let any = false;
-    for (const m of order(g, g.pseudo())) {
-      const ok = g.make(m); let v = 0; try { if (ok) v = -ab(g, d - 1, -b, -a, ply + 1); } finally { g.undo(); }
-      if (!ok) continue; any = true;
-      if (v >= b) return b; if (v > a) a = v;
+  /** Alpha-beta with a hash table, null move, killers and late move reductions. Mate scores aren't stored: they depend on the ply. */
+  function ab(g, d, a, b, ply, nul) {
+    tick(); if (g.half >= 100) return 0;
+    const chk = g.inCheck(); if (chk) d++; if (d <= 0) return quiet(g, a, b, 0); if (ply > 30) return g.eval();
+    const t = table(), i = g.h1 & SIZE - 1, a0 = a, hit = t.key[i] === g.h2 && t.f[i]; let first = 0;
+    if (hit) { first = t.m[i]; if (t.d[i] >= d && b - a === 1) { const s = t.s[i], f = t.f[i] & 3; if (!f || (f === LOW && s >= b) || (f === HIGH && s <= a)) return s; } }
+    if (!chk && !nul && d > 2 && b - a === 1 && Math.abs(b) < 20000 && g.eval() >= b && g.pieces(g.turn)) { const e = g.ep; g.meta(); g.ep = -1; g.turn = -g.turn; g.meta(); g.h1 ^= T1; g.h2 ^= T2; let v; try { v = -ab(g, d - 3, -b, 1 - b, ply + 1, true); } finally { g.meta(); g.ep = e; g.turn = -g.turn; g.meta(); g.h1 ^= T1; g.h2 ^= T2; } if (v >= b) return b; }
+    let n = 0, best = 0;
+    for (const m of order(g, g.pseudo(), first, ply)) {
+      const ok = g.make(m); let v = 0;
+      try { if (ok) { n++; const still = !m.cap && !m.promo && !chk, less = still && n > 4 && d > 2 && !g.inCheck() ? 1 + (n > 14) : 0; if (n === 1) v = -ab(g, d - 1, -b, -a, ply + 1); else { v = -ab(g, d - 1 - less, -a - 1, -a, ply + 1); if (v > a && less) v = -ab(g, d - 1, -a - 1, -a, ply + 1); if (v > a && v < b) v = -ab(g, d - 1, -b, -a, ply + 1); } } } finally { g.undo(); }
+      if (!ok) continue;
+      if (v > a) { a = v; best = code(m); if (v >= b) { if (!m.cap) { const k = kill[ply]; if (k[0] !== best) { k[1] = k[0]; k[0] = best; } hist[m.from << 7 | m.to] += d * d; } a = b; break; } }
     }
-    return any ? a : chk ? -30000 + ply : 0;
+    if (!n) return chk ? -30000 + ply : 0;
+    if (Math.abs(a) < 20000) { t.key[i] = g.h2; t.s[i] = a; t.m[i] = best || first; t.d[i] = d; t.f[i] = 4 | (a >= b ? LOW : a > a0 ? 0 : HIGH); }
+    return a;
   }
   /** Scores for every legal move, best first, by iterative deepening. `wide` keeps true scores this far below the best. */
-  function rank(g, ms = 300, maxDepth = 5, wide = 0) {
+  function rank(g, ms = 300, maxDepth = 12, wide = 0) {
     let list = g.moves().map(m => ({ m, s: 0 })); if (!list.length) return [];
-    stop = performance.now() + ms; nodes = 0;
+    stop = performance.now() + ms; nodes = 0; for (let i = 0; i < hist.length; i++) hist[i] >>= 3;
     try {
       for (let d = 1; d <= maxDepth; d++) {
         const next = []; let a = -1e6;
-        for (const { m } of list) { g.make(m); let v; try { v = -ab(g, d - 1, -1e6, -(a - wide), 1); } finally { g.undo(); } next.push({ m, s: v }); if (v > a) a = v; }
+        for (const { m } of list) { g.make(m); let v; const lo = Math.max(-1e6, a - wide); try { v = next.length ? -ab(g, d - 1, -lo - 1, -lo, 1) : -ab(g, d - 1, -1e6, 1e6, 1); if (next.length && v > lo) v = -ab(g, d - 1, -1e6, -lo, 1); } finally { g.undo(); } next.push({ m, s: v }); if (v > a) a = v; }
         list = next.sort((x, y) => y.s - x.s);
         if (Math.abs(list[0].s) > 29000) break;
       }
@@ -261,12 +293,34 @@
   }
   /** What the coach needs to know about a move: what it costs, the reply that hurts, and what was better. */
   function judge(g, mv, ms = 500) {
-    const list = rank(g, ms * .6, 4, 0), best = list[0];
+    const list = rank(g, ms * .6, 12, 0), best = list[0];
     if (!best) return null;
     if (same(best.m, mv)) return { loss: 0, best: lite(best.m), score: best.s };
     const m = g.moves().find(x => same(x, mv));
-    g.make(m); const r = rank(g, ms * .4, 3, 0); const score = r.length ? -r[0].s : g.inCheck() ? 30000 : 0; g.undo();
+    g.make(m); const r = rank(g, ms * .4, 12, 0); const score = r.length ? -r[0].s : g.inCheck() ? 30000 : 0; g.undo();
     return { loss: Math.max(0, best.s - score), best: lite(best.m), reply: lite(r[0]?.m), score, mate: score < -29000 };
+  }
+  /** The line the search expects, starting with `first`: found move by move, so the coach can follow what gets taken. */
+  function pv(g, first, plies = 6, ms = 40) {
+    const out = [lite(first)]; let n = 0; g.make(first); n++;
+    try { while (n < plies) { const r = rank(g, ms, 9, 0)[0]; if (!r) break; out.push(lite(r.m)); g.make(r.m); n++; } } finally { while (n--) g.undo(); }
+    return out;
+  }
+  /** The best few moves with their lines; moves more than `wide` behind the best are left out. */
+  function lines(g, { ms = 300, n = 3, wide = 40, step = 18 }) { const l = rank(g, ms, 12, wide); return l.filter((x, i) => !i || x.s > l[0].s - wide).slice(0, n).map(x => ({ m: lite(x.m), s: x.s, pv: pv(g, x.m, 7, step) })); }
+  /** Everything the coach needs to explain a move: the best line, the reply's line and what the move cost. */
+  function look(g, mv, ms = 400) {
+    const m = g.moves().find(x => same(x, mv)), list = rank(g, ms * .45, 12, 0), best = list[0]; if (!m || !best) return null;
+    const top = { m: lite(best.m), s: best.s, pv: pv(g, best.m, 7, ms * .05) }; g.make(m); let r, s;
+    try { r = rank(g, ms * .35, 12, 0)[0]; s = r ? -r.s : g.inCheck() ? 30000 : 0; if (r) r = { m: lite(r.m), s: r.s, pv: pv(g, r.m, 6, ms * .05) }; } finally { g.undo(); }
+    const is = same(best.m, m); return { best: top, reply: r || null, is, score: s, loss: is ? 0 : Math.max(0, Math.min(1500, best.s) - Math.min(1500, s)) };
+  }
+  /** A whole game for the review: White's score before every move, and a second, longer look at each move that seems to slip. */
+  function walk(sans, fen) {
+    const g = new Game(fen), ms = Math.min(70, 5000 / sans.length), s = [], bad = {}; let was = 0; const cap = v => clamp(v, -1500, 1500);
+    const now = () => { const st = g.status(); return st === 'mate' ? -g.turn * 1500 : st ? 0 : cap(rank(g, ms, 9, 0)[0].s * g.turn); };
+    was = now(); for (let i = 0; i < sans.length; i++) { const m = g.find(sans[i]); if (!m) break; const us = g.turn; g.play(m); const v = now(); if ((was - v) * us > 70 && was * us > -900) { g.back(); const l = look(g, m, 360); g.play(m); if (l) bad[i] = l; } s.push(v); was = v; }
+    return { s, bad };
   }
   /** White's view of the score after every move of a game. */
   function scores(sans, fen, ms = 70) {
@@ -280,7 +334,7 @@
   }
 
   self.Chess = { Game, START, VAL, sq, name, same, rank, pick, judge, scores, P, N, B, R, Q, K };
-  const run = { pick: d => lite(pick(new Game(d.fen), d)), judge: d => judge(new Game(d.fen), d.move, d.ms), scores: d => scores(d.sans, d.fen), rank: d => rank(new Game(d.fen), d.ms || 300, 4, 200).map(x => ({ m: lite(x.m), s: x.s })) };
+  const run = { pick: d => lite(pick(new Game(d.fen), d)), judge: d => judge(new Game(d.fen), d.move, d.ms), scores: d => scores(d.sans, d.fen), lines: d => lines(new Game(d.fen), d), look: d => look(new Game(d.fen), d.move, d.ms), walk: d => walk(d.sans, d.fen), rank: d => rank(new Game(d.fen), d.ms || 300, 12, 200).map(x => ({ m: lite(x.m), s: x.s })) };
   self.Chess.run = run;
   if (typeof WorkerGlobalScope !== 'undefined' && self instanceof WorkerGlobalScope) self.onmessage = e => { let r = null; try { r = run[e.data.op](e.data); } catch (x) { r = null; } self.postMessage({ id: e.data.id, r }); };
 })();

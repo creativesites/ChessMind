@@ -20,7 +20,7 @@ export class Flat {
   square(ev) { const r = this.e.getBoundingClientRect(), x = Math.floor((ev.clientX - r.left) / r.width * 8), y = Math.floor((ev.clientY - r.top) / r.height * 8); if (x < 0 || y < 0 || x > 7 || y > 7) return null; return this.side > 0 ? (7 - y) * 16 + x : y * 16 + 7 - x; }
   man(p, s) { const e = el('pc', this.pcs); e.p = p; el('im', e).style.backgroundImage = img(p); this.put(e, s); this.men.set(s, e); return e; }
   set(g, side = this.side, drop) {
-    this.side = side; this.pcs.replaceChildren(); this.men.clear(); this.mark([]); this.showMoves([]); this.showBeams([]); this.promoOff(); this.held = null; this.dragging = null;
+    this.side = side; this.pcs.replaceChildren(); this.men.clear(); this.mark([]); this.showMoves([]); this.showBeams([]); this.promoOff(); this.badge(); this.held = null; this.dragging = null;
     this.co.innerHTML = [0, 1, 2, 3, 4, 5, 6, 7].map(i => `<i class="${i % 2 ? 'cl' : 'cd'}" style="left:${i * 12.5}%;bottom:0">${'abcdefgh'[side > 0 ? i : 7 - i]}</i><i class="${i % 2 ? 'cd' : 'cl'} cr" style="right:0;top:${i * 12.5}%">${side > 0 ? 8 - i : i + 1}</i>`).join('');
     g.b.forEach((p, s) => { if (s & 0x88 || !p) return; const e = this.man(p, s); if (drop) { const [x, y] = this.xy(s); e.firstChild.style.cssText += `;animation:pcin .42s cubic-bezier(.2,1.3,.4,1) ${(x + (y > 3 ? 7 - y : y) * 2) * 22}ms backwards`; } });
   }
@@ -35,6 +35,8 @@ export class Flat {
   lift(from, to) { const e = this.men.get(from); if (!e) return; this.held = e; e.at = to; e.classList.add('held'); this.put(e, to); }
   drop() { const e = this.held; if (!e) return; this.lower(e); e.at = null; for (const [s, x] of this.men) if (x === e) this.put(e, s); }
   mark(map) { this.hl.replaceChildren(); for (const [s, c] of map) { const e = el('sq', this.hl); this.put(e, s); e.style.background = c === '#ff5a4d' ? 'radial-gradient(#ff2a1a 15%,#ff5a4dcc 45%,#ff5a4d00 78%)' : c; if (c !== '#ff5a4d') e.style.opacity = .62; } if (this.cur !== null) this.cursor(this.cur); }
+  /** A small verdict in the corner of a square: top, ok, slip or bad. */
+  badge(s, kind) { this.bdg?.remove(); this.bdg = null; if (s === undefined) return; const [x, y] = this.xy(s); this.bdg = el('sq bg ' + kind, this.e); this.put(this.bdg, s); this.bdg.innerHTML = `<i style="${x > 6 ? 'right:-4%' : 'right:-16%'};top:${y ? '-16%' : '-4%'}">${{ top: '★', ok: '✓', slip: '?!', bad: '?' }[kind]}</i>`; }
   select(s) { for (const e of this.men.values()) e.classList.remove('sel'); this.pick?.remove(); this.pick = null; if (s === null) return; this.men.get(s)?.classList.add('sel'); this.pick = el('sq pk', this.dots.parentNode); this.e.insertBefore(this.pick, this.co); this.put(this.pick, s); }
   showMoves(ms) { this.dots.replaceChildren(); for (const s of new Set(ms.map(m => m.to))) this.put(el('sq dt' + (ms.some(m => m.to === s && m.cap) ? ' cp' : ''), this.dots), s); }
   showBeams(list) {
