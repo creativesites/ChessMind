@@ -27,6 +27,7 @@ import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.systemBars
 import androidx.compose.foundation.layout.union
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -113,6 +114,7 @@ fun WorldScreen(active: Boolean, onExit: (WorldExit) -> Unit, onUnavailable: () 
     var attempt by rememberSaveable { mutableIntStateOf(0) }
     var ready by remember(attempt) { mutableStateOf(false) }
     var late by remember(attempt) { mutableStateOf(false) }
+    var failed by remember(attempt) { mutableStateOf(false) }
     val exit by rememberUpdatedState(onExit)
 
     if (active) Immersive()
@@ -121,7 +123,7 @@ fun WorldScreen(active: Boolean, onExit: (WorldExit) -> Unit, onUnavailable: () 
     }
     Box(Modifier.fillMaxSize().background(SKY)) {
         key(attempt) {
-            val host = rememberHost(viewModel.api, onReady = { ready = true }, onExit = { exit(it) }, onCrash = {
+            val host = rememberHost(viewModel.api, onReady = { ready = true }, onFailed = { late = true; failed = true }, onExit = { exit(it) }, onCrash = {
                 if (attempt < MAX_RESTARTS) attempt++ else onUnavailable()
             })
             val density = LocalDensity.current
@@ -139,8 +141,12 @@ fun WorldScreen(active: Boolean, onExit: (WorldExit) -> Unit, onUnavailable: () 
             BackHandler(enabled = active) { host.back { activity?.moveTaskToBack(true) } }
         }
         if (late && !ready) {
-            Column(Modifier.align(Alignment.BottomCenter).padding(32.dp).background(CmColors.Ink).padding(20.dp), verticalArrangement = Arrangement.spacedBy(4.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-                Text("The island is taking a long time to load. It may be too much for this phone, or Android System WebView may need an update.", color = CmColors.Text)
+            Column(Modifier.align(Alignment.BottomCenter).padding(24.dp).background(CmColors.Ink, RoundedCornerShape(24.dp)).padding(20.dp), verticalArrangement = Arrangement.spacedBy(4.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                Text(
+                    if (failed) "The island couldn't start on this phone. It needs 3D graphics in Android System WebView; an update from the Play Store may help."
+                    else "The island is taking a long time to load. It may be too much for this phone, or Android System WebView may need an update.",
+                    color = CmColors.Text,
+                )
                 TextButton(onClick = { attempt++ }) { Text("Try again", color = CmColors.Gold) }
                 TextButton(onClick = onUnavailable) { Text("Use the classic screens", color = CmColors.Gold) }
             }
@@ -165,12 +171,13 @@ private fun Immersive() {
 }
 
 @Composable
-private fun rememberHost(api: WorldApi, onReady: () -> Unit, onExit: (WorldExit) -> Unit, onCrash: () -> Unit): WorldHost {
+private fun rememberHost(api: WorldApi, onReady: () -> Unit, onFailed: () -> Unit, onExit: (WorldExit) -> Unit, onCrash: () -> Unit): WorldHost {
     val context = LocalActivity.current as Context
     val ready by rememberUpdatedState(onReady)
+    val failed by rememberUpdatedState(onFailed)
     val exit by rememberUpdatedState(onExit)
     val crash by rememberUpdatedState(onCrash)
-    val host = remember { WorldHost(context, api, { ready() }, { exit(it) }, { crash() }) }
+    val host = remember { WorldHost(context, api, { ready() }, { failed() }, { exit(it) }, { crash() }) }
     DisposableEffect(host) { onDispose { host.close() } }
     return host
 }
@@ -181,6 +188,7 @@ internal class WorldHost(
     context: Context,
     private val api: WorldApi,
     private val onReady: () -> Unit,
+    private val onFailed: () -> Unit,
     private val onExit: (WorldExit) -> Unit,
     private val onCrash: () -> Unit,
 ) {
@@ -241,6 +249,7 @@ internal class WorldHost(
         fun field(key: String) = m[key]?.jsonPrimitive?.content.orEmpty()
         when (field("op")) {
             "ready" -> onReady()
+            "failed" -> onFailed()
             "buzz" -> buzz(field("kind"))
             "go" -> when (field("to")) {
                 "settings" -> onExit(WorldExit.Settings)

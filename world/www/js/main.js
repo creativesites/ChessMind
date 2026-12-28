@@ -255,7 +255,7 @@ function warm() { const b = new Board(scene, 0, -30, 0), g = new Chess.Game(); b
 setMood(S.mood, true); refresh(); updateWorld(0); await paint(90); step(.016); sun.shadow.needsUpdate = true; shoot(); await paint(95); warm(); await paint(100); addEventListener('resize', () => { resize(); layout(); }); layout();
 if (coarse) document.body.classList.add('touch');
 $('#go').disabled = false; $('#goT').textContent = S.seen.hello ? 'Keep playing' : 'Play'; $('#go').onclick = () => { Sound.start(); Sound.set(S.sound); Sound.good(); playing = true; document.body.classList.remove('title'); document.body.classList.add('free'); cam.mode = 'follow'; canvas.focus(); player.v.y = 9; player.air = true; const hi = () => X.once('hello') && setTimeout(() => coach('There you are! I’m your coach. This whole island is a chessboard, and pawns only grow by crossing it. Come see my grove.', [], 9), 1400); if (app.on && !app.boot.onboarded) setTimeout(() => hello(hi), 900); else hi(); };
-app.send('ready', { quality: Q });
+app.up?.();
 if (app.on) {
   for (const [k, f] of Object.entries({ move: 'move', take: 'take', check: 'check', hold: 'hold', good: 'good', win: 'win', lose: 'lose', tap: 'tap' })) { const own = Sound[k]; Sound[k] = function (...a) { if (app.boot.haptics) app.send('buzz', { kind: f }); return own.apply(this, a); }; }
   ask.lost = () => toast('Stockfish can’t run on this phone, so a simpler engine is playing.');

@@ -2,6 +2,8 @@ package app.chessmind.chess.explain
 
 import app.chessmind.chess.Game
 import app.chessmind.chess.Move
+import app.chessmind.chess.Piece
+import app.chessmind.chess.PieceType
 import app.chessmind.chess.Position
 import app.chessmind.chess.San
 import app.chessmind.chess.Side
@@ -33,6 +35,24 @@ class ExplainTest {
         assertTrue("trades the bishop for the knight" in r, "$r")
         assertFalse(r.any { "wins" in it })
         assertEquals(0, Exchange.gain(p, San.parse(p, "Bxc6")))
+    }
+
+    @Test
+    fun `an exchange the line stops in is finished before anything is said`() {
+        // Rxd4 takes a pawn, Nxd4 takes the rook, and White takes the knight: a rook for a knight, not a rook for nothing.
+        val p = Position.fromFen("2r2rk1/4qppp/ppn5/4P3/P2pB2b/2P2PBP/2K1N2Q/3R3b w - - 14 30")
+        val r = Exchange.follow(p, listOf(Move.fromUci("d1d4"), Move.fromUci("c6d4")), Side.WHITE)
+        assertEquals(-1, r.net)
+        assertEquals(listOf(PieceType.PAWN, PieceType.KNIGHT), r.won.map { it.piece.type })
+        val loss = Reasons.bad(p, Move.fromUci("d1d4"), emptyList(), listOf(Candidate(Move.fromUci("c6d4"), UciScore.Cp(718), 1, listOf(Move.fromUci("c6d4")))), Voice(Side.WHITE)).map { it.text }
+        assertTrue(loss.any { it.startsWith("loses your rook on d4 for a knight") }, "$loss")
+    }
+
+    @Test
+    fun `when equal pieces cancel out, the first one is the one that counts`() {
+        fun taken(type: PieceType, side: Side, square: String, ply: Int) = Taken(Piece(side, type), Squares.parse(square), ply)
+        val r = LineResult(3, listOf(taken(PieceType.BISHOP, Side.BLACK, "e7", 0), taken(PieceType.BISHOP, Side.BLACK, "c8", 2)), listOf(taken(PieceType.BISHOP, Side.WHITE, "e7", 1)))
+        assertEquals("e7", Squares.name(r.wonNet.single().square))
     }
 
     @Test

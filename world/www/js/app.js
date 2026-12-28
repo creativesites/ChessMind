@@ -12,5 +12,7 @@ export const app = {
 if (port) {
   port.onmessage = e => { const m = JSON.parse(e.data); if (m.ev) return heard[m.ev]?.(m.d); const w = waiting.get(m.id); waiting.delete(m.id); if (w) m.e ? w.rej(new Error(m.e)) : w.res(m.r); };
   document.body.classList.add('app');
+  // If the page breaks before it's up (no WebGL, say), the app offers the classic screens straight away.
+  const broken = () => app.send('failed'); addEventListener('error', broken); addEventListener('unhandledrejection', broken); app.up = () => { removeEventListener('error', broken); removeEventListener('unhandledrejection', broken); app.send('ready'); };
   app.boot = await app.call('boot');
 }

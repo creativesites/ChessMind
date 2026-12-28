@@ -24,7 +24,8 @@ data class LineResult(
 
     private fun unmatched(these: List<Taken>, those: List<Taken>): List<Taken> {
         val left = those.map { it.piece.type.value }.toMutableList()
-        return these.filterNot { left.remove(it.piece.type.value) }
+        // From the end, so what stays is the piece the line won or lost first, not the one that evened it out.
+        return these.asReversed().filterNot { left.remove(it.piece.type.value) }.asReversed()
     }
 }
 
@@ -65,9 +66,16 @@ object Exchange {
             quiet = if (taken != null || m.promotion != null || p.isInCheck()) 0 else quiet + 1
             if (quiet >= patience) break
         }
-        val open = last?.let { bestCapture(p, it.to) } ?: 0
-        val unfinished = if (p.sideToMove == side) open else -open
-        return LineResult(won.sumOf { it.piece.type.value } - lost.sumOf { it.piece.type.value } + promoted + unfinished, won, lost)
+        // Finish the exchange, piece by piece, so [won] and [lost] name everything the total counts.
+        var ply = line.size
+        while (true) {
+            val m = last?.let { cheapestCapture(p, it.to) }?.takeIf { gain(p, it) > 0 } ?: break
+            val mine = p.sideToMove == side
+            (if (mine) won else lost) += Taken(p.capturedPiece(m)!!, m.to, ply++)
+            m.promotion?.let { promoted += (it.value - 1) * if (mine) 1 else -1 }
+            p = p.play(m)
+        }
+        return LineResult(won.sumOf { it.piece.type.value } - lost.sumOf { it.piece.type.value } + promoted, won, lost)
     }
 
     /** What the side to move nets by [capture], with both sides capturing on that square only while it pays. */

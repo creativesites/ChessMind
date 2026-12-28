@@ -68,7 +68,7 @@ To try the page against the real app code and a real Stockfish without a phone, 
 | `games`, `review` | Finished games; Stockfish's lines for each position of one |
 | `save`, `prefs`, `onboard` | The island's own state; shared settings; the first question |
 | `ai` | The AI coach, when the app has a route to one |
-| `ready`, `buzz`, `go` | Loaded; vibrate; open a classic screen |
+| `ready`, `failed`, `buzz`, `go` | Loaded; couldn't start; vibrate; open a classic screen |
 
 `js/engine.js` turns Stockfish's lines into the answers `chess.js` gives, so the coaching code is the same in both places. If Stockfish can't run, the page says so and uses its own search.
 
