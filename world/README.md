@@ -42,12 +42,9 @@ New here: a verdict and reason after every coached move, a word when the rival s
 
 **How far to trust the verdicts.** In the app they come from Stockfish. In a browser they come from a small JavaScript search. On 240 moves from bot games labelled by Stockfish 16 at depth 13, it flagged 74 of 120 real mistakes (24 of 28 blunders), praised 7 of them, and called 3 of 120 sound moves mistakes. The search was tuned while looking at this same set, so expect somewhat worse on new games.
 
-### Notes for the Android branch
+### Known gap in the app's coach
 
-Found while porting; by reading the code, not by running it there.
-
-- `LineResult.unmatched` cancels equal pieces from the start of the line. When two equal pieces are taken and one is given back, the coach names the later one ("wins the bishop on c8" for a move that takes on e7). Cancelling from the end names the right one.
-- `Reasons.bad` only says a move "misses" something when the best line wins material, so a missed mate gets no reason of its own.
+`Reasons.bad` only says a move "misses" something when the best line wins material, so a missed mate gets no reason of its own.
 
 ## Run
 
