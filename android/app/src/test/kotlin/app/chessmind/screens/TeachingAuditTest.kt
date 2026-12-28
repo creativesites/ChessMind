@@ -90,7 +90,13 @@ class TeachingAuditTest {
             p = p.play(m)
             // Only count when the last capture isn't taken straight back.
             val next = line.getOrNull(i + 1)
-            if (if (next != null) next.to != m.to else p.legalMoves().none { it.to == m.to }) seen += material(p, s) - start
+            if (next != null) {
+                if (next.to != m.to) seen += material(p, s) - start
+            } else {
+                // The line stops here, perhaps in the middle of an exchange: finish it with a retake that is final.
+                val retake = p.legalMoves().filter { it.to == m.to }.map(p::play).firstOrNull { q -> q.legalMoves().none { it.to == m.to } }
+                seen += material(retake ?: p, s) - start
+            }
         }
         return seen.min()..seen.max()
     }
