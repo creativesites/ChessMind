@@ -7,6 +7,7 @@ import app.chessmind.chess.San
 import app.chessmind.chess.Squares
 import app.chessmind.chess.coach.Hold
 import app.chessmind.chess.coach.HoldReason
+import app.chessmind.chess.explain.GameStory
 import app.chessmind.chess.explain.Reason
 import app.chessmind.model.CoachLevel
 
@@ -17,7 +18,7 @@ import app.chessmind.model.CoachLevel
 object AiFacts {
 
     /** Why a held move is a mistake (Show me / Direct / "That cost you"). */
-    fun held(position: Position, hold: Hold, level: CoachLevel, playedAnyway: Move? = null): ExplainRequest {
+    fun held(position: Position, hold: Hold, level: CoachLevel, playedAnyway: Move? = null, story: GameStory? = null): ExplainRequest {
         val me = CoachCopy.sideName(position.sideToMove)
         val opp = CoachCopy.sideName(position.sideToMove.opposite)
         val san = San.of(position, hold.move)
@@ -46,6 +47,7 @@ object AiFacts {
             }
             hold.why.forEach { add("$san ${it.text}.") }
             better?.let { add("A stronger move is $it.") }
+            story?.recall?.let { add("Earlier in the game: $it") }
             if (playedAnyway != null) add("The player played $san anyway, and $opp answered ${San.of(after, playedAnyway)}.")
         }
         return ExplainRequest(

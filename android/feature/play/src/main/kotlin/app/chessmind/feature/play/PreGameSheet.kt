@@ -1,6 +1,15 @@
 package app.chessmind.feature.play
 
 import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.selectableGroup
+import androidx.compose.ui.semantics.Role
+import app.chessmind.chess.Side
+import app.chessmind.chess.opening.Lessons
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -51,10 +60,13 @@ fun PreGameSheet(
     onBoardStyle: (BoardStyle) -> Unit,
     onStart: (MatchSetup) -> Unit,
     onDismiss: () -> Unit,
+    initialLesson: String? = null,
 ) {
     var coach by rememberSaveable { mutableStateOf(defaultCoachLevel) }
     var clock by rememberSaveable { mutableStateOf(TimeControl.CHOICES.indexOf(TimeControl.DEFAULT)) }
     var side by rememberSaveable { mutableStateOf(SideChoice.WHITE) }
+    var lessonId by rememberSaveable { mutableStateOf(initialLesson) }
+    val lesson = Lessons.byId(lessonId)
     var note by rememberSaveable { mutableStateOf<String?>(null) }
 
     ModalBottomSheet(
@@ -81,13 +93,22 @@ fun PreGameSheet(
                 })
                 Text("Coach on, takebacks allowed. Doesn’t change your rating.", style = CmType.Small)
             }
+            Field("Opening") {
+                OpeningPicker(lessonId) { lessonId = it }
+                Text(
+                    lesson?.let { "${it.blurb} You play ${if (it.side == Side.WHITE) "White" else "Black"}, and ${opponent.firstName} follows the opening. You can stop the lesson at any move." }
+                        ?: "Just play. If you head for an opening I can teach, I’ll offer once.",
+                    style = CmType.Small,
+                )
+            }
             Field("Coach") {
                 Segmented(CoachLevel.entries, coach, { it.label }, { coach = it }, coach = true)
             }
             Field("Clock") {
                 Segmented(TimeControl.CHOICES.indices.toList(), clock, { TimeControl.CHOICES[it].label }, { clock = it })
             }
-            Field("Play as") {
+            // A lesson decides the side.
+            if (lesson == null) Field("Play as") {
                 Segmented(SideChoice.entries, side, { it.label }, { side = it })
             }
             Field("Board") {
@@ -95,10 +116,36 @@ fun PreGameSheet(
             }
             note?.let { Text(it, style = CmType.Small.copy(color = CmColors.Gold)) }
             Spacer(Modifier.height(2.dp))
-            GoldButton("Start match", {
-                onStart(MatchSetup(opponent.id, MatchMode.COACHED, coach, TimeControl.CHOICES[clock], side))
+            GoldButton(if (lesson != null) "Start the lesson" else "Start match", {
+                onStart(MatchSetup(opponent.id, MatchMode.COACHED, coach, TimeControl.CHOICES[clock], side, lessonId))
             })
             Spacer(Modifier.height(12.dp))
+        }
+    }
+}
+
+/** Free play, or one of the openings the coach teaches. */
+@Composable
+private fun OpeningPicker(selected: String?, onSelect: (String?) -> Unit) {
+    val options = listOf<Pair<String?, String>>(null to "Free play") + Lessons.all.map { it.id to it.name }
+    Row(
+        Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).selectableGroup(),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        options.forEach { (id, name) ->
+            val on = id == selected
+            val shape = RoundedCornerShape(999.dp)
+            Text(
+                name,
+                style = CmType.Strong.copy(fontSize = 13.5.sp, color = if (on) CmColors.EmeraldText else CmColors.Muted),
+                modifier = Modifier
+                    .clip(shape)
+                    .background(if (on) CmColors.Emerald.copy(alpha = 0.14f) else CmColors.Glass)
+                    .border(1.dp, if (on) CmColors.Emerald.copy(alpha = 0.5f) else CmColors.Line, shape)
+                    .selectable(on, role = Role.RadioButton) { onSelect(id) }
+                    .heightIn(min = 48.dp)
+                    .padding(horizontal = 16.dp, vertical = 14.dp),
+            )
         }
     }
 }

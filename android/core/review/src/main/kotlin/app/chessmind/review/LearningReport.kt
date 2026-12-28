@@ -84,7 +84,7 @@ object LearningReports {
         Skill.TIME_USE -> "Spending too long early, then rushing the moves that mattered."
     }
 
-    private fun focus(skill: Skill?): String = when (skill) {
+    internal fun focus(skill: Skill?): String = when (skill) {
         null -> "Keep the same routine: before each move, look at your opponent's threats, then your forcing moves."
         Skill.TACTICS -> "Next game: before every quiet move, list your checks and captures first."
         Skill.PIECE_SAFETY -> "Next game: before you let go of a piece, count who attacks and who defends its new square."

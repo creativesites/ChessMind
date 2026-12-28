@@ -41,6 +41,11 @@ import app.chessmind.feature.match.CoachPanel
 import app.chessmind.feature.match.HeldMove
 import app.chessmind.feature.match.ThinkStep
 import app.chessmind.feature.match.ThinkThrough
+import app.chessmind.feature.match.LessonCopy
+import app.chessmind.feature.match.LessonHelp
+import app.chessmind.feature.match.LessonRun
+import app.chessmind.feature.match.PlanCopy
+import app.chessmind.feature.match.CoachOverlay
 import app.chessmind.feature.match.MatchContent
 import app.chessmind.feature.match.MatchOutcome
 import app.chessmind.feature.match.MatchPhase
@@ -50,7 +55,9 @@ import app.chessmind.data.GameRecord
 import app.chessmind.data.Termination
 import app.chessmind.chess.Game
 import app.chessmind.chess.GameResult
+import app.chessmind.chess.San
 import app.chessmind.chess.Side
+import app.chessmind.chess.Squares
 import app.chessmind.model.Opponents
 import app.chessmind.testing.FakeGameRepository
 import androidx.lifecycle.SavedStateHandle
@@ -195,6 +202,56 @@ class ScreenRenderTest {
         val m = app.chessmind.chess.San.parse(italian.position, "Nbd2")
         match("g4_hint_revealed", matchState().copy(coach = CoachPanel("Hint", "**Nbd2**. It improves your position."), hintFrom = m.from, hintMove = m, hintRevealed = true))
     }
+    // ---- Opening lessons and the game plan ----
+
+    private fun lesson(name: String, id: String, moves: String, help: LessonHelp = LessonHelp.QUESTION, change: (MatchUiState, LessonRun) -> MatchUiState = { s, _ -> s }) {
+        val l = app.chessmind.chess.opening.Lessons.byId(id)!!
+        val game = if (moves.isEmpty()) Game() else Game.fromSanMoves(moves.split(' '))
+        val run = LessonRun(l, emptySet(), help)
+        val step = l.step(game.position)
+        val base = matchState(game).copy(playerSide = l.side, orientation = l.side, clock = null, opening = run)
+        val asked = if (step == null) base else base.copy(coach = LessonCopy.question(run, game, step), overlay = LessonCopy.overlay(help, step))
+        match(name, change(asked, run))
+    }
+
+    @Test fun l1Offer() = match(
+        "l1_offer",
+        matchState(Game.fromSanMoves("e4 e5 Nf3 Nc6".split(' '))).copy(coach = LessonCopy.offer(app.chessmind.chess.opening.Lessons.byId("italian")!!, "Marco", 0)),
+    )
+    @Test fun l2Question() = lesson("l2_question", "italian", "e4 e5 Nf3 Nc6")
+    @Test fun l3Piece() = lesson("l3_piece", "italian", "e4 e5 Nf3 Nc6 Bc4 Nf6 d3 Bc5", LessonHelp.PIECE)
+    @Test fun l4Move() = lesson("l4_move", "caro-kann", "e4 c6 d4 d5 e5", LessonHelp.MOVE)
+    @Test fun l5Played() = lesson("l5_played", "italian", "e4 e5 Nf3 Nc6") { s, run ->
+        val step = run.lesson.step(s.game.position)!!
+        val next = s.game.play(step.move)
+        s.copy(game = next, sans = next.sanMoves(), thinking = true, coach = LessonCopy.played(run, step), overlay = CoachOverlay())
+    }
+    @Test fun l6Detour() = lesson("l6_detour", "italian", "e4 e5 Nf3 Nc6") { s, run ->
+        val p = s.game.position
+        val move = San.parse(p, "Bb5")
+        s.copy(opening = run.copy(tried = move), overlay = CoachOverlay(), coach = LessonCopy.detour(run, p, move, run.lesson.step(p)!!, null, true))
+    }
+    @Test fun l7Handover() = lesson("l7_handover", "italian", "e4 e5 Nf3 Nc6 Bc4 Bc5 c3 Nf6 d3 d6 O-O O-O Re1 h6 Nbd2 Ba7") { s, run ->
+        s.copy(opening = null, coach = LessonCopy.handover(run.lesson, 1), overlay = CoachOverlay())
+    }
+
+    private fun plan(name: String, shown: Boolean) {
+        val game = Game.fromSanMoves("e4 e5 Nf3 Nc6 d4 exd4 Nxd4 Nxd4 Qxd4 c5 Qd5 Nf6 Qd1 d6 Nc3 Be7 Bd3 O-O O-O Be6 Bf4 Qb6".split(' '))
+        val p = game.position
+        val story = app.chessmind.chess.explain.GameStory.of(game, Side.WHITE)
+        val plan = app.chessmind.chess.explain.Plan(
+            app.chessmind.chess.explain.PlanKind.WEAK_PAWN, "One of your opponent’s pawns can’t be defended by another pawn. Which one?",
+            "The pawn on d6 has no pawns beside it, so only pieces can defend it. Aim your rooks and pieces at it and tie your opponent down.",
+            listOf(Squares.parse("d6")), "Qf3", San.parse(p, "Qf3"),
+        )
+        match(name, matchState(game).copy(coach = PlanCopy.panel(plan, story, app.chessmind.chess.explain.Turn.OUT_OF_OPENING, shown), overlay = if (shown) PlanCopy.overlay(plan) else CoachOverlay()))
+    }
+    @Test fun p1PlanAsked() = plan("p1_plan_asked", shown = false)
+    @Test fun p2PlanShown() = plan("p2_plan_shown", shown = true)
+    @Test fun p4PreGameLesson() = render("p4_pregame_lesson") {
+        PlayScreen(onStartMatch = {}, initialOpponentId = "elena", openSetup = true, initialLesson = "italian", viewModel = PlayViewModel(prefs))
+    }
+
     @Test fun g0Versus() = match("g0_versus", matchState(Game(), MatchPhase.VERSUS))
     @Test fun g7GameOver() {
         val mate = Game.fromSanMoves("e4 e5 Bc4 Nc6 Qh5 Nf6 Qxf7#".split(" "))

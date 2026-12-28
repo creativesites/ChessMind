@@ -148,7 +148,26 @@ data class SavedPosition(
     val createdAt: Long,
     val attempts: Int = 0,
     val solvedAt: Long? = null,
-)
+    /** Solved this many times in a row. */
+    val streak: Int = 0,
+    /** When a solved position comes back; null once it's learned (or never solved). */
+    val dueAt: Long? = null,
+) {
+    /** Never solved, or solved long enough ago to be worth another look. */
+    fun isDue(now: Long): Boolean = solvedAt == null || dueAt != null && now >= dueAt
+
+    /** After an attempt: a solved position comes back after 1, 3, 7 and 21 days and is then learned; a failed one starts again. */
+    fun attempted(solved: Boolean, now: Long): SavedPosition = if (solved) {
+        copy(attempts = attempts + 1, solvedAt = now, streak = streak + 1, dueAt = REPEAT_DAYS.getOrNull(streak)?.let { now + it * DAY_MS })
+    } else {
+        copy(attempts = attempts + 1, solvedAt = null, streak = 0, dueAt = null)
+    }
+
+    companion object {
+        private val REPEAT_DAYS = listOf(1, 3, 7, 21)
+        private const val DAY_MS = 86_400_000L
+    }
+}
 
 interface DrillStore {
     val saved: Flow<List<SavedPosition>>

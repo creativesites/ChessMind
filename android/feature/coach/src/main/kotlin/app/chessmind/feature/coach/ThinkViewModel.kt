@@ -226,7 +226,7 @@ class ThinkViewModel @Inject constructor(
         }
         viewModelScope.launch {
             val solved = s.checks.any { it.ok }
-            val updated = drill.copy(attempts = drill.attempts + 1, solvedAt = if (solved) System.currentTimeMillis() else drill.solvedAt)
+            val updated = drill.attempted(solved, System.currentTimeMillis())
             if (drills.saved.first().any { it.id == drill.id }) drills.update(updated) else drills.save(updated)
         }
     }
@@ -258,9 +258,10 @@ class ThinkViewModel @Inject constructor(
 object ThinkQueue {
     const val SIZE = 4
 
-    fun build(skill: Skill?, saved: List<SavedPosition>, reviewed: List<app.chessmind.review.ReviewedGame>): List<SavedPosition> {
+    fun build(skill: Skill?, saved: List<SavedPosition>, reviewed: List<app.chessmind.review.ReviewedGame>, now: Long = System.currentTimeMillis()): List<SavedPosition> {
         val pool = if (skill == null) saved else saved.filter { it.skill == skill.name }
-        val open = pool.filter { it.solvedAt == null }
+        // Positions coming back come before new ones: that is when they stick.
+        val open = pool.filter { it.isDue(now) }.sortedBy { if (it.solvedAt != null) 0 else 1 }
         if (open.isNotEmpty()) return open.take(SIZE)
         val target = skill ?: if (reviewed.size >= Skills.MIN_GAMES) Skills.map(reviewed).focus?.skill else null
         val fromGames = target?.let { s ->

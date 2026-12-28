@@ -35,6 +35,8 @@ class MatchViewModelTest {
 
     private val engine = FakeEngineGateway()
     private val games = FakeGameRepository()
+    private val lessons = app.chessmind.testing.FakeLessonStore()
+    private val memory = app.chessmind.testing.FakeCoachMemory()
     private val prefs = FakeUserPreferencesRepository(UserPreferences(onboardingComplete = true, seedRating = 1180))
     private val auth = FakeAuthRepository()
     private val ai = app.chessmind.testing.FakeAiCoach()
@@ -47,7 +49,7 @@ class MatchViewModelTest {
             override fun newId() = "game-1"
         }
         val defaults = mapOf<String, Any?>("opponentId" to "marco", "baseMinutes" to 0, "incrementSeconds" to 0, "side" to "WHITE")
-        return MatchViewModel(SavedStateHandle(defaults + args), engine, games, prefs, auth, env, ai)
+        return MatchViewModel(SavedStateHandle(defaults + args), engine, games, prefs, auth, env, ai, lessons, memory)
     }
 
     private fun TestScope.startPlaying(vm: MatchViewModel) {
@@ -237,7 +239,7 @@ class MatchViewModelTest {
         engine.failure = EngineUnavailableException("no binary")
         val vm = vm()
         startPlaying(vm)
-        play(vm, "e4")
+        play(vm, "a4") // no opponent has an answer to this from memory
         runCurrent()
         assertNotNull(vm.state.value.engineProblem)
         assertEquals(false, vm.state.value.thinking)

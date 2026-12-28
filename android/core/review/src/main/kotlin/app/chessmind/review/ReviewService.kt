@@ -10,7 +10,9 @@ import app.chessmind.chess.review.Review
 import app.chessmind.common.ApplicationScope
 import app.chessmind.common.IoDispatcher
 import app.chessmind.data.GameRecord
+import app.chessmind.data.CoachMemory
 import app.chessmind.data.GameRepository
+import app.chessmind.data.LessonStore
 import app.chessmind.engine.EngineGateway
 import app.chessmind.engine.EngineUnavailableException
 import dagger.Module
@@ -208,9 +210,13 @@ internal object ReviewModule {
         FileDrillStore(File(context.filesDir, "drills/saved.json"), io)
 
     @Provides
-    fun learningData(service: ReviewService, drills: DrillStore): LearningData = LearningData {
+    fun coachMemory(service: ReviewService, games: GameRepository): CoachMemory = ReviewMemory(service, games)
+
+    @Provides
+    fun learningData(service: ReviewService, drills: DrillStore, lessons: LessonStore): LearningData = LearningData {
         service.clear()
         drills.clear()
+        lessons.clear()
     }
 }
 

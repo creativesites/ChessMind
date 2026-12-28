@@ -111,7 +111,7 @@ object CoachCopy {
     }
 
     /** After "Reconsider": a nudge toward a better plan, never the move itself. */
-    fun goodCall(position: Position, hold: Hold, plyCount: Int): CoachPanel {
+    fun goodCall(position: Position, hold: Hold, plyCount: Int, recall: String? = null): CoachPanel {
         val text = if (hold.reason is HoldReason.AllowsMate) {
             "Look for a move that keeps your king safe. Check every check first."
         } else {
@@ -122,8 +122,11 @@ object CoachCopy {
                 else -> "Your ${naturalJoin(home)} are still at home. Which one wants to join the game?"
             }
         }
-        return CoachPanel(kicker = "Good call", text = text)
+        return CoachPanel(kicker = "Good call", text = listOfNotNull(text, recall).joinToString(" "))
     }
+
+    /** A slip too soon after the last pause to stop the game for: a note in passing. */
+    fun passing(san: String, hold: Hold): String? = hold.why.firstOrNull()?.let { "Careful: $san ${it.text}." }
 
     /** The bot cashed in on a move the player played through (prototype "That cost you"). */
     fun thatCostYou(opponentName: String, before: Position, botMove: Move, risky: Hold, player: Side): CoachPanel? {
