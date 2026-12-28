@@ -74,10 +74,11 @@ fun CoachScreen(
     onSkill: (Skill) -> Unit = {},
     onProgress: () -> Unit = {},
     onThink: (Skill?) -> Unit = {},
+    onLesson: (String) -> Unit = {},
     viewModel: CoachViewModel = hiltViewModel(),
 ) {
     val s by viewModel.state.collectAsStateWithLifecycle()
-    CoachContent(s, onPlayCoached, onOpenSettings, onSkill, onProgress, onThink)
+    CoachContent(s, onPlayCoached, onOpenSettings, onSkill, onProgress, onThink, onLesson)
 }
 
 /** Coach tab (prototype `#coachtab`). Until 3 games are reviewed this is the prototype's empty state. */
@@ -89,6 +90,7 @@ fun CoachContent(
     onSkill: (Skill) -> Unit,
     onProgress: () -> Unit,
     onThink: (Skill?) -> Unit,
+    onLesson: (String) -> Unit = {},
 ) {
     SpotBackground(spot = CmColors.Emerald.copy(alpha = 0.10f)) {
         Column(
@@ -131,7 +133,30 @@ fun CoachContent(
                 }
                 ProgressCard(map.games, s.blunders, onProgress)
             }
+            Section("Learn an opening", "By playing it, with me beside you.") {
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    s.lessons.forEach { l -> LessonCard(l) { onLesson(l.id) } }
+                }
+            }
             Spacer(Modifier.height(110.dp)) // clear of the dock
+        }
+    }
+}
+
+@Composable
+private fun LessonCard(l: LessonUi, onClick: () -> Unit) {
+    GlassCard(
+        Modifier.fillMaxWidth().clip(RoundedCornerShape(22.dp)).clickable(role = Role.Button, onClickLabel = "Learn the ${l.name}", onClick = onClick),
+        radius = 22.dp,
+        padding = androidx.compose.foundation.layout.PaddingValues(14.dp),
+    ) {
+        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(l.name, style = CmType.Strong, modifier = Modifier.weight(1f))
+                Kk(if (l.white) "White" else "Black", CmColors.Dim)
+            }
+            Text(l.blurb, style = CmType.Small)
+            if (l.done > 0) Text("${l.done} of ${l.total} lines played through", style = CmType.Small.copy(color = CmColors.EmeraldText))
         }
     }
 }

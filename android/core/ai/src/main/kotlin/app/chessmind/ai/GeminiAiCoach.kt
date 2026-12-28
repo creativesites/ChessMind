@@ -1,6 +1,7 @@
 package app.chessmind.ai
 
 import app.chessmind.common.AppError
+import app.chessmind.chess.explain.AnswerValidator
 import app.chessmind.common.AppResult
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineDispatcher

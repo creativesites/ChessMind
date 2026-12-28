@@ -24,4 +24,6 @@ data class MatchSetup(
     val coachLevel: CoachLevel = CoachLevel.GUIDED,
     val timeControl: TimeControl = TimeControl.DEFAULT,
     val side: SideChoice = SideChoice.WHITE,
+    /** The opening lesson to play, by id; it decides the side. Null: just play. */
+    val lessonId: String? = null,
 )

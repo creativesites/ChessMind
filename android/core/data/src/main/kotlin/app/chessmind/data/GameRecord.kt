@@ -55,6 +55,8 @@ data class GameRecord(
     val thinkThroughs: Int = 0,
     /** Bot config version, so results can be tied to the strength that produced them (calibration, §7). */
     val botVersion: Int = 0,
+    /** The opening lesson still being played in this game ([app.chessmind.chess.opening.Lessons]), so it goes on after a break. */
+    val lesson: String? = null,
 ) {
     val isFinished: Boolean get() = result != null
     val side: Side get() = if (playerSide == "b") Side.BLACK else Side.WHITE

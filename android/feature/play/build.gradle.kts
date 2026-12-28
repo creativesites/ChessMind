@@ -6,4 +6,5 @@ android { namespace = "app.chessmind.feature.play" }
 
 dependencies {
     implementation(project(":core:datastore"))
+    implementation(libs.chessmind.chess)
 }

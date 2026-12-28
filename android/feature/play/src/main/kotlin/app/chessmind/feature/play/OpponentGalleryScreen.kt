@@ -73,6 +73,7 @@ fun PlayScreen(
     initialOpponentId: String? = null,
     startOnline: Boolean = false,
     openSetup: Boolean = false,
+    initialLesson: String? = null,
     viewModel: PlayViewModel = hiltViewModel(),
 ) {
     val coachLevel by viewModel.coachLevel.collectAsStateWithLifecycle()
@@ -130,6 +131,7 @@ fun PlayScreen(
         PreGameSheet(
             o, coachLevel, boardStyle, viewModel::setBoardStyle,
             onStart = { setupFor = null; onStartMatch(it) }, onDismiss = { setupFor = null },
+            initialLesson = initialLesson,
         )
     }
 }

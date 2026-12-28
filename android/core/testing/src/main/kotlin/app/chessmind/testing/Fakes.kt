@@ -158,3 +158,17 @@ class FakeAiCoach(override val available: Boolean = true) : app.chessmind.ai.AiC
             ?: app.chessmind.common.AppResult.Err(app.chessmind.common.AppError.Network)
     }
 }
+
+class FakeLessonStore(initial: Map<String, app.chessmind.data.LessonProgress> = emptyMap()) : app.chessmind.data.LessonStore {
+    override val progress = MutableStateFlow(initial)
+    override suspend fun update(lessonId: String, transform: (app.chessmind.data.LessonProgress) -> app.chessmind.data.LessonProgress) {
+        progress.value = progress.value + (lessonId to transform(progress.value[lessonId] ?: app.chessmind.data.LessonProgress()))
+    }
+    override suspend fun clear() { progress.value = emptyMap() }
+}
+
+class FakeCoachMemory(var focus: app.chessmind.data.GameFocus? = null) : app.chessmind.data.CoachMemory {
+    val findings = MutableStateFlow<Map<String, String>>(emptyMap())
+    override suspend fun focus() = focus
+    override fun finding(gameId: String) = findings.map { it[gameId] }
+}

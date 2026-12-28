@@ -110,5 +110,28 @@ class CoachTest {
         val saved = drills.list.value.single()
         assertEquals(1, saved.attempts)
         assertNotNull(saved.solvedAt)
+        assertEquals(1, saved.streak)
+    }
+
+    @Test
+    fun `solved positions come back after 1, 3, 7 and 21 days, and first`() {
+        val day = 86_400_000L
+        var p = SavedPosition("d1", "g1", 46, fen, "w", "tomasz", "g4g5", "b3c2", Skill.PIECE_SAFETY.name, 0)
+        var now = 0L
+        for (days in listOf(1, 3, 7, 21)) {
+            p = p.attempted(true, now)
+            assertFalse(p.isDue(now + days * day - 1))
+            now += days * day
+            assertTrue(p.isDue(now))
+        }
+        p = p.attempted(true, now)
+        assertFalse(p.isDue(now + 1000 * day)) // learned
+        val failed = p.attempted(false, now)
+        assertTrue(failed.isDue(now) && failed.streak == 0)
+
+        val fresh = p.copy(id = "new", solvedAt = null, dueAt = null, streak = 0)
+        val back = p.copy(id = "back", solvedAt = 0, dueAt = day, streak = 1)
+        val later = p.copy(id = "later", solvedAt = 0, dueAt = 9 * day, streak = 1)
+        assertEquals(listOf("back", "new"), ThinkQueue.build(null, listOf(fresh, back, later), emptyList(), now = 2 * day).map { it.id })
     }
 }

@@ -4,7 +4,11 @@ import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import app.chessmind.data.GameRecord
+import app.chessmind.chess.Side
+import app.chessmind.chess.opening.Lessons
 import app.chessmind.data.GameRepository
+import app.chessmind.data.LessonProgress
+import app.chessmind.data.LessonStore
 import app.chessmind.review.DrillStore
 import app.chessmind.review.ReviewService
 import app.chessmind.review.SavedPosition
@@ -29,6 +33,17 @@ data class SkillRoute(val skill: String)
 @Serializable
 data object ProgressRoute
 
+/** An opening on the Coach tab, with how much of it the player has been through. */
+data class LessonUi(val id: String, val name: String, val white: Boolean, val blurb: String, val done: Int, val total: Int) {
+    companion object {
+        private val totals by lazy { Lessons.all.associate { it.id to it.lines().size } }
+
+        fun of(progress: Map<String, LessonProgress>): List<LessonUi> = Lessons.all.map { l ->
+            LessonUi(l.id, l.name, l.side == Side.WHITE, l.blurb, progress[l.id]?.finished?.size ?: 0, totals.getValue(l.id))
+        }
+    }
+}
+
 data class CoachUiState(
     val loading: Boolean = true,
     /** Finished games long enough to review. */
@@ -39,10 +54,11 @@ data class CoachUiState(
     val drills: List<SavedPosition> = emptyList(),
     /** Blunders per game in groups of games, oldest first. */
     val blunders: List<Double> = emptyList(),
+    val lessons: List<LessonUi> = LessonUi.of(emptyMap()),
 ) {
     /** The coach speaks once it has [Skills.MIN_GAMES] reviewed games. */
     val ready: Boolean get() = map != null && reviewed >= Skills.MIN_GAMES
-    val openDrills: Int get() = drills.count { it.solvedAt == null }
+    val openDrills: Int get() = System.currentTimeMillis().let { now -> drills.count { it.isDue(now) } }
 }
 
 /** The Coach tab (prototype `#coachtab`): this week's focus, the skill map, what the coach noticed, progress. */
@@ -51,9 +67,10 @@ class CoachViewModel @Inject constructor(
     games: GameRepository,
     private val service: ReviewService,
     drills: DrillStore,
+    lessons: LessonStore,
 ) : ViewModel() {
 
-    val state: StateFlow<CoachUiState> = combine(games.games, service.reviewed, service.analysing, drills.saved) { all, reviewed, busy, saved ->
+    val state: StateFlow<CoachUiState> = combine(games.games, service.reviewed, service.analysing, drills.saved, lessons.progress) { all, reviewed, busy, saved, learned ->
         CoachUiState(
             loading = false,
             finished = all.count { it.isFinished && it.moves.size >= ReviewService.MIN_PLIES },
@@ -62,6 +79,7 @@ class CoachViewModel @Inject constructor(
             map = if (reviewed.size >= Skills.MIN_GAMES) Skills.map(reviewed) else null,
             drills = saved,
             blunders = app.chessmind.review.ProgressFacts.blundersPerGame(reviewed),
+            lessons = LessonUi.of(learned),
         )
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), CoachUiState())
 
@@ -148,8 +166,8 @@ object CoachTabCopy {
     }
 
     /** Positions to think through for [skill]: saved ones not yet solved, or else the skill's moments. */
-    fun drillCount(skill: Skill, saved: List<SavedPosition>, moments: List<SkillMoment>): Int {
-        val open = saved.count { it.skill == skill.name && it.solvedAt == null }
+    fun drillCount(skill: Skill, saved: List<SavedPosition>, moments: List<SkillMoment>, now: Long = System.currentTimeMillis()): Int {
+        val open = saved.count { it.skill == skill.name && it.isDue(now) }
         return if (open > 0) open else moments.size
     }
 
