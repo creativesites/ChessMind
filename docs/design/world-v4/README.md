@@ -35,7 +35,7 @@ Ported from the Android app's teaching work (`claude/nice-lovelace-wx2gst`, draf
 
 New here: a verdict and reason after every coached move, a word when the rival slips, and **Ask**, a question box about the position on the board. The AI coach only appears where the page can reach Claude (inside a claude.ai artifact). It gets chess facts and an allowed list of moves; an answer that names any other move is not shown. Without it, the built-in words do everything except typed questions.
 
-**How far to trust the verdicts.** This is a small JavaScript search, not Stockfish. On 240 moves from bot games labelled by Stockfish 16 at depth 13, it flagged 74 of 120 real mistakes (24 of 28 blunders), praised 7 of them, and called 3 of 120 sound moves mistakes. The app keeps Stockfish.
+**How far to trust the verdicts.** This is a small JavaScript search, not Stockfish. On 240 moves from bot games labelled by Stockfish 16 at depth 13, it flagged 74 of 120 real mistakes (24 of 28 blunders), praised 7 of them, and called 3 of 120 sound moves mistakes. The search was tuned while looking at this same set, so expect somewhat worse on new games. The app keeps Stockfish.
 
 ### Notes for the Android branch
 
