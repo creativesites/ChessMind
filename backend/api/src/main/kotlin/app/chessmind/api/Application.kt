@@ -1,5 +1,8 @@
 package app.chessmind.api
 
+import app.chessmind.api.ai.CoachGateway
+import app.chessmind.api.ai.VertexClient
+import app.chessmind.api.ai.coachRoutes
 import com.auth0.jwk.JwkProvider
 import io.ktor.http.HttpHeaders
 import io.ktor.serialization.kotlinx.json.json
@@ -28,7 +31,7 @@ import java.util.UUID
 fun main() {
     val config = Config.fromEnv()
     embeddedServer(CIO, port = config.port, host = "0.0.0.0") {
-        module(config, firebaseJwks(), appCheckJwks(), InMemoryIdempotencyStore())
+        module(config, firebaseJwks(), appCheckJwks(), InMemoryIdempotencyStore(), config.ai?.let { CoachGateway(VertexClient(it), it) })
     }.start(wait = true)
 }
 
@@ -47,6 +50,7 @@ fun Application.module(
     firebaseKeys: JwkProvider,
     appCheckKeys: JwkProvider,
     idempotencyStore: IdempotencyStore,
+    coach: CoachGateway? = null,
     extraRoutes: Route.() -> Unit = {},
 ) {
     install(DefaultHeaders) { header("X-Content-Type-Options", "nosniff") }
@@ -82,6 +86,7 @@ fun Application.module(
                     val user = call.principal<FirebaseUser>()!!
                     call.respond(Me(user.uid, user.emailVerified, user.signInProvider))
                 }
+                coachRoutes(coach)
                 extraRoutes()
             }
         }

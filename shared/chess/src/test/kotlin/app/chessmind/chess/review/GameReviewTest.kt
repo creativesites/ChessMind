@@ -43,7 +43,7 @@ class GameReviewTest {
         lines(7, "d7d5" to -30, "f8c5" to -120),
         lines(8, "e4d5" to 30, "c4d5" to -60),
         lines(9, "c6a5" to -30, "f6d5" to -250),
-        lines(10, "g5f7" to 250, "d2d4" to 220),
+        lines(10, "g5f7" to 250, "d2d4" to 220).map { c -> if (c.rank == 1) c.copy(pv = listOf("g5f7", "e8f7", "d1f3").map(Move::fromUci)) else c },
         lines(11, "e8f7" to -250),
     )
 
@@ -65,9 +65,9 @@ class GameReviewTest {
         assertEquals(Move.fromUci("c6a5"), turn.better)
         assertEquals(220, turn.lossCp)
         assertEquals(Move.fromUci("g5f7"), turn.reply)
-        val lost = turn.playedFacts.filterIsInstance<Fact.LosesPiece>().single()
-        assertEquals(sq("f7"), lost.square)
-        assertEquals(PieceType.PAWN, lost.piece.type)
+        // Nxf7 can be taken back, so no pawn is "lost": the point is what the knight attacks.
+        assertTrue(turn.playedFacts.none { it is Fact.LosesPiece })
+        assertEquals(listOf(sq("d8"), sq("h8")), turn.playedFacts.filterIsInstance<Fact.AllowsFork>().single().targets)
 
         // Every move gets a note; 5...Nxd5 (−220 cp from an equal game) is a blunder, 3...Nf6 the engine's move.
         assertEquals(11, r.notes.size)

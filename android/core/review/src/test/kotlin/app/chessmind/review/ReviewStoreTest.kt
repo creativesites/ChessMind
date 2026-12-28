@@ -52,7 +52,7 @@ class ReviewStoreTest {
         val best = listOf("e2e4", "e7e5", "g1f3", "b8c6", "f1c4", "g8f6", "f3g5", "d7d5", "e4d5", "c6a5", "g5f7", "e8f7")
         val lines = cps.indices.map { i ->
             buildList {
-                add(StoredLine(best[i], cp = cps[i], pv = listOf(best[i])))
+                add(StoredLine(best[i], cp = cps[i], pv = if (i == 10) listOf("g5f7", "e8f7", "d1f3") else listOf(best[i])))
                 if (i == 9) add(StoredLine("f6d5", cp = -250, pv = listOf("f6d5", "g5f7")))
             }
         }
@@ -63,7 +63,8 @@ class ReviewStoreTest {
         assertEquals(Move.fromUci("g5f7"), review.notes[9].reply)
 
         val report = LearningReports.of(ReviewedGame(record, review), emptyList())
-        assertEquals(Skill.PIECE_SAFETY, report.weakness)
+        // Nothing hangs after 5...Nxd5; it walks into a fork.
+        assertEquals(Skill.TACTICS, report.weakness)
         assertEquals(9, report.weaknessPly)
         assertNotNull(report.thinkingError)
         assertTrue(report.didWell.isNotEmpty())

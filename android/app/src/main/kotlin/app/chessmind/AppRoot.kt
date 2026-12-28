@@ -51,11 +51,12 @@ import app.chessmind.feature.onboarding.OnboardingScreen
 import app.chessmind.feature.play.PlayScreen
 import app.chessmind.feature.settings.SettingsScreen
 import app.chessmind.model.MatchSetup
+import app.chessmind.model.Opponents
 import kotlinx.coroutines.launch
 import kotlinx.serialization.Serializable
 
 @Serializable data object HomeRoute
-@Serializable data class PlayRoute(val opponentId: String? = null, val online: Boolean = false, val openSetup: Boolean = false)
+@Serializable data class PlayRoute(val opponentId: String? = null, val online: Boolean = false, val openSetup: Boolean = false, val lessonId: String? = null)
 @Serializable data object CoachRoute
 @Serializable data object GamesRoute
 @Serializable data object SettingsRoute
@@ -128,7 +129,7 @@ private fun MainShell() {
             }
             composable<PlayRoute> {
                 val r = it.toRoute<PlayRoute>()
-                PlayScreen(onStartMatch = startMatch, initialOpponentId = r.opponentId, startOnline = r.online, openSetup = r.openSetup)
+                PlayScreen(onStartMatch = startMatch, initialOpponentId = r.opponentId, startOnline = r.online, openSetup = r.openSetup, initialLesson = r.lessonId)
             }
             composable<CoachRoute> {
                 CoachScreen(
@@ -137,6 +138,7 @@ private fun MainShell() {
                     onSkill = { skill -> nav.navigate(SkillRoute(skill.name)) },
                     onProgress = { nav.navigate(ProgressRoute) },
                     onThink = { skill -> nav.navigate(ThinkRoute(skill?.name)) },
+                    onLesson = { id -> tab(PlayRoute(opponentId = Opponents.elena.id, openSetup = true, lessonId = id)) },
                 )
             }
             composable<GamesRoute> {

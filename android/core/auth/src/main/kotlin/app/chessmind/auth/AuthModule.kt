@@ -29,4 +29,8 @@ object AuthModule {
             )
         else -> UnconfiguredAuthRepository()
     }
+
+    @Provides @Singleton
+    fun apiCredentials(@ApplicationContext context: Context): ApiCredentials =
+        if (FirebaseApp.getApps(context).isNotEmpty()) FirebaseApiCredentials() else NoApiCredentials
 }

@@ -2,11 +2,14 @@ package app.chessmind.chess.coach
 
 import app.chessmind.chess.Move
 import app.chessmind.chess.Piece
-import app.chessmind.chess.PieceType
 import app.chessmind.chess.Position
 import app.chessmind.chess.Side
 import app.chessmind.chess.Squares
 import app.chessmind.chess.bot.Candidate
+import app.chessmind.chess.explain.Exchange
+import app.chessmind.chess.explain.Reason
+import app.chessmind.chess.explain.Reasons
+import app.chessmind.chess.explain.Voice
 import app.chessmind.chess.uci.UciScore
 
 /**
@@ -40,6 +43,8 @@ data class Hold(
     val reason: HoldReason,
     /** The engine's best move in the position, for Direct coaching. */
     val better: Move?,
+    /** What goes wrong, most telling first, each with its evidence ([Reasons]). */
+    val why: List<Reason> = emptyList(),
 )
 
 object HeldMoveDetector {
@@ -89,22 +94,26 @@ object HeldMoveDetector {
         val reply = after.move.takeIf { it in afterPos.legalMoves() }
         val reason = when {
             allowsNewMate -> HoldReason.AllowsMate(reply, -afterForPlayer.moves)
-            else -> loosePiece(position, afterPos, move, reply) ?: HoldReason.Worse(reply)
+            else -> loosePiece(position, afterPos, move, after.takeIf { reply != null }) ?: HoldReason.Worse(reply)
         }
-        return Hold(move, loss.coerceAtMost(UciScore.MATE_BASE), reason, best.move.takeIf { it != move })
+        return Hold(
+            move, loss.coerceAtMost(UciScore.MATE_BASE), reason, best.move.takeIf { it != move },
+            why = Reasons.bad(position, move, before.sortedByDescending { it.score }, listOf(after), Voice(position.sideToMove)),
+        )
     }
 
-    /** The piece the reply wins: the square it captures on, else the moved piece if it is now loose. */
-    private fun loosePiece(position: Position, afterPos: Position, move: Move, reply: Move?): HoldReason.LosesPiece? {
+    /**
+     * The piece the reply wins. The exchange is followed to its end, so a piece that is simply traded, or attacked but
+     * well defended, doesn't count. Null when no single piece on the board can be pointed at.
+     */
+    private fun loosePiece(position: Position, afterPos: Position, move: Move, reply: Candidate?): HoldReason.LosesPiece? {
         val me = position.sideToMove
-        val victim = when {
-            reply != null && afterPos.isCapture(reply) -> reply.to
-            else -> move.to
-        }
-        val piece = afterPos.pieceAt(victim)?.takeIf { it.side == me && it.type != PieceType.KING } ?: return null
-        val attackers = afterPos.attackers(victim, me.opposite)
+        val result = reply?.let { Exchange.follow(position, listOf(move) + it.pv.ifEmpty { listOf(it.move) }, me) } ?: return null
+        if (result.net >= 0) return null
+        val lost = result.lostNet.filter { afterPos.pieceAt(it.square) == it.piece }.maxByOrNull { it.piece.type.value } ?: return null
+        val attackers = afterPos.attackers(lost.square, me.opposite)
         if (attackers.isEmpty()) return null
-        return HoldReason.LosesPiece(reply, victim, piece, attackers, afterPos.attackers(victim, me))
+        return HoldReason.LosesPiece(reply.move, lost.square, lost.piece, attackers, afterPos.attackers(lost.square, me))
     }
 }
 

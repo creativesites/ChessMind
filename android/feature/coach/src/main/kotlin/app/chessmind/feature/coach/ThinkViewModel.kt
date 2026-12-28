@@ -12,6 +12,7 @@ import app.chessmind.chess.San
 import app.chessmind.chess.Side
 import app.chessmind.chess.Squares
 import app.chessmind.chess.bot.SearchLimits
+import app.chessmind.chess.explain.Exchange
 import app.chessmind.datastore.UserPreferencesRepository
 import app.chessmind.engine.EngineGateway
 import app.chessmind.model.BoardStyle
@@ -191,7 +192,7 @@ class ThinkViewModel @Inject constructor(
                         ok = ok,
                         reply = replyMove.takeIf { !ok },
                         replySan = replyMove?.takeIf { !ok }?.let { San.of(after, it) },
-                        loses = replyMove?.takeIf { !ok }?.let { after.pieceAt(it.to)?.type },
+                        loses = replyMove?.takeIf { !ok }?.let { r -> after.pieceAt(r.to)?.type?.takeIf { Exchange.gain(after, r) > 0 } },
                     )
                 }
                 val best = bestLine?.move
@@ -225,7 +226,7 @@ class ThinkViewModel @Inject constructor(
         }
         viewModelScope.launch {
             val solved = s.checks.any { it.ok }
-            val updated = drill.copy(attempts = drill.attempts + 1, solvedAt = if (solved) System.currentTimeMillis() else drill.solvedAt)
+            val updated = drill.attempted(solved, System.currentTimeMillis())
             if (drills.saved.first().any { it.id == drill.id }) drills.update(updated) else drills.save(updated)
         }
     }
@@ -257,9 +258,10 @@ class ThinkViewModel @Inject constructor(
 object ThinkQueue {
     const val SIZE = 4
 
-    fun build(skill: Skill?, saved: List<SavedPosition>, reviewed: List<app.chessmind.review.ReviewedGame>): List<SavedPosition> {
+    fun build(skill: Skill?, saved: List<SavedPosition>, reviewed: List<app.chessmind.review.ReviewedGame>, now: Long = System.currentTimeMillis()): List<SavedPosition> {
         val pool = if (skill == null) saved else saved.filter { it.skill == skill.name }
-        val open = pool.filter { it.solvedAt == null }
+        // Positions coming back come before new ones: that is when they stick.
+        val open = pool.filter { it.isDue(now) }.sortedBy { if (it.solvedAt != null) 0 else 1 }
         if (open.isNotEmpty()) return open.take(SIZE)
         val target = skill ?: if (reviewed.size >= Skills.MIN_GAMES) Skills.map(reviewed).focus?.skill else null
         val fromGames = target?.let { s ->
@@ -281,15 +283,6 @@ object ThinkQueue {
         return fromGames.ifEmpty { pool.take(SIZE) }
     }
 
-    /** [side]'s pieces (not the king) that are attacked and either undefended or attacked by something cheaper. */
-    fun loose(position: Position, side: Side): Set<Int> = position.pieces()
-        .filter { (sq, p) -> p.side == side && p.type != PieceType.KING }
-        .filter { (sq, p) ->
-            val attackers = position.attackers(sq, side.opposite)
-            if (attackers.isEmpty()) return@filter false
-            val defenders = position.attackers(sq, side)
-            val cheapest = attackers.mapNotNull { position.pieceAt(it)?.type?.value }.minOrNull() ?: return@filter false
-            defenders.isEmpty() || cheapest < p.type.value
-        }
-        .keys
+    /** [side]'s pieces the opponent could win by simply taking them: a defended piece facing an even trade isn't loose. */
+    fun loose(position: Position, side: Side): Set<Int> = Exchange.hanging(position, side).keys
 }
