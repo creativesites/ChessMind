@@ -8,6 +8,29 @@ It builds on [`GAME_ANALYSIS_PLAN.md`](GAME_ANALYSIS_PLAN.md) and
 [`GAME_ANALYSIS_SPEC.md`](../product/GAME_ANALYSIS_SPEC.md). Where they disagree about the review's structure, this
 document is the newer proposal.
 
+## 0. Status
+
+All five steps are written (version 0.8.0). The decisions in §5 were taken as recommended. The sections below describe
+the app **before** this work.
+
+| Step | State |
+|---|---|
+| 1. Truth and reasons | Done. On the 12-game harness: 0 wrong win/loss claims in 110, a specific reason for 145 of 149 mistakes and 336 of 397 good moves. The harness is `TeachingAuditTest`. |
+| 2. Guided review | Done. All 97 critical and high moments on the harness are stops. |
+| 3. Opening coach | Done: six lessons, opponents with opening books. Stockfish checks every lesson move, detour and book move (`LessonsTest`). |
+| 4. Game plan coach | Done: `GameStory`, `Plans`, the Plan button, and a word from the coach when the game changes, at most once every five moves. |
+| 5. Learning loop | Done: positions return after 1, 3, 7 and 21 days, the coach watches the player's focus, and the game-over lesson comes from the review. |
+| 5. AI gateway | Written and tested, **not deployed**. Setup is in [`backend/README.md`](../../backend/README.md). |
+
+Still open:
+
+- **Not tried on a phone.** Extra engine work on a mid-range phone is the thing to watch (§6).
+- **No strong player has read the lessons.** The engine checks the moves, not the teaching. The full text to review is
+  in [`OPENING_LESSONS.md`](../product/OPENING_LESSONS.md).
+- How often the plan coach speaks in real games has not been measured.
+- Lessons don't yet appear as a chapter in the review (§3.4, point 6). The review names the opening and explains its
+  moves, but doesn't compare them with the lesson.
+
 ## 1. Summary
 
 The foundation is sound: engine, rules, per-move analysis, held moves, retry, skill map. The gap is what sits on top.

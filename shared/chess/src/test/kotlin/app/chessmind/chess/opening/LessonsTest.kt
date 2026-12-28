@@ -157,6 +157,41 @@ class LessonsTest {
         assertEquals(emptyList(), problems, "\n" + problems.joinToString("\n"))
     }
 
+    /** The lessons as a document for chess players to check: `CHESSMIND_LESSON_SHEET=/path/file.md ./gradlew test`. */
+    @Test
+    fun `write the lesson sheet`() {
+        val file = System.getenv("CHESSMIND_LESSON_SHEET")
+        assumeTrue(file != null, "CHESSMIND_LESSON_SHEET isn't set")
+        File(file!!).writeText(
+            buildString {
+                appendLine("# The six opening lessons, as the player reads them\n")
+                appendLine("Written by `LessonsTest` from the lesson data, so edit the lessons and not this file. The player sees the")
+                appendLine("question first; the move and the explanation come after they have played it or asked for help.")
+                for (l in Lessons.all) {
+                    appendLine("\n## ${l.name} (you play ${if (l.side == app.chessmind.chess.Side.WHITE) "White" else "Black"})\n\n${l.blurb}")
+                    val seen = mutableSetOf<String>()
+                    l.lines().forEachIndexed { n, g ->
+                        val sans = g.sanMoves()
+                        fun numbered(i: Int) = "${i / 2 + 1}${if (i % 2 == 0) "." else "…"}${sans[i]}"
+                        appendLine("\n### Line ${n + 1}: ${sans.indices.joinToString(" ") { if (it % 2 == 0) "${it / 2 + 1}.${sans[it]}" else sans[it] }}\n")
+                        for (i in 0 until g.plyCount) {
+                            val p = g.positionAt(i)
+                            if (!seen.add(Openings.key(p) + g.moves[i].uci())) continue
+                            if (p.sideToMove != l.side) {
+                                l.note(Game.fromUciMoves(g.moves.take(i + 1).map { it.uci() }))?.let { appendLine("- ${numbered(i)}: $it") }
+                                continue
+                            }
+                            val s = l.step(p)!!
+                            appendLine("- **${numbered(i)}** ${s.ask}  \n  ${s.why}")
+                            l.detours(p).forEach { d -> appendLine("  - Instead ${d.san}${if (d.isError) " (called a mistake)" else ""}: ${d.text}") }
+                        }
+                    }
+                    appendLine("\n**At the end:** ${l.achieved} ${l.plan}\n\n**What to watch for:** ${l.watchFor}")
+                }
+            },
+        )
+    }
+
     private class Stockfish(exe: File) {
         private val process = ProcessBuilder(exe.path).redirectErrorStream(true).start().also { p -> Runtime.getRuntime().addShutdownHook(Thread { p.destroy() }) }
         private val out = process.outputStream.bufferedWriter()

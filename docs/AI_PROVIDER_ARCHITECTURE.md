@@ -131,6 +131,19 @@ Default policy per task: `primary = GEMINI`, `fallbacks = [CLAUDE]`. OpenAI, Gro
 - If cloud explanations are off, "Explain more" shows the longer template text.
 - If all providers fail, the player sees the template with no error dialog. Error screen E2 is used only when no explanation can be shown at all.
 
+## 9a. What is built
+
+`POST /v1/coach/explain` and `POST /v1/coach/reflect` (`backend/api/.../ai`), and `GatewayAiCoach` in the app. Neither
+is deployed.
+
+| Built | Not built yet |
+|---|---|
+| Gemini on Vertex AI with the service's own identity | Other providers |
+| Several models per task, tried one after another under §4's rules; no hedging, no call after an ambiguous timeout | Retries within one model, circuit breaker |
+| Cache by facts, per-player and total daily limits | Shared across instances: both are in memory, so run one instance until they move to Firestore |
+| `AnswerValidator` on the server and again on the phone (one class, in `shared/chess`) | JSON-schema output, the golden prompt set |
+| Allowlisted request fields with size limits; metadata-only logs | Budget alerts |
+
 ## 10. Interim: direct test key (debug builds only)
 
 Until the AI gateway is deployed, the project owner chose to let **debug builds** call Gemini directly with a test key,

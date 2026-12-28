@@ -6,6 +6,8 @@
 |---|---|---|
 | `GET /healthz` | none | Liveness/readiness |
 | `GET /v1/me` | Firebase ID token + App Check | The verified caller (uid, email verified, sign-in provider) |
+| `POST /v1/coach/explain` | Firebase ID token + App Check | Words one moment of a game from the facts the app sends |
+| `POST /v1/coach/reflect` | Firebase ID token + App Check | A short reflection after a game |
 
 Cross-cutting pieces every later endpoint uses:
 
@@ -29,5 +31,26 @@ FIREBASE_PROJECT_ID=my-project FIREBASE_PROJECT_NUMBER=123456789 ./gradlew :api:
 Container (from the repository root): `docker build -f backend/Dockerfile -t chessmind-api .`
 
 Configuration is by environment variable on the Cloud Run service: `PORT`, `FIREBASE_PROJECT_ID`,
-`FIREBASE_PROJECT_NUMBER`, `APP_CHECK_MODE` (`enforce` default, or `monitor`). None of these are secrets. AI provider
-keys will come from Secret Manager (M7), never from env vars or the image.
+`FIREBASE_PROJECT_NUMBER`, `APP_CHECK_MODE` (`enforce` default, or `monitor`). None of these are secrets.
+
+## The coach's AI gateway
+
+Off until `AI_PROJECT` is set; the coach endpoints then answer 503 and the app uses its own explanations. Prompts are in
+`ai/prompts/{task}/{version}.md`. A changed prompt needs a new version, because answers are cached per version.
+
+| Variable | Meaning |
+|---|---|
+| `AI_PROJECT` | Google Cloud project with the Vertex AI API enabled |
+| `AI_LOCATION` | Vertex location (default `global`) |
+| `AI_EXPLAIN_MODELS` | Gemini model IDs for in-game explanations, in order of preference, comma separated. Use fast ones: the whole request has 12 seconds |
+| `AI_REFLECT_MODELS` | The same for the reflection after a game (45 seconds) |
+| `AI_DAILY_PER_USER` | Paid requests per player per day (default 40) |
+| `AI_DAILY_TOTAL` | Paid requests per day for the whole service (default 2000) |
+
+To switch it on:
+
+1. Give the Cloud Run service account the role `roles/aiplatform.user`. There is no API key.
+2. Deploy with **at most one instance**. The cache, the daily limits and the idempotency store are in memory, so each
+   instance would count its own.
+3. Register the app for App Check with Play Integrity in the Firebase console. Start with `APP_CHECK_MODE=monitor`.
+4. Build the app with `google-services.json` and `-Pchessmind.aiGatewayUrl=https://<service address>`.

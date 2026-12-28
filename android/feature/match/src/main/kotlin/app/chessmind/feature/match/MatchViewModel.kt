@@ -597,7 +597,7 @@ class MatchViewModel @Inject constructor(
         val run = _state.value.opening ?: return
         if (run.tried != null || run.help == LessonHelp.MOVE) return
         val next = LessonHelp.entries[run.help.ordinal + 1]
-        askLesson(run.copy(help = next, slips = run.slips + if (next == LessonHelp.MOVE) 1 else 0))
+        askLesson(run.copy(help = next, slips = run.slips + if (next == LessonHelp.PIECE) 1 else 0))
     }
 
     private fun lessonMove(run: LessonRun, step: LessonStep) {

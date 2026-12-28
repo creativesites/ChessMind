@@ -22,7 +22,7 @@ data class LessonRun(
     val help: LessonHelp = LessonHelp.QUESTION,
     /** A move that isn't the lesson's, waiting for "Try again" or "Play it anyway". */
     val tried: Move? = null,
-    /** Moves the player needed to be shown, or first got wrong. */
+    /** Moves the player needed help with, or first got wrong. */
     val slips: Int = 0,
 ) {
     /** The player has been at this point of the opening before. */
