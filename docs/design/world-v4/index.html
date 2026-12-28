@@ -1,0 +1,54 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>ChessMind island</title>
+<meta name="claude:search" content="A playable 3D open world for a chess app. You are a small pawn hopping around a sunny island laid out as an 8 by 8 chessboard, with five rivals to challenge on real 3D boards, a coach who holds back bad moves, skill trees, think-it-through puzzles, and a lake path that replays a finished game. Bright toy-like look with a day, sunset and night sky. Also: chess adventure game, chess RPG, app redesign prototype.">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,user-scalable=no">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Lilita+One&family=Nunito:wght@700;800;900&display=swap">
+<link rel="stylesheet" href="style.css">
+<script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.166.1/build/three.module.min.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.166.1/examples/jsm/"}}</script>
+</head>
+<body class="title">
+<canvas id="view" tabindex="0" aria-label="The island. Move with W A S D or the arrow keys, jump with Space, interact with E."></canvas>
+<div id="labels" aria-hidden="true"></div>
+
+<section id="start">
+  <h1>Chess<br>Mind</h1>
+  <p>You’re a pawn on e2. The far side of the island is rank 8.</p>
+  <button id="go" class="b gold" disabled><i id="bar"></i><span id="goT">Setting up the board</span></button>
+  <small>Playable concept. Ratings, skills and progress start as samples.</small>
+</section>
+
+<div id="hud">
+  <div id="me" class="chip"><b id="rate">1180</b><span id="square">e2</span></div>
+  <button id="quest" class="chip"><svg viewBox="0 0 24 24" id="arrow"><path d="M12 2l7 18-7-4-7 4z"/></svg><span><em id="qT"></em><small id="qD"></small></span></button>
+  <div id="bag"><span class="chip"><i class="coin"></i><b id="coins">0</b></span><span class="chip"><i class="stray"></i><b id="strays">0/8</b></span></div>
+  <div id="corner">
+    <button id="mini" aria-label="Open the map"><canvas width="264" height="264"></canvas></button>
+    <button id="menu" class="round" aria-label="Settings"><svg viewBox="0 0 24 24"><path d="M4 7h16M4 12h16M4 17h16"/></svg></button>
+  </div>
+  <button id="act" class="b gold" hidden><kbd>E</kbd><span></span></button>
+  <div id="keys"><kbd>W A S D</kbd> move <kbd>Space</kbd> jump, twice for more <kbd>R</kbd> knight <kbd>M</kbd> map <kbd>Drag</kbd> look</div>
+  <div id="stick"><i></i></div>
+  <div id="pads"><button id="ride" class="round" aria-label="Ride the knight"><svg viewBox="0 0 24 24"><path d="M7 21h11c0-5-1-7-3-9l3-1 1-3-6-4-1-2-1 2c-4 1-6 5-6 9 0 3 2 5 2 8z"/></svg></button><button id="jump" class="round big" aria-label="Jump"><svg viewBox="0 0 24 24"><path d="M12 4v16M5 11l7-7 7 7"/></svg></button></div>
+</div>
+
+<div id="lane" hidden><div><b id="lM"></b><em id="lV"></em></div><p id="lT"></p><nav><button id="lP" class="round" aria-label="Previous move"><svg viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7"/></svg></button><span id="lN"></span><button id="lX" class="round" aria-label="Next move"><svg viewBox="0 0 24 24"><path d="M9 5l7 7-7 7"/></svg></button></nav></div>
+
+<div id="match" hidden>
+  <header><button id="mQ" class="round" aria-label="Leave the match"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg></button><div class="chip" id="mO"><b></b><span></span></div><div class="chip" id="mC" hidden></div></header>
+  <div id="log"></div>
+  <footer><div id="tools"><button id="tH">Hint</button><button id="tB">Take back</button><button id="tV">Top view</button></div></footer>
+</div>
+
+<div id="coach" hidden role="status"><i></i><div><p></p><nav></nav></div></div>
+<div id="banner" aria-hidden="true"><b></b><span></span></div>
+<div id="toast" role="status"></div>
+<div id="flash"></div>
+<dialog id="sheet" tabindex="-1" autofocus><button id="sX" class="round" aria-label="Close"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg></button><div id="sheetIn"></div></dialog>
+<script src="js/chess.js"></script>
+<script type="module" src="js/main.js"></script>
+</body>
+</html>
