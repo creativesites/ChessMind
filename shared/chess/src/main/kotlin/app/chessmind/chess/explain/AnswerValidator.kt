@@ -1,7 +1,7 @@
-package app.chessmind.ai
+package app.chessmind.chess.explain
 
 /**
- * Checks a model answer before the player sees it: no moves beyond the allowed list, no markdown, a sensible length.
+ * Checks a model answer before the player sees it (on the phone and in the gateway): no moves beyond the allowed list, no markdown, a sensible length.
  * Allowed moves come back bolded (`**Nf3**`) for the coach panel's markup.
  */
 object AnswerValidator {

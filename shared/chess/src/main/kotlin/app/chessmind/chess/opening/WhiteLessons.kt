@@ -89,7 +89,7 @@ internal val italian = lesson(
     you("e4 e5 Nf3 Nc6 Bc4 d6 d4 exd4 Nxd4 Nf6", "Nc3", "Your e4 pawn is attacked. Which developing move guards it?", "e4 is guarded and your last knight is out. Castle next, then bring a rook to e1.")
 
     achieved = "Your pieces are out, your bishop looks at f7, and your centre is solid."
-    plan = "Castle if you haven’t yet. Then two ideas: bring the queenside knight round to f1 and g3, near Black’s king, and get d4 in with your rook behind e4."
+    plan = "Two ideas from here: bring the queenside knight round to f1 and g3, near Black’s king, and get d4 in with your rook behind e4."
     watchFor = "Watch for …d5. When Black can play it safely, their pieces wake up."
 }
 
@@ -227,6 +227,6 @@ internal val queensGambit = lesson(
     you("d4 d5 c4 c6 Nf3 Nf6 e3 e6 Nc3 Nbd7", "Bd3", "Where does your bishop help you play e4 later?", "The bishop looks at h7 and supports e4. Castle next, then open the centre with e4.")
 
     achieved = "You have a strong centre, active pieces and a clear target on d5."
-    plan = "Castle if you haven’t. Then look at two things: the c-file for your rook, and the push e4 to open the centre while your pieces are better placed."
+    plan = "Look at two things: the c-file for your rook, and the push e4 to open the centre while your pieces are better placed."
     watchFor = "Watch for …c5 and …e5. Those are the moves that free Black, so know how you’ll answer them."
 }

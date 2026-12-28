@@ -117,7 +117,7 @@ class TeachingFlowTest {
         while (vm.s.opening != null && guard++ < 15) {
             val step = italian.step(vm.s.game.position)!!
             play(vm, step.san)
-            assertTrue(vm.text, vm.text.startsWith("[g]${step.san}[/g]"))
+            assertTrue(vm.text, vm.text.startsWith("[g]${step.san}.[/g]"))
             assertTrue(vm.s.thinking)
             wait()
         }

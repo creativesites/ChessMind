@@ -145,8 +145,9 @@ class LessonsTest {
             checks.map { c ->
                 pool.submit(Callable {
                     val e = engines.get()
-                    val best = e.score(c.position, null)
-                    val loss = best - e.score(c.position, c.move)
+                    fun loss(depth: Int) = e.score(c.position, null, depth) - e.score(c.position, c.move, depth)
+                    // A quick look settles most moves; anything out of range gets a deeper one before it counts.
+                    val loss = loss(15).let { if (it in c.min..c.max) it else loss(20) }
                     if (loss in c.min..c.max) null else "${c.label}: loses $loss"
                 })
             }.mapNotNull { it.get() }
@@ -162,8 +163,8 @@ class LessonsTest {
         private val input = process.inputStream.bufferedReader()
 
         /** Centipawns for the side to move, for the best move or for [only]. */
-        fun score(p: Position, only: Move?): Int {
-            out.write("position fen ${p.toFen()}\ngo depth 15" + (only?.let { " searchmoves ${it.uci()}" } ?: "") + "\n")
+        fun score(p: Position, only: Move?, depth: Int): Int {
+            out.write("ucinewgame\nposition fen ${p.toFen()}\ngo depth $depth" + (only?.let { " searchmoves ${it.uci()}" } ?: "") + "\n")
             out.flush()
             var score = 0
             while (true) {

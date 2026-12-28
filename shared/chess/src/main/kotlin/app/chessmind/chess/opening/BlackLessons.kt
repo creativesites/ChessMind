@@ -127,7 +127,7 @@ internal val openGame = lesson(
     you("e4 e5 f4 d5 exd5 exf4 Nf3", "Nf6", "Which developing move attacks d5?", "You develop and attack the extra pawn. Castle soon and White’s king is the one with worries.")
 
     achieved = "You have your share of the centre, and your pieces came out with threats."
-    plan = "Get castled if you aren’t yet. Then look for …d5: in these positions that push frees everything you have."
+    plan = "Look for …d5: in these positions that push frees everything you have."
     watchFor = "Keep an eye on f7 until you’ve castled. Most quick attacks against 1…e5 are aimed there."
 }
 
@@ -157,7 +157,7 @@ internal val caroKann = lesson(
     // Advance
     val adv = "e4 c6 d4 d5 e5"
     you(adv, "Bf5", "You’ll soon play …e6. Which piece must get out before that door closes?", "This is the point of the Caro-Kann: the bishop is outside the pawns, unlike in the French.")
-    wrong(adv, "e6", "It’s solid, but it shuts in your bishop on c8 for a long time. Bring it out first.")
+    other(adv, "e6", "It’s solid, but it shuts in your bishop on c8 for a long time. Bring it out first.")
     other(adv, "c5", "Hitting the centre at once is playable, but the main road gets the bishop out first.")
     they("$adv Bf5", "Nf3", 7, "White develops quietly.")
     they("$adv Bf5", "Bd3", 5, "White offers to trade your good bishop.")
@@ -210,7 +210,7 @@ internal val caroKann = lesson(
     you("$cl dxe4 Nxe4 Bf5 Ng3 Bg6 Nf3", "Nd7", "White’s knight would like to go to e5. Which developing move stops that?", "e5 is covered. Next: …Ngf6, …e6, and your king gets safe.")
 
     achieved = "Your pawns are solid and your light-squared bishop got out before …e6 or was traded for a good price."
-    plan = "Finish developing and castle. Then look for …c5: it’s the move that hits White’s centre and gives your pieces room."
+    plan = "Finish developing, then look for …c5: it’s the move that hits White’s centre and gives your pieces room."
     watchFor = "Watch your light-squared bishop when White pushes the g- and h-pawns. Give it a way back in time."
 }
 
@@ -293,7 +293,7 @@ internal val queensGambitDeclined = lesson(
     they("d4 d5 Bf4 Nf6 e3 c5 c3 Nc6", "Nf3", 10, "White develops.")
     you("d4 d5 Bf4 Nf6 e3 c5 c3 Nc6 Nf3", "Qb6", "White’s bishop no longer guards the queenside. Which queen move hits the pawn it left behind?", "b2 is attacked. White has to spend time on it, and your queen also looks at d4.")
 
-    achieved = "d5 is firmly held, your pieces are developed and your king is safe or about to be."
+    achieved = "d5 is firmly held, your pieces are coming out to good squares."
     plan = "Two jobs from here: find your light-squared bishop a diagonal, and hit White’s centre with …c5 when your pieces support it."
     watchFor = "Watch the c-file. If White trades there and gets a rook on it first, your queenside pawns become targets."
 }

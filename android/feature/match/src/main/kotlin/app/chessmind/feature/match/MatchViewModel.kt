@@ -547,8 +547,9 @@ class MatchViewModel @Inject constructor(
         handover?.let { (lesson, slips) ->
             handover = null
             taught = lesson
+            lastStory = GameStory.of(s.game, s.playerSide)
             lastPlanPly = s.game.plyCount // the handover is the plan for now
-            _state.update { it.copy(coach = LessonCopy.handover(lesson, slips), overlay = CoachOverlay()) }
+            _state.update { it.copy(coach = LessonCopy.handover(lesson, slips, castled = lastStory?.castled != null), overlay = CoachOverlay()) }
             return true
         }
         if (lessonOffered || s.game.startPosition != Position.START) return false

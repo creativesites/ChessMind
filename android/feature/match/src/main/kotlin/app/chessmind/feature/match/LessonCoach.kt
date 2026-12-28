@@ -75,7 +75,7 @@ object LessonCopy {
     /** What the move did, while the opponent answers. It stays up until the next question. */
     fun played(run: LessonRun, step: LessonStep): CoachPanel = CoachPanel(
         kicker = run.lesson.name,
-        text = "[g]${step.san}[/g] ${step.why.replaceFirstChar { it.uppercase() }}",
+        text = "[g]${step.san}.[/g] ${step.why}",
         actions = listOf(CoachButton(CoachAct.DISMISS, "Got it")),
         sticky = true,
     )
@@ -100,9 +100,9 @@ object LessonCopy {
     }
 
     /** The end of the lesson, and what comes next. */
-    fun handover(lesson: OpeningLesson, slips: Int): CoachPanel = CoachPanel(
+    fun handover(lesson: OpeningLesson, slips: Int, castled: Boolean): CoachPanel = CoachPanel(
         kicker = "${lesson.name} · done",
-        text = (if (slips == 0) "Every move found on your own. " else "That’s the opening. ") + "${lesson.achieved} **${lesson.plan}**",
+        text = (if (slips == 0) "Every move found on your own. " else "That’s the opening. ") + "${lesson.achieved} **${if (castled) "" else "Castle first. "}${lesson.plan}**",
         actions = listOf(CoachButton(CoachAct.LESSON_WATCH, "What do I watch for?"), CoachButton(CoachAct.DISMISS, "Let’s play", primary = true)),
         sticky = true,
     )

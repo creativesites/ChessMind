@@ -231,8 +231,8 @@ class ScreenRenderTest {
         val move = San.parse(p, "Bb5")
         s.copy(opening = run.copy(tried = move), overlay = CoachOverlay(), coach = LessonCopy.detour(run, p, move, run.lesson.step(p)!!, null, true))
     }
-    @Test fun l7Handover() = lesson("l7_handover", "italian", "e4 e5 Nf3 Nc6 Bc4 Bc5 c3 Nf6 d3 d6 O-O O-O Re1 h6 Nbd2 Ba7") { s, run ->
-        s.copy(opening = null, coach = LessonCopy.handover(run.lesson, 1), overlay = CoachOverlay())
+    @Test fun l7Handover() = lesson("l7_handover", "italian", "e4 e5 Nf3 Nc6 Bc4 Bc5 c3 Nf6 d3 d6 O-O O-O Re1 h6 Nbd2 a6") { s, run ->
+        s.copy(opening = null, coach = LessonCopy.handover(run.lesson, 1, castled = true), overlay = CoachOverlay())
     }
 
     private fun plan(name: String, shown: Boolean) {
