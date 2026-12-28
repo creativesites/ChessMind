@@ -12,6 +12,7 @@ import app.chessmind.chess.San
 import app.chessmind.chess.Side
 import app.chessmind.chess.Squares
 import app.chessmind.chess.bot.SearchLimits
+import app.chessmind.chess.explain.Exchange
 import app.chessmind.datastore.UserPreferencesRepository
 import app.chessmind.engine.EngineGateway
 import app.chessmind.model.BoardStyle
@@ -191,7 +192,7 @@ class ThinkViewModel @Inject constructor(
                         ok = ok,
                         reply = replyMove.takeIf { !ok },
                         replySan = replyMove?.takeIf { !ok }?.let { San.of(after, it) },
-                        loses = replyMove?.takeIf { !ok }?.let { after.pieceAt(it.to)?.type },
+                        loses = replyMove?.takeIf { !ok }?.let { r -> after.pieceAt(r.to)?.type?.takeIf { Exchange.gain(after, r) > 0 } },
                     )
                 }
                 val best = bestLine?.move
@@ -281,15 +282,6 @@ object ThinkQueue {
         return fromGames.ifEmpty { pool.take(SIZE) }
     }
 
-    /** [side]'s pieces (not the king) that are attacked and either undefended or attacked by something cheaper. */
-    fun loose(position: Position, side: Side): Set<Int> = position.pieces()
-        .filter { (sq, p) -> p.side == side && p.type != PieceType.KING }
-        .filter { (sq, p) ->
-            val attackers = position.attackers(sq, side.opposite)
-            if (attackers.isEmpty()) return@filter false
-            val defenders = position.attackers(sq, side)
-            val cheapest = attackers.mapNotNull { position.pieceAt(it)?.type?.value }.minOrNull() ?: return@filter false
-            defenders.isEmpty() || cheapest < p.type.value
-        }
-        .keys
+    /** [side]'s pieces the opponent could win by simply taking them: a defended piece facing an even trade isn't loose. */
+    fun loose(position: Position, side: Side): Set<Int> = Exchange.hanging(position, side).keys
 }

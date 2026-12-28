@@ -79,6 +79,8 @@ import app.chessmind.chess.bot.Candidate
 import app.chessmind.chess.review.GameReviewer
 import app.chessmind.chess.uci.UciScore
 import app.chessmind.feature.review.ReviewContent
+import app.chessmind.feature.review.ReviewGuide
+import app.chessmind.feature.review.ReviewStage
 import app.chessmind.feature.review.ReviewUiState
 import app.chessmind.review.ReviewStatus
 
@@ -337,39 +339,38 @@ class ScreenRenderTest {
     }
 
     private fun review(name: String, state: ReviewUiState, ms: Long = 1_000) = render(name, ms) {
-        ReviewContent(state, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {})
+        ReviewContent(state, app.chessmind.feature.review.ReviewActions())
     }
 
-    @Test fun r1ReviewMoment() {
+    private fun reviewState(browse: Int? = null, stage: ReviewStage = if (browse == null) ReviewStage.START else ReviewStage.WALK): ReviewUiState {
         val (record, r) = friedLiver()
-        review("r1_review", ReviewUiState(record = record, opponent = Opponents.marco, status = ReviewStatus.Ready(r), moment = 1), ms = 2_400)
+        val game = record.toGame()
+        return ReviewUiState(
+            record = record, opponent = Opponents.marco, status = ReviewStatus.Ready(r), game = game,
+            stops = ReviewGuide.stops(r, game, Side.BLACK), browse = browse, stage = stage,
+        )
     }
 
-    @Test fun r2ReviewPlayed() {
-        val (record, r) = friedLiver()
-        review("r2_review_played", ReviewUiState(record = record, opponent = Opponents.marco, status = ReviewStatus.Ready(r), moment = 1, showBetter = false), ms = 2_400)
-    }
+    @Test fun r1ReviewStart() = review("r1_review", reviewState(), ms = 2_400)
 
-    @Test fun r3ReviewEveryMove() {
-        val (record, r) = friedLiver()
-        review("r3_review_moves", ReviewUiState(record = record, opponent = Opponents.marco, status = ReviewStatus.Ready(r), browse = 9, game = record.toGame()), ms = 1_500)
-    }
+    @Test fun r2ReviewAsk() = review("r2_review_ask", reviewState(9).copy(retry = app.chessmind.feature.review.Retry(9, asked = true)), ms = 2_400)
 
-    @Test fun r4ReviewReport() {
-        val (record, r) = friedLiver()
-        review("r4_review_report", ReviewUiState(record = record, opponent = Opponents.marco, status = ReviewStatus.Ready(r), game = record.toGame(), reportOpen = true), ms = 1_500)
-    }
+    @Test fun r3ReviewMove() = review("r3_review_moves", reviewState(9), ms = 1_500)
+
+    @Test fun r3ReviewBetter() = review("r3_review_better", reviewState(9).copy(showBetter = true), ms = 1_500)
+
+    @Test fun r3ReviewGoodMove() = review("r3_review_good", reviewState(5).copy(mode = app.chessmind.feature.review.ReviewMode.EVERY), ms = 1_500)
+
+    @Test fun r4ReviewReport() = review("r4_review_report", reviewState().copy(reportOpen = true), ms = 1_500)
 
     @Test fun r5ReviewLine() {
-        val (record, r) = friedLiver()
         val line = app.chessmind.feature.review.LineView(9, "c6a5 c4b5 c7c6 d5c6 b7c6".split(' ').map(Move::fromUci), 3, "Engine's best line")
-        review("r5_review_line", ReviewUiState(record = record, opponent = Opponents.marco, status = ReviewStatus.Ready(r), browse = 9, game = record.toGame(), line = line), ms = 1_500)
+        review("r5_review_line", reviewState(9).copy(line = line), ms = 1_500)
     }
 
-    @Test fun r6ReviewRetry() {
-        val (record, r) = friedLiver()
-        review("r6_review_retry", ReviewUiState(record = record, opponent = Opponents.marco, status = ReviewStatus.Ready(r), browse = 9, game = record.toGame(), retry = app.chessmind.feature.review.Retry(9, hints = 1)), ms = 1_500)
-    }
+    @Test fun r6ReviewRetry() = review("r6_review_retry", reviewState(9).copy(retry = app.chessmind.feature.review.Retry(9, hints = 1)), ms = 1_500)
+
+    @Test fun r7ReviewFinish() = review("r7_review_finish", reviewState(10, ReviewStage.FINISH).copy(savedPlies = setOf(9)), ms = 1_500)
 
     @Test fun r0ReviewAnalysing() {
         val (record, _) = friedLiver()

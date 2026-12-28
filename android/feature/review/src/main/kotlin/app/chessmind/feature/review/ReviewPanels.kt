@@ -63,6 +63,7 @@ import app.chessmind.designsystem.CmIcons
 import app.chessmind.designsystem.CmType
 import app.chessmind.designsystem.GoldButton
 import app.chessmind.designsystem.LineButton
+import app.chessmind.designsystem.Segmented
 import app.chessmind.review.AnalysisLevel
 import app.chessmind.review.LearningReports
 import app.chessmind.review.ReviewStatus
@@ -124,43 +125,30 @@ internal fun NotationStrip(s: ReviewUiState, game: Game, onJump: (Int) -> Unit, 
     }
 }
 
-/** First, previous, previous key moment, autoplay, next key moment, next, final, and the autoplay speed. */
+/** Key moments or every move, with back, play and forward. In an engine line the buttons step through the line. */
 @Composable
-internal fun Transport(s: ReviewUiState, onStep: (Int) -> Unit, more: ReviewMore, modifier: Modifier = Modifier) {
-    val shape = RoundedCornerShape(14.dp)
+internal fun Transport(s: ReviewUiState, on: ReviewActions, modifier: Modifier = Modifier) {
     val line = s.line
-    Row(
-        modifier.fillMaxWidth().height(44.dp).clip(shape).background(CmColors.Glass).border(1.dp, CmColors.Line, shape).padding(4.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(3.dp),
-    ) {
+    Row(modifier.fillMaxWidth().height(44.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
         if (line != null) {
-            // In a line, the controls step through the line.
-            TransportButton(CmIcons.Back, "Previous move in the line", line.shown > 0, Modifier.weight(1f)) { more.onLineStep(-1) }
+            TransportButton(CmIcons.Back, "Previous move in the line", line.shown > 0, Modifier.weight(1f)) { on.onLineStep(-1) }
             Text("${line.shown} / ${line.moves.size}", style = CmType.Number.copy(fontSize = 13.sp, color = CmColors.Muted), modifier = Modifier.padding(horizontal = 10.dp))
-            TransportButton(CmIcons.Forward, "Next move in the line", line.shown < line.moves.size, Modifier.weight(1f)) { more.onLineStep(1) }
+            TransportButton(CmIcons.Forward, "Next move in the line", line.shown < line.moves.size, Modifier.weight(1f)) { on.onLineStep(1) }
             return@Row
         }
-        val at = s.browse ?: 0
-        val end = s.notes.size - 1
-        TransportButton(CmIcons.First, "First move", at > 0, Modifier.weight(1f), onClick = more.onFirst)
-        TransportButton(CmIcons.Back, "Previous move", at > 0, Modifier.weight(1f)) { onStep(-1) }
-        TransportButton(CmIcons.PrevKey, "Previous key moment", true, Modifier.weight(1f)) { more.onKey(false) }
-        TransportButton(if (s.autoplay) CmIcons.Pause else CmIcons.Autoplay, if (s.autoplay) "Pause" else "Play through the game", true, Modifier.weight(1f), lit = s.autoplay, onClick = more.onAutoplay)
-        TransportButton(CmIcons.NextKey, "Next key moment", true, Modifier.weight(1f)) { more.onKey(true) }
-        TransportButton(CmIcons.Forward, "Next move", at < end, Modifier.weight(1f)) { onStep(1) }
-        TransportButton(CmIcons.Last, "Final position", at < end, Modifier.weight(1f), onClick = more.onLast)
-        val speed = ReviewViewModel.SPEEDS[s.speed]
-        val speedText = if (speed < 1f) "½×" else "${speed.toInt()}×"
-        Box(
-            Modifier
-                .size(width = 38.dp, height = 36.dp)
-                .clip(RoundedCornerShape(10.dp))
-                .clickable(role = Role.Button, onClickLabel = "Autoplay speed $speedText", onClick = more.onSpeed),
-            contentAlignment = Alignment.Center,
-        ) {
-            Text(speedText, style = CmType.Number.copy(fontSize = 12.5.sp, color = if (s.autoplay) CmColors.Gold else CmColors.Muted))
+        Box(Modifier.weight(1f)) { Segmented(ReviewMode.entries, s.mode, { it.label }, on.onMode) }
+        if (s.autoplay) {
+            val speed = ReviewViewModel.SPEEDS[s.speed]
+            val text = if (speed < 1f) "½×" else "${speed.toInt()}×"
+            Box(
+                Modifier.size(width = 34.dp, height = 40.dp).clip(RoundedCornerShape(10.dp)).clickable(role = Role.Button, onClickLabel = "Autoplay speed $text", onClick = on.onSpeed),
+                contentAlignment = Alignment.Center,
+            ) { Text(text, style = CmType.Number.copy(fontSize = 12.5.sp, color = CmColors.Gold)) }
         }
+        val every = s.mode == ReviewMode.EVERY
+        TransportButton(CmIcons.Back, if (every) "Previous move" else "Previous key moment", true, Modifier.width(38.dp), onClick = on.onPrevious)
+        TransportButton(if (s.autoplay) CmIcons.Pause else CmIcons.Autoplay, if (s.autoplay) "Pause" else "Play through the game", true, Modifier.width(38.dp), lit = s.autoplay, onClick = on.onAutoplay)
+        TransportButton(CmIcons.Forward, if (every) "Next move" else "Next key moment", true, Modifier.width(38.dp), onClick = on.onNext)
     }
 }
 
@@ -168,7 +156,7 @@ internal fun Transport(s: ReviewUiState, onStep: (Int) -> Unit, more: ReviewMore
 private fun TransportButton(icon: ImageVector, label: String, enabled: Boolean, modifier: Modifier, lit: Boolean = false, onClick: () -> Unit) {
     Box(
         modifier
-            .height(36.dp)
+            .height(40.dp)
             .clip(RoundedCornerShape(10.dp))
             .background(if (lit) CmColors.Gold.copy(alpha = 0.16f) else Color.White.copy(alpha = if (enabled) 0.06f else 0.02f))
             .clickable(enabled = enabled, role = Role.Button, onClickLabel = label, onClick = onClick)
@@ -227,7 +215,7 @@ internal fun EngineLines(note: MoveNote, game: Game, player: Side, onLine: (Int)
 
 /** A line being played out: the moves so far in notation, and the way back to the game. */
 @Composable
-internal fun LineCard(s: ReviewUiState, line: LineView, game: Game, more: ReviewMore) {
+internal fun LineCard(s: ReviewUiState, line: LineView, game: Game, on: ReviewActions) {
     val start = game.positionAt(line.from)
     val played = ReviewCopy.lineText(start, line.moves.take(line.shown), line.from)
     val rest = ReviewCopy.lineText(start, line.moves, line.from).removePrefix(played).trim()
@@ -252,15 +240,15 @@ internal fun LineCard(s: ReviewUiState, line: LineView, game: Game, more: Review
             style = BodyText.copy(color = CmColors.Muted, fontSize = 13.sp),
         )
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            LineButton("Replay line", { more.onLineStep(-line.shown) })
-            GoldButton("Back to the game", more.onCloseLine, Modifier.weight(1f))
+            LineButton("Replay line", { on.onLineStep(-line.shown) })
+            GoldButton("Back to the game", on.onCloseLine, Modifier.weight(1f))
         }
     }
 }
 
 /** Retry the move: find a better move than the one played, with up to two hints. */
 @Composable
-internal fun RetryCard(s: ReviewUiState, retry: Retry, note: MoveNote, game: Game, more: ReviewMore) {
+internal fun RetryCard(s: ReviewUiState, retry: Retry, note: MoveNote, game: Game, on: ReviewActions) {
     val before = game.positionAt(retry.ply)
     val playedSan = San.of(before, note.played)
     val triedSan = retry.tried?.let { San.of(before, it) }
@@ -274,9 +262,9 @@ internal fun RetryCard(s: ReviewUiState, retry: Retry, note: MoveNote, game: Gam
         retry.verdict == RetryVerdict.SAME_MOVE -> Triple("Same move", CmColors.Coral, "That’s the move from the game." + (refSan?.let { " The problem is $it." } ?: ""))
         retry.verdict == RetryVerdict.NOT_IT -> Triple("Not quite", CmColors.Gold, "$triedSan isn’t it either" + (refSan?.let { ": the answer $it shows why." } ?: "."))
         else -> Triple(
-            "Retry · move ${ReviewCopy.moveNumber(retry.ply)}",
+            if (retry.asked) "Your turn · move ${ReviewCopy.moveNumber(retry.ply)}" else "Retry · move ${ReviewCopy.moveNumber(retry.ply)}",
             CmColors.Gold,
-            "You played $playedSan here. Find something better. " + when (retry.hints) {
+            (if (retry.asked) "This move mattered. You played $playedSan, and there was something better. What would you play now? " else "You played $playedSan here. Find something better. ") + when (retry.hints) {
                 0 -> "Look at checks, captures and threats first."
                 1 -> "Hint: the marked piece has the move."
                 else -> "Hint: the arrow shows it."
@@ -287,12 +275,12 @@ internal fun RetryCard(s: ReviewUiState, retry: Retry, note: MoveNote, game: Gam
         Kicker(kicker, color, if (retry.hints > 0 && retry.tried == null) "${retry.hints} of 2 hints" else null)
         Text(text, style = BodyText, modifier = Modifier.heightIn(min = 44.dp).semantics { liveRegion = LiveRegionMode.Polite })
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-            LineButton("Back", more.onCloseRetry, tone = CmColors.Muted)
+            if (retry.asked) LineButton("Show me", on.onAnswer, tone = CmColors.Muted) else LineButton("Back", on.onCloseRetry, tone = CmColors.Muted)
             when {
-                retry.tried == null && retry.hints < 2 -> GoldButton("Hint", more.onHint, Modifier.weight(1f))
+                retry.tried == null && retry.hints < 2 -> GoldButton("Hint", on.onHint, Modifier.weight(1f))
                 retry.tried == null -> Spacer(Modifier.weight(1f))
-                retry.verdict == RetryVerdict.FOUND || retry.verdict == RetryVerdict.ALSO_GOOD -> GoldButton("Done", more.onCloseRetry, Modifier.weight(1f))
-                !retry.checking -> GoldButton("Try again", more.onRetryAgain, Modifier.weight(1f))
+                retry.verdict == RetryVerdict.FOUND || retry.verdict == RetryVerdict.ALSO_GOOD -> GoldButton(if (retry.asked) "See why" else "Done", if (retry.asked) on.onAnswer else on.onCloseRetry, Modifier.weight(1f))
+                !retry.checking -> GoldButton("Try again", on.onRetryAgain, Modifier.weight(1f))
                 else -> Spacer(Modifier.weight(1f))
             }
         }
@@ -303,11 +291,11 @@ internal fun RetryCard(s: ReviewUiState, retry: Retry, note: MoveNote, game: Gam
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-internal fun ReportSheet(s: ReviewUiState, review: Review, record: GameRecord, game: Game, more: ReviewMore) {
+internal fun ReportSheet(s: ReviewUiState, review: Review, record: GameRecord, game: Game, on: ReviewActions) {
     val player = s.player
     val opponent = s.opponent.firstName
     val learning = remember(review, s.history) { LearningReports.of(ReviewedGame(record, review), s.history) }
-    ModalBottomSheet(onDismissRequest = more.onCloseReport, containerColor = CmColors.InkRaised) {
+    ModalBottomSheet(onDismissRequest = on.onCloseReport, containerColor = CmColors.InkRaised) {
         Column(
             Modifier.verticalScroll(rememberScrollState()).padding(horizontal = 22.dp).padding(bottom = 28.dp),
             verticalArrangement = Arrangement.spacedBy(14.dp),
@@ -331,7 +319,7 @@ internal fun ReportSheet(s: ReviewUiState, review: Review, record: GameRecord, g
                     modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
                 )
             }
-            LineButton(if (s.gameTake.open) "Hide the coach’s take" else "The coach’s take", more.onGameTake)
+            LineButton(if (s.gameTake.open) "Hide the coach’s take" else "The coach’s take", on.onGameTake)
 
             // Every rating, both sides.
             Section("Moves")
@@ -372,14 +360,14 @@ internal fun ReportSheet(s: ReviewUiState, review: Review, record: GameRecord, g
                 val them = review.accuracy(player.opposite, p)
                 if (me == null && them == null) return@forEach
                 val first = review.notes.firstOrNull { it.phase == p }?.ply
-                PhaseRow(p, me, them, opponent) { if (first != null) { more.onCloseReport(); more.onJump(first) } }
+                PhaseRow(p, me, them, opponent) { if (first != null) { on.onCloseReport(); on.onJump(first) } }
             }
 
             // Key moments.
             val keys = review.keyMoments
             Section("Key moments · ${keys.count { it.importance != Importance.INFO }}")
             if (keys.isEmpty()) Text("A quiet game: no single move changed it much.", style = BodyText.copy(color = CmColors.Muted))
-            keys.forEach { k -> KeyRow(k, review, game, player, opponent) { more.onCloseReport(); more.onJump(k.ply) } }
+            keys.forEach { k -> KeyRow(k, review, game, player, opponent) { on.onCloseReport(); on.onJump(k.ply) } }
 
             // What this game teaches.
             Section("What to take from it")
@@ -391,7 +379,7 @@ internal fun ReportSheet(s: ReviewUiState, review: Review, record: GameRecord, g
             learning.pattern?.let { ReportLine("Pattern", it, CmColors.Gold) }
             ReportLine("Practise", learning.practise, CmColors.Muted)
             ReportLine("Next game", learning.nextGameFocus, CmColors.Gold)
-            learning.weaknessPly?.let { ply -> LineButton("Go to that move", { more.onCloseReport(); more.onJump(ply) }) }
+            learning.weaknessPly?.let { ply -> LineButton("Go to that move", { on.onCloseReport(); on.onJump(ply) }) }
 
             // How deep the engine looked.
             Section("Analysis")
@@ -408,10 +396,10 @@ internal fun ReportSheet(s: ReviewUiState, review: Review, record: GameRecord, g
                 style = BodyText.copy(color = CmColors.Muted, fontSize = 13.5.sp),
             )
             if (ready != null && (ready.level < AnalysisLevel.DEEP || !ready.hasLines) && work !is ReviewStatus.Analysing) {
-                LineButton("Analyse deeper", more.onDeepen, tone = CmColors.Gold)
+                LineButton("Analyse deeper", on.onDeepen, tone = CmColors.Gold)
             }
             Spacer(Modifier.height(4.dp))
-            GoldButton("Back to the review", more.onCloseReport, Modifier.fillMaxWidth())
+            GoldButton("Back to the review", on.onCloseReport, Modifier.fillMaxWidth())
         }
     }
 }

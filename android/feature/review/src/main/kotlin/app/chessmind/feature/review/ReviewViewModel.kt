@@ -9,9 +9,8 @@ import app.chessmind.chess.Move
 import app.chessmind.chess.Position
 import app.chessmind.chess.Side
 import app.chessmind.chess.review.GameReviewer
-import app.chessmind.chess.review.Importance
 import app.chessmind.chess.review.Moment
-import app.chessmind.chess.review.MomentKind
+import app.chessmind.chess.review.MoveQuality
 import app.chessmind.chess.review.Review
 import app.chessmind.common.AppResult
 import app.chessmind.data.GameRecord
@@ -63,6 +62,8 @@ data class Retry(
     val checking: Boolean = false,
     /** The opponent's answer to a move that doesn't work. */
     val refutation: Move? = null,
+    /** The review asked ("find something better") rather than the player tapping Retry: it can be skipped. */
+    val asked: Boolean = false,
 )
 
 /** "Explain more": closed, waiting for the coach, or showing words (from the AI coach or the built-in tip). */
@@ -73,14 +74,20 @@ data class ReviewUiState(
     val opponent: Opponent = Opponents.marco,
     val status: ReviewStatus = ReviewStatus.NotStarted,
     val prefs: UserPreferences = UserPreferences(),
-    val moment: Int = 0,
-    val showBetter: Boolean = true,
+    val stage: ReviewStage = ReviewStage.START,
+    val mode: ReviewMode = ReviewMode.KEY,
+    /** The better move is on the board instead of the one played. */
+    val showBetter: Boolean = false,
+    /** The player's mistakes already put to them as a question (they aren't asked twice). */
+    val asked: Set<Int> = emptySet(),
+    /** Moves between two stops are being played through quickly. */
+    val gliding: Boolean = false,
     val explanation: Explanation = Explanation(),
     val concept: Concept? = null,
     val savedPlies: Set<Int> = emptySet(),
     val message: String? = null,
     val missing: Boolean = false,
-    /** Every-move analysis: the index of the move shown, or null in the moments view. */
+    /** The index of the move shown; null on the start screen. */
     val browse: Int? = null,
     /** The game, replayed once (positions for every move). */
     val game: app.chessmind.chess.Game? = null,
@@ -96,6 +103,8 @@ data class ReviewUiState(
     val work: ReviewStatus? = null,
     /** The player's other reviewed games, newest first (for patterns in the learning report). */
     val history: List<ReviewedGame> = emptyList(),
+    /** Where the guided review stops. */
+    val stops: List<Stop> = emptyList(),
 ) {
     val ready: ReviewStatus.Ready? get() = status as? ReviewStatus.Ready
     val player: Side get() = record?.side ?: Side.WHITE
@@ -113,11 +122,18 @@ data class ReviewUiState(
     /** The player's own costly move at [browse], if there is one (it can be saved for Think it through). */
     val browseError: Moment? get() = browse?.let { b -> review?.errors?.firstOrNull { it.ply == b } }
     val review: Review? get() = (status as? ReviewStatus.Ready)?.review
-    val moments: List<Moment> get() = review?.moments.orEmpty()
-    val current: Moment? get() = moments.getOrNull(moment)
-    val copy: MomentCopy? get() = current?.let { ReviewCopy.copy(it, opponent.firstName) }
-    /** The better move is shown when there is one and the player chose to see it. */
-    val showingBetter: Boolean get() = showBetter && current?.better != null
+    val stop: Stop? get() = browse?.let { b -> stops.firstOrNull { it.ply == b } }
+    val nextStop: Stop? get() = stops.firstOrNull { it.ply > (browse ?: -1) }
+    /** The words for the move shown. Worked out from the board each time: keep the result while the move stays. */
+    fun moveCopy(): MoveCopy? {
+        val n = note
+        val g = game
+        val r = review
+        if (n == null || g == null || r == null) return null
+        val previous = if (n.ply > 0) g.positionAt(n.ply - 1) to g.moves[n.ply - 1] else null
+        return ReviewCopy.moveCopy(n, g.positionAt(n.ply), r.evals, player, opponent.firstName, r, previous)
+    }
+    val showingBetter: Boolean get() = showBetter && note?.best != null
 }
 
 @HiltViewModel
@@ -144,6 +160,17 @@ class ReviewViewModel @Inject constructor(
         return runCatching { record.toGame() }.getOrNull().also { replayed = record to it }
     }
 
+    private var guided: Pair<Review, List<Stop>>? = null
+
+    /** The stops are worked out once per review. */
+    private fun guide(record: GameRecord?, review: Review?): List<Stop> {
+        if (record == null || review == null) return emptyList()
+        guided?.let { (r, stops) -> if (r === review) return stops }
+        val stops = replay(record)?.let { ReviewGuide.stops(review, it, record.side) }.orEmpty()
+        guided = review to stops
+        return stops
+    }
+
     private val background = combine(service.work(gameId), service.reviewed.map { all -> all.filter { it.record.id != gameId } }) { w, h -> w to h }
 
     val state: StateFlow<ReviewUiState> = combine(
@@ -163,6 +190,7 @@ class ReviewViewModel @Inject constructor(
             prefs = p,
             savedPlies = saved,
             missing = record == null,
+            stops = guide(record, (status as? ReviewStatus.Ready)?.review),
         )
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), ReviewUiState())
 
@@ -170,63 +198,120 @@ class ReviewViewModel @Inject constructor(
         viewModelScope.launch {
             service.status(gameId).collect { s ->
                 if (s is ReviewStatus.NotStarted) service.request(gameId)
-                if (s is ReviewStatus.Ready) {
-                    // Open on the turning point, or else the first moment (the prototype opens on the decisive one).
-                    local.update { l ->
-                        if (l.moment != 0 || l.explanation.open) l
-                        else l.copy(moment = s.review.moments.indexOfFirst { it.kind == MomentKind.TURNING_POINT }.coerceAtLeast(0))
-                    }
-                }
             }
         }
     }
 
-    fun select(index: Int) {
-        val count = state.value.moments.size
-        if (count == 0) return
-        val i = ((index % count) + count) % count
-        explainJob?.cancel()
-        stopAutoplay()
-        lineJob?.cancel()
-        local.update { it.copy(moment = i, showBetter = true, explanation = Explanation(), browse = null, line = null, retry = null) }
+    /** Leaves the start screen for the first stop (or the first move). */
+    fun start(mode: ReviewMode = state.value.mode) {
+        local.update { it.copy(stage = ReviewStage.WALK, mode = mode, browse = null) }
+        if (mode == ReviewMode.EVERY) arrive(0) else next()
     }
 
-    /** Shows move [ply] in the every-move analysis (leaving any line or retry). */
+    /** Key moments or every move. The place in the game stays. */
+    fun mode(mode: ReviewMode) {
+        stopMoving()
+        local.update { it.copy(mode = mode) }
+    }
+
+    /**
+     * On to the next stop (key moments) or the next move. Moves in between are played through quickly, so the game
+     * stays one story. After the last one comes the end of the review.
+     */
+    fun next() {
+        val s = state.value
+        val l = local.value
+        val count = s.notes.size
+        if (count == 0) return
+        stopMoving()
+        val here = l.browse ?: -1
+        if (l.mode == ReviewMode.EVERY) {
+            if (here + 1 >= count) finish() else arrive(here + 1)
+            return
+        }
+        val target = s.stops.firstOrNull { it.ply > here }?.ply
+        if (target == null) {
+            finish()
+            return
+        }
+        val from = maxOf(here + 1, target - GLIDE_MAX)
+        if (from >= target) {
+            arrive(target)
+            return
+        }
+        playJob = viewModelScope.launch {
+            local.update { it.copy(gliding = true) }
+            val pause = (GLIDE_TOTAL_MS / (target - from)).coerceIn(GLIDE_MIN_MS, GLIDE_STEP_MS)
+            for (ply in from until target) {
+                browse(ply)
+                delay(pause)
+            }
+            local.update { it.copy(gliding = false) }
+            arrive(target)
+        }
+    }
+
+    /** Back one stop, or one move. Before the first one is the start screen. */
+    fun previous() {
+        val s = state.value
+        stopMoving()
+        val here = local.value.browse ?: return
+        val target = if (local.value.mode == ReviewMode.EVERY) here - 1 else s.stops.lastOrNull { it.ply < here }?.ply ?: -1
+        if (target < 0) toStart() else browse(target)
+    }
+
+    /**
+     * Shows a move the player came to with Next. At their own mistake the review asks first: the position before the
+     * move, theirs to try again. It asks once, and every question can be skipped.
+     */
+    private fun arrive(ply: Int) {
+        browse(ply)
+        val s = state.value
+        val note = s.notes.getOrNull(ply) ?: return
+        if (note.mover == s.player && note.quality >= MoveQuality.MISTAKE && note.best != null && ply !in local.value.asked) {
+            local.update { it.copy(retry = Retry(ply, asked = true), asked = it.asked + ply) }
+        }
+    }
+
+    /** The end of the review: one lesson, and the position behind it saved for practice. */
+    private fun finish() {
+        local.update { it.copy(stage = ReviewStage.FINISH, retry = null, line = null, explanation = Explanation()) }
+        val s = state.value
+        val worst = s.review?.errors?.maxByOrNull { it.lossCp } ?: return
+        save(worst, quiet = true)
+    }
+
+    fun toStart() {
+        stopMoving()
+        explainJob?.cancel()
+        lineJob?.cancel()
+        local.update { it.copy(stage = ReviewStage.START, browse = null, line = null, retry = null, explanation = Explanation()) }
+    }
+
+    private fun stopMoving() {
+        playJob?.cancel()
+        local.update { it.copy(autoplay = false, gliding = false) }
+    }
+
+    /** Shows move [ply] (leaving any line or retry). */
     fun browse(ply: Int) {
         val count = state.value.notes.size
         if (count == 0) return
         explainJob?.cancel()
         lineJob?.cancel()
         retryJob?.cancel()
-        local.update { it.copy(browse = ply.coerceIn(0, count - 1), explanation = Explanation(), line = null, retry = null) }
+        local.update { it.copy(stage = ReviewStage.WALK, browse = ply.coerceIn(0, count - 1), showBetter = false, explanation = Explanation(), line = null, retry = null) }
     }
 
     /** A move chosen by hand stops autoplay. */
     fun jump(ply: Int) {
-        stopAutoplay()
+        stopMoving()
         browse(ply)
-    }
-
-    fun first() = jump(0)
-
-    fun last() = jump(state.value.notes.size - 1)
-
-    /** The next (or previous) key moment from where the player is, without losing their place in the game. */
-    fun key(forward: Boolean) {
-        val s = state.value
-        val keys = s.review?.keyMoments.orEmpty().filter { it.importance != Importance.INFO }.map { it.ply }
-        val here = s.browse ?: s.current?.ply ?: -1
-        val target = if (forward) keys.firstOrNull { it > here } else keys.lastOrNull { it < here }
-        if (target == null) {
-            say(if (keys.isEmpty()) "No key moments in this game: it was decided by small things." else if (forward) "That was the last key moment." else "That was the first key moment.")
-            return
-        }
-        jump(target)
     }
 
     fun toggleAutoplay() {
         if (local.value.autoplay) {
-            stopAutoplay()
+            stopMoving()
             return
         }
         val s = state.value
@@ -246,11 +331,6 @@ class ReviewViewModel @Inject constructor(
         }
     }
 
-    private fun stopAutoplay() {
-        playJob?.cancel()
-        local.update { it.copy(autoplay = false) }
-    }
-
     fun cycleSpeed() = local.update { it.copy(speed = (it.speed + 1) % SPEEDS.size) }
 
     /**
@@ -261,7 +341,7 @@ class ReviewViewModel @Inject constructor(
         val s = state.value
         val note = s.note ?: return
         val game = s.game ?: return
-        stopAutoplay()
+        stopMoving()
         val (from, candidate) = if (which < 0) note.ply + 1 to note.replies.firstOrNull() else note.ply to note.lines.getOrNull(which)
         candidate ?: return
         val raw = candidate.pv.ifEmpty { listOf(candidate.move) }
@@ -303,7 +383,7 @@ class ReviewViewModel @Inject constructor(
         val s = state.value
         val note = s.note ?: return
         if (note.mover != s.player || !note.quality.isError) return
-        stopAutoplay()
+        stopMoving()
         lineJob?.cancel()
         local.update { it.copy(retry = Retry(note.ply), line = null) }
     }
@@ -365,7 +445,7 @@ class ReviewViewModel @Inject constructor(
     fun retryAgain() = local.update { l -> l.retry?.let { l.copy(retry = it.copy(tried = null, verdict = null, refutation = null)) } ?: l }
 
     fun openReport() {
-        stopAutoplay()
+        stopMoving()
         local.update { it.copy(reportOpen = true) }
     }
 
@@ -416,28 +496,30 @@ class ReviewViewModel @Inject constructor(
         }
     }
 
-    /** One move forward or back; from the moments view it starts at the current moment. */
+    /** One move forward or back, whatever the mode (swiping the card). */
     fun step(delta: Int) {
-        val s = state.value
-        val from = s.browse ?: s.current?.ply ?: (if (delta > 0) -1 else s.notes.size)
+        val from = local.value.browse ?: return
         jump(from + delta)
     }
 
-    fun exitBrowse() {
-        stopAutoplay()
-        lineJob?.cancel()
-        local.update { it.copy(browse = null, line = null, retry = null) }
+    fun showBetter(better: Boolean) = local.update { it.copy(showBetter = better) }
+
+    /** "See the answer": closes the question and shows the better move on the board. */
+    fun answer() {
+        retryJob?.cancel()
+        local.update { it.copy(retry = null, showBetter = true) }
     }
-
-    fun next() = select(state.value.moment + 1)
-
-    fun showBetter(better: Boolean) = local.update { it.copy(showBetter = better, explanation = it.explanation.copy(open = false)) }
 
     fun retry() = service.request(gameId)
 
     companion object {
         val SPEEDS = floatArrayOf(0.5f, 1f, 2f)
         const val AUTOPLAY_MS = 1_600
+        /** Moves between two stops: quick, never longer than [GLIDE_TOTAL_MS] and never more than [GLIDE_MAX] of them. */
+        const val GLIDE_STEP_MS = 420L
+        const val GLIDE_MIN_MS = 160L
+        const val GLIDE_TOTAL_MS = 2_600L
+        const val GLIDE_MAX = 16
         const val LINE_MS = 900L
         val CHECK = app.chessmind.chess.bot.SearchLimits(multiPv = 1, depth = 14, movetimeMs = 300)
     }
@@ -461,36 +543,40 @@ class ReviewViewModel @Inject constructor(
             local.update { it.copy(explanation = Explanation()) }
             return
         }
-        val m = s.current ?: return
-        val copy = s.copy ?: return
+        val note = s.note ?: return
+        val copy = s.moveCopy() ?: return
+        val game = s.game ?: return
         val record = s.record ?: return
+        val built = listOfNotNull(copy.takeaway, copy.concept?.body).joinToString(" ").ifEmpty { "Ask two things of every move: what does it do, and what does it leave behind?" }
         if (!ai.available || !s.prefs.cloudExplanations) {
-            local.update { it.copy(explanation = Explanation(open = true, text = copy.tip)) }
+            local.update { it.copy(explanation = Explanation(open = true, text = built)) }
             return
         }
         local.update { it.copy(explanation = Explanation(open = true, loading = true)) }
         explainJob = viewModelScope.launch {
             val request = ExplainRequest(
-                fen = m.fen,
+                fen = game.positionAt(note.ply).toFen(),
                 playerSide = if (record.playerSide == "b") "Black" else "White",
                 level = record.coachLevel.lowercase(),
-                question = "Explain this moment from the player's game in a review: what happened, and the habit that " +
-                    "would have found ${copy.betterLabel?.substringAfter("· ") ?: "this move"}.",
+                question = "Explain this move from the player's game in a review: the idea behind it, and what to look for next time.",
                 facts = copy.facts,
                 moves = copy.moves,
             )
             val text = when (val r = ai.explain(request)) {
                 is AppResult.Ok -> r.value
-                is AppResult.Err -> copy.tip
+                is AppResult.Err -> built
             }
             local.update { it.copy(explanation = Explanation(open = true, text = text)) }
         }
     }
 
-    /** Saves the moment's position for "Think it through". */
+    /** Saves the position of the player's mistake for "Think it through". */
     fun save() {
+        save(state.value.browseError ?: return, quiet = false)
+    }
+
+    private fun save(m: Moment, quiet: Boolean) {
         val s = state.value
-        val m = (if (s.browse != null) s.browseError else s.current) ?: return
         val record = s.record ?: return
         viewModelScope.launch {
             drills.save(
@@ -507,7 +593,7 @@ class ReviewViewModel @Inject constructor(
                     createdAt = System.currentTimeMillis(),
                 ),
             )
-            local.update { it.copy(message = "Saved to Think it through") }
+            if (!quiet) local.update { it.copy(message = "Saved to Think it through") }
         }
     }
 }

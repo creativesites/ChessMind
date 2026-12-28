@@ -7,6 +7,11 @@ import app.chessmind.chess.Position
 import app.chessmind.chess.Side
 import app.chessmind.chess.Squares
 import app.chessmind.chess.bot.Candidate
+import app.chessmind.chess.explain.Board
+import app.chessmind.chess.explain.Exchange
+import app.chessmind.chess.explain.ReasonKind
+import app.chessmind.chess.explain.Reasons
+import app.chessmind.chess.explain.Voice
 import app.chessmind.chess.opening.OpeningInfo
 import app.chessmind.chess.opening.Openings
 import app.chessmind.chess.uci.UciScore
@@ -167,10 +172,13 @@ data class Moment(
 
 /** A board fact about one move, for the coach's words and the board's beams and marks. */
 sealed interface Fact {
+    /** A tactic worth looking for: a check, a fork, a mate, or a capture that wins something. An even trade isn't one. */
+    val isForcing: Boolean get() = this is Check || this is Fork || this is Mates || (this is Captures && wins)
+
     data object Check : Fact
 
-    /** The move captures [piece] on [square]. */
-    data class Captures(val square: Int, val piece: Piece) : Fact
+    /** The move captures [piece] on [square]. [wins]: more comes off for the other side once the exchange is over. */
+    data class Captures(val square: Int, val piece: Piece, val wins: Boolean) : Fact
 
     /** The piece that moved to [from] attacks all of [targets] at once. */
     data class Fork(val from: Int, val targets: List<Int>) : Fact
@@ -183,6 +191,9 @@ sealed interface Fact {
 
     /** After the opponent's reply the player loses [piece] on [square]. [guardMoved]: the moved piece was guarding it. */
     data class LosesPiece(val square: Int, val piece: Piece, val guardMoved: Boolean) : Fact
+
+    /** The opponent's reply [by] hits [targets] at once and comes out ahead: the tactic this move walked into. */
+    data class AllowsFork(val by: Move, val targets: List<Int>) : Fact
 
     /** The move develops a minor piece from the back rank, or castles (a good-habit moment). */
     data class Develops(val piece: Piece) : Fact
@@ -202,14 +213,16 @@ data class Summary(
 enum class Phase { OPENING, MIDDLEGAME, ENDGAME }
 
 object GameReviewer {
-    /** Opening for the first 10 moves each; endgame once little but kings, pawns and a few pieces are left. */
-    fun phase(position: Position, ply: Int): Phase {
-        val material = position.pieces().values.filter { it.type != PieceType.KING && it.type != PieceType.PAWN }.sumOf { it.type.value }
-        return when {
-            material <= 14 -> Phase.ENDGAME
-            ply < 20 -> Phase.OPENING
-            else -> Phase.MIDDLEGAME
-        }
+    /** Little but kings, pawns and a few pieces are left. */
+    fun isEndgame(position: Position): Boolean =
+        position.pieces().values.filter { it.type != PieceType.KING && it.type != PieceType.PAWN }.sumOf { it.type.value } <= 14
+
+    /** The opening lasts while the knights and bishops are still coming out: at least 5 moves each, at most 15. */
+    fun phase(position: Position, ply: Int): Phase = when {
+        isEndgame(position) -> Phase.ENDGAME
+        ply < 10 -> Phase.OPENING
+        ply < 30 && Side.entries.sumOf { Board.minorsAtHome(position, it).size } >= 3 -> Phase.OPENING
+        else -> Phase.MIDDLEGAME
     }
 
     /** A loss this big at one move is a turning point. */
@@ -260,7 +273,7 @@ object GameReviewer {
         // A missed chance: a forcing move (check, capture, fork, mate) that won clearly more than what was played.
         open.filter { it.loss >= MISSED_CP && !taken(it.i) && it.best != null }
             .map { it to factsOf(positions[it.i], it.best!!, analyses[it.i]) }
-            .filter { (_, facts) -> facts.any { it is Fact.Check || it is Fact.Captures || it is Fact.Fork || it is Fact.Mates } }
+            .filter { (_, facts) -> facts.any { it.isForcing } }
             .maxByOrNull { (p, _) -> p.loss }
             ?.let { (p, _) -> chosen += moment(positions, moves, analyses, p.i, MomentKind.MISSED_CHANCE, p.best, p.loss) }
         // A good move: the player found the only good move.
@@ -348,7 +361,7 @@ object GameReviewer {
             if (quality == MoveQuality.GREAT && bestCp <= -50) add(MoveTag.STRONG_DEFENCE)
             if (quality >= MoveQuality.MISTAKE && best != null && !agreed) {
                 val facts = factsOf(position, best, analyses[i])
-                if (facts.any { it is Fact.Check || it is Fact.Captures || it is Fact.Fork || it is Fact.Mates }) add(MoveTag.MISSED_TACTIC)
+                if (facts.any { it.isForcing }) add(MoveTag.MISSED_TACTIC)
             }
             if (previous != null && previous.quality >= MoveQuality.MISTAKE && previous.quality != MoveQuality.BOOK) {
                 if (quality <= MoveQuality.EXCELLENT) add(MoveTag.PUNISHED)
@@ -424,7 +437,12 @@ object GameReviewer {
             analyses.getOrNull(i + 1)?.maxByOrNull { it.score }?.score?.let { s ->
                 if (s is UciScore.Mate && s.moves > 0) add(Fact.AllowsMate(s.moves))
             }
-            if (reply != null && kind != MomentKind.GOOD_MOVE && kind != MomentKind.GOOD_HABIT) lostPiece(position, played, positions[i + 1], reply)?.let(::add)
+            if (reply != null && kind != MomentKind.GOOD_MOVE && kind != MomentKind.GOOD_HABIT) {
+                val line = analyses[i + 1].maxBy { it.score }
+                lostPiece(position, played, positions[i + 1], line)?.let(::add)
+                Reasons.good(positions[i + 1], reply, Voice(position.sideToMove), line).firstOrNull { it.kind == ReasonKind.FORK }
+                    ?.takeIf { line.score.centipawns > 0 }?.let { add(Fact.AllowsFork(reply, it.squares)) }
+            }
         }
         return Moment(
             ply = i,
@@ -447,7 +465,8 @@ object GameReviewer {
             if (after.isInCheck()) add(Fact.Check)
             position.capturedPiece(move)?.let { piece ->
                 val square = if (position.isEnPassant(move)) Squares.of(Squares.file(move.to), Squares.rank(move.from)) else move.to
-                add(Fact.Captures(square, piece))
+                val pv = lines.firstOrNull { it.move == move }?.pv.orEmpty().ifEmpty { listOf(move) }
+                add(Fact.Captures(square, piece, wins = Exchange.follow(position, pv, position.sideToMove).net >= 1))
             }
             fork(after, move.to)?.let(::add)
         }
@@ -472,14 +491,17 @@ object GameReviewer {
         return if (targets.size >= 2 && safe) Fact.Fork(from, targets) else null
     }
 
-    /** After [played] and the reply, the piece the player loses, if the reply captures one. */
-    private fun lostPiece(before: Position, played: Move, after: Position, reply: Move): Fact.LosesPiece? {
-        if (!after.isCapture(reply)) return null
-        val piece = after.pieceAt(reply.to) ?: return null
-        if (piece.type == PieceType.KING) return null
+    /** The piece the player loses for good after [played], if the reply's line comes out ahead (not an even trade). */
+    private fun lostPiece(before: Position, played: Move, after: Position, reply: Candidate): Fact.LosesPiece? {
+        val me = before.sideToMove
+        val result = Exchange.follow(before, listOf(played) + reply.pv.ifEmpty { listOf(reply.move) }, me)
+        if (result.net >= 0) return null
+        val lost = result.lostNet.maxByOrNull { it.piece.type.value } ?: return null
+        // The square has to mean something on the board the player is looking at.
+        if (after.pieceAt(lost.square) != lost.piece) return null
         // Was the moved piece guarding the lost one before it moved?
-        val guardMoved = reply.to != played.to && played.from in before.attackers(reply.to, before.sideToMove)
-        return Fact.LosesPiece(reply.to, piece, guardMoved)
+        val guardMoved = lost.square != played.to && played.from in before.attackers(lost.square, me)
+        return Fact.LosesPiece(lost.square, lost.piece, guardMoved)
     }
 
     private fun habitOf(position: Position, move: Move): Fact? {

@@ -55,8 +55,8 @@ object CoachCopy {
                     }
                     is HoldReason.AllowsMate -> replySan?.let { "After **$it**, $opp has mate in ${r.mateIn}." }
                         ?: "$opp gets a forced mate after this."
-                    is HoldReason.Worse -> (replySan?.let { "**$it** is a strong answer. " }.orEmpty()) +
-                        "This move gives away about ${pawns(hold.lossCp)}."
+                    is HoldReason.Worse -> why(san, hold) ?: ((replySan?.let { "**$it** is a strong answer. " }.orEmpty()) +
+                        "This move gives away about ${pawns(hold.lossCp)}.")
                 }
             }
             CoachLevel.DIRECT -> when (val r = hold.reason) {
@@ -72,8 +72,9 @@ object CoachCopy {
                 }
                 is HoldReason.AllowsMate -> (replySan?.let { "**$san** lets $opp mate: after **$it** it’s mate in ${r.mateIn}." }
                     ?: "**$san** lets $opp force mate.") + stronger
-                is HoldReason.Worse -> (replySan?.let { "**$san** runs into **$it**" } ?: "**$san**") +
-                    ", which costs you about ${pawns(hold.lossCp)}.$stronger"
+                is HoldReason.Worse -> (
+                    why(san, hold) ?: ((replySan?.let { "**$san** runs into **$it**" } ?: "**$san**") + ", which costs you about ${pawns(hold.lossCp)}.")
+                    ) + stronger
             }
         }
         val actions = buildList {
@@ -83,6 +84,9 @@ object CoachCopy {
         }
         return CoachPanel(kicker = "Held move", text = text, actions = actions)
     }
+
+    /** The main reason a held move is bad, from the board and the engine's line; null when none was found. */
+    private fun why(san: String, hold: Hold): String? = hold.why.firstOrNull()?.let { "**$san** ${it.text}." }
 
     /** "Show me": who attacks and who defends, drawn on the board (prototype `.beam` + `.lab`). */
     fun heldOverlay(position: Position, hold: Hold): CoachOverlay {

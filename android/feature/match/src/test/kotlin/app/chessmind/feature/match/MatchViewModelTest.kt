@@ -225,7 +225,8 @@ class MatchViewModelTest {
         assertTrue(nudge.text, nudge.text.contains("knight"))
         assertEquals(app.chessmind.chess.Squares.parse("g1"), vm.state.value.hintFrom)
         vm.revealHint()
-        assertTrue(vm.state.value.coach!!.text.startsWith("**Nf3**."))
+        val shown = vm.state.value.coach!!.text
+        assertTrue(shown, shown.startsWith("**Nf3** develops your knight"))
         assertEquals(1, vm.state.value.hints)
         vm.dismissCoach()
         assertNull(vm.state.value.coach)

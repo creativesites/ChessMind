@@ -21,6 +21,8 @@ import app.chessmind.chess.coach.CriticalMoment
 import app.chessmind.chess.coach.HeldMoveDetector
 import app.chessmind.chess.coach.Hold
 import app.chessmind.chess.coach.Threats
+import app.chessmind.chess.explain.Reasons
+import app.chessmind.chess.explain.Voice
 import app.chessmind.chess.bot.BotPolicy
 import app.chessmind.chess.bot.SearchLimits
 import app.chessmind.data.GameRecord
@@ -951,16 +953,15 @@ class MatchViewModel @Inject constructor(
         val s = _state.value
         val m = s.hintMove ?: return
         val pos = s.game.position
-        val after = pos.play(m)
-        val captured = pos.capturedPiece(m)
-        val why = when {
-            after.legalMoves().isEmpty() && after.isInCheck() -> "It’s checkmate."
-            captured != null -> "It takes the ${captured.type.name.lowercase()}."
-            after.isInCheck() -> "It gives check."
-            m.promotion != null -> "It promotes."
-            else -> "It improves your position."
+        val line = prefetched(s.game)?.firstOrNull { it.move == m }
+        val why = Reasons.good(pos, m, Voice(s.playerSide), line)
+        val san = San.of(pos, m)
+        val text = when (why.size) {
+            0 -> "**$san** is the engine’s choice. There’s no single reason to point at: it keeps everything in order."
+            1 -> "**$san** ${why[0].text}."
+            else -> "**$san** ${why[0].text}. It also ${why[1].text}."
         }
-        val panel = explainable(CoachPanel("Hint", "**${San.of(pos, m)}**. $why"), AiFacts.hint(pos, m, s.coachLevel))
+        val panel = explainable(CoachPanel("Hint", text), AiFacts.hint(pos, m, s.coachLevel, why.take(3)))
         _state.update { it.copy(coach = panel, hintRevealed = true) }
     }
 

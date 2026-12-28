@@ -160,7 +160,7 @@ private fun MomentTile(m: SkillMoment, onClick: () -> Unit) {
         m.moment.betterFacts.any { it is Fact.Fork } -> "a fork you missed"
         lost != null && lost.guardMoved -> "a guard walked away"
         lost != null -> "a piece left loose"
-        m.moment.betterFacts.any { it is Fact.Captures } -> "a free piece you missed"
+        m.moment.betterFacts.any { it is Fact.Captures && it.wins } -> "a free piece you missed"
         else -> "a costly move"
     }
     GlassCard(

@@ -74,7 +74,7 @@ object LearningReports {
     }
 
     fun thinkingError(skill: Skill): String = when (skill) {
-        Skill.TACTICS -> "Choosing a quiet move before checking the forcing ones: checks, captures and threats."
+        Skill.TACTICS -> "Playing before looking at the forcing moves, yours and your opponent's: checks, captures and threats."
         Skill.PIECE_SAFETY -> "Moving a piece without asking what it was guarding, or what the opponent can take afterwards."
         Skill.OPENING -> "Spending opening moves on something other than development, the centre and castling."
         Skill.KING_SAFETY -> "Not asking what your opponent threatens against your king before you play."
