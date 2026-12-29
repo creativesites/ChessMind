@@ -60,10 +60,10 @@ data class BotConfig(
         )
         val explorer = BotConfig(
             id = "bea", version = 0, targetRating = 800,
-            temperatureCp = 190.0, openingTemperatureCp = 80.0, blunderCapCp = 650, blunderChance = 0.11,
-            missMateInOneChance = 0.35,
+            temperatureCp = 250.0, openingTemperatureCp = 120.0, blunderCapCp = 800, blunderChance = 0.17,
+            missMateInOneChance = 0.5,
             style = BotStyle(aggression = 0.4, originality = 0.3),
-            styleWeightCp = 45.0, search = SearchLimits(multiPv = 16, depth = 6, movetimeMs = 450),
+            styleWeightCp = 45.0, search = SearchLimits(multiPv = 20, depth = 5, movetimeMs = 400),
         )
         val defender = BotConfig(
             id = "ada", version = 0, targetRating = 1100,
