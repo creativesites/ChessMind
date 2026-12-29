@@ -7,6 +7,7 @@ import android.os.Build
 import android.util.Log
 import android.view.HapticFeedbackConstants
 import android.view.View
+import android.view.ViewGroup
 import android.webkit.ConsoleMessage
 import android.webkit.RenderProcessGoneDetail
 import android.webkit.WebChromeClient
@@ -198,6 +199,8 @@ internal class WorldHost(
     private var awake: Boolean? = null
 
     val web: WebView = WebView(context).apply {
+        // Without an explicit size the WebView treats its height as "wrap content", and CSS vh units come out as 0.
+        layoutParams = ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT)
         setBackgroundColor(android.graphics.Color.TRANSPARENT)
         overScrollMode = View.OVER_SCROLL_NEVER
         isVerticalScrollBarEnabled = false
@@ -300,7 +303,7 @@ internal class WorldHost(
         if (closed) return
         closed = true
         scope.cancel()
-        (web.parent as? android.view.ViewGroup)?.removeView(web)
+        (web.parent as? ViewGroup)?.removeView(web)
         web.destroy()
     }
 
