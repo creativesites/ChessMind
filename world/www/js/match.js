@@ -159,7 +159,7 @@ export class Match {
       const man = this.board.men.get(m.from); this.board.lift(m.from, m.to);
       const move = { from: m.from, to: m.to, promo: m.promo }, deep = ask('look', { fen, move, ms: 420 }), j = await ask('judge', { fen, move, ms: 380 }); this.ahead = { fen, m, deep }; if (tk !== this.token) return;
       const care = [0, 1, 4].includes(X.S.focus?.skill), bad = j && j.loss >= (care ? 130 : 160) && (j.score < 350 || j.mate) && j.score + j.loss > -500;
-      if (bad) { const look = await deep; if (tk !== this.token) return; j.why = look ? T.bad(g, m, look, this.me, this.no) : []; if (look && !look.is) { j.best = look.best.m; j.reply = look.reply?.m || j.reply; } this.board.select(null); Sound.hold(); return this.hold(m, j, key, man); }
+      if (bad) { const look = await deep; if (tk !== this.token) return; j.why = look ? T.bad(g, m, look, this.me, this.no) : []; if (look && !look.is) { j.best = look.best.m; j.reply = look.reply?.m || j.reply; } this.board.select(null); this.note(); Sound.hold(); return this.hold(m, j, key, man); }
     }
     await this.play(m); if (tk === this.token) { this.reflect(fen, m); this.turn(); }
   }
