@@ -130,3 +130,4 @@ body.app #start small{display:none}
 .dots{display:flex;gap:8px;margin:12px 0}.dots i{width:14px;height:14px;border-radius:50%;background:var(--line)}.dots i.on{background:var(--coach)}
 @media(max-width:640px){#goals{top:calc(116px + var(--st))}#quest{top:calc(172px + var(--st))}.touch.free #coach{top:calc(256px + var(--st))}}
 #tw{display:block;width:100%;margin-top:16px}
+@media(max-width:640px){.inmatch #toast{top:calc(72px + var(--st))}}

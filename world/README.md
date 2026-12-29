@@ -10,7 +10,7 @@ There is no build step: change a file here and both change.
 | Place | Square | Replaces |
 |---|---|---|
 | Crossroads | e2 | Home |
-| Frostkeep, Long Garden, Fork Farm, Ember Crater, Oddwood | b7, b5, g4, g7, e7 | The five AI opponents and pre-game |
+| Daisy Patch, Lookout Hill, Frostkeep, Long Garden, Fork Farm, Ember Crater, Oddwood | c3, g3, b7, b5, g4, g7, e7 | The seven AI opponents (500 to 1300) and pre-game |
 | Coach's Grove | b3 | Coach tab, skill map (eight trees), Think it through |
 | Memory Lane | e4 | Games and review: a finished game as a path whose height is the advantage |
 | Open Harbour | h3 | Online play (a sample rival; there is no networking) |
@@ -45,6 +45,14 @@ New here: a verdict and reason after every coached move, a word when the rival s
 ### Known gap in the app's coach
 
 `Reasons.bad` only says a move "misses" something when the best line wins material, so a missed mate gets no reason of its own.
+
+## Learning and habit
+
+- **Your path** (`js/path.js`): six stages from Pawn to Champion (safe pieces, free material, checkmate, forks, pins and skewers, endgames). Each is a two-card lesson, puzzles (eight solved first time) and a goal to meet in a real game.
+- **Puzzles** (`js/puzzles.js`): 40 per theme from the Lichess puzzle database (CC0), written by `node tools/puzzles/make.js lichess_db_puzzle.csv`.
+- **Today**: three positions, your own due mistakes first, with a day streak.
+- **Three moments**: after a game, replay its three costliest positions on the board. The full walk on Memory Lane is optional.
+- **Honest progress**: a win that leaned on shown hints (more than one) or takebacks (more than three) pays less and lights no lamp.
 
 ## Run
 

@@ -108,7 +108,7 @@ export function makePath(X) {
       return `<section class="stage${now ? ' now' : ''}${done(s) ? ' done' : ''}${i > n ? ' later' : ''}"><h3><span>${i + 1}</span>${s.name}</h3>${now || done(s) ? `<button class="task" data-s="${i}" data-a="learn">${tick(P.cards[s.id])}<span>Lesson<small>Two ideas on the board</small></span></button><button class="task" data-s="${i}" data-a="solve">${tick(q >= NEED)}<span>Puzzles<small>${q} of ${NEED} solved first time</small></span></button><button class="task" data-s="${i}" data-a="test">${tick(P.tests[s.id])}<span>Game<small>${s.test.text}</small></span></button>` : ''}</section>`;
     }).join('')}</div>`, { acc: '#1fa87f' });
     $('#sheetIn .stages').onclick = e => { const b = e.target.closest('[data-a]'); if (!b) return; Sound.tap(); const s = STAGES[b.dataset.s]; if (b.dataset.a === 'learn') lesson(s); else if (b.dataset.a === 'solve') practise(s.theme, s.name); else { X.shut(); X.challenge(s); } };
-    $('#sheetIn .stage.now')?.scrollIntoView({ block: 'nearest' });
+    if (n > 0) $('#sheetIn .stage.now')?.scrollIntoView({ block: 'nearest' });
   }
 
   /** Today's three: up to two of your own mistakes that are due, the rest from the stage you're on. */
