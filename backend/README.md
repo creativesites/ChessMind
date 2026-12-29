@@ -47,7 +47,9 @@ Off until `AI_PROJECT` is set; the coach endpoints then answer 503 and the app u
 | `AI_DAILY_PER_USER` | Paid requests per player per day (default 40) |
 | `AI_DAILY_TOTAL` | Paid requests per day for the whole service (default 2000) |
 
-To switch it on:
+The quickest way, from your computer: `PROJECT=your-gcp-project backend/deploy.sh`. It enables the APIs, builds the
+container in Cloud Build, deploys one instance and prints what to do in the app. The steps it covers, by hand:
+
 
 1. Give the Cloud Run service account the role `roles/aiplatform.user`. There is no API key.
 2. Deploy with **at most one instance**. The cache, the daily limits and the idempotency store are in memory, so each

@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { Board } from './board.js';
 import { Flat, taken } from './flat.js';
 import { tween, ease, wait, Sound, clamp } from './kit.js';
-import { OPP, DRILLS, PLACES, COL } from './data.js';
+import { OPP, PLACES, COL } from './data.js';
 import { npcs, SCELL } from './world.js';
 import * as T from './teach.js';
 import { app } from './app.js';
@@ -24,7 +24,7 @@ export const ask = (op, d) => app.on && !lost ? stockfish.ask(op, d).catch(e => 
 const plural = (n, w) => `${n} ${w}${n === 1 ? '' : 's'}`;
 const list = a => a.length < 2 ? a.join('') : a.slice(0, -1).join(', ') + ' and ' + a[a.length - 1];
 const ENDED = { mate: 'CHECKMATE', stalemate: 'STALEMATE', fifty: 'FIFTY_MOVES', threefold: 'THREEFOLD_REPETITION', material: 'INSUFFICIENT_MATERIAL', time: 'TIMEOUT' };
-const TALK = { take: { ada: 'Into the vault.', elena: 'As planned.', tomasz: 'Loose! Mine!', marco: 'Ha! More!', iris: 'Ooh, shiny.' }, lost: { ada: 'The wall has a crack.', elena: 'Hm. I allowed for that.', tomasz: 'Hey! That was a good one.', marco: 'It was in my way.', iris: 'Take it. I have ideas.' }, check: { ada: 'Check. Politely.', elena: 'Check.', tomasz: 'Check! And what else?', marco: 'CHECK!', iris: 'Check, from over here.' } };
+const TALK = { take: { pip: 'Ooh! Mine now!', bea: 'Spotted it!', ada: 'Into the vault.', elena: 'As planned.', tomasz: 'Loose! Mine!', marco: 'Ha! More!', iris: 'Ooh, shiny.' }, lost: { pip: 'Oh. I needed that.', bea: 'Oops. Wandered off.', ada: 'The wall has a crack.', elena: 'Hm. I allowed for that.', tomasz: 'Hey! That was a good one.', marco: 'It was in my way.', iris: 'Take it. I have ideas.' }, check: { pip: 'Is that check? It is!', bea: 'Check!', ada: 'Check. Politely.', elena: 'Check.', tomasz: 'Check! And what else?', marco: 'CHECK!', iris: 'Check, from over here.' } };
 
 /** Makes the moves in a sentence bold. The words come from teach.js, never from a player or a model. */
 export const bold = (t, moves) => { for (const m of [...new Set(moves)].sort((a, b) => b.length - a.length)) t = t.replace(new RegExp(`(^|[^\\w>])(${m.replace(/[+#=]/g, '\\$&')})(?![\\w+#=])`, 'g'), '$1<b>$2</b>'); return t; };
@@ -39,13 +39,13 @@ export class Match {
   /** Names, captured pieces, clocks and whose turn it is, on the strips above and below the 2D board. */
   strips() {
     if (!this.on) return; const g = this.game, f = s => { s = Math.max(0, Math.ceil(s)); return `${s / 60 | 0}:${String(s % 60).padStart(2, '0')}`; }, mine = g.turn === this.me && !this.over;
-    for (const [id, side, name] of [['#sO', -this.me, this.drill ? 'Think it through' : this.cfg.rival || this.o.name], ['#sM', this.me, 'You']]) { const e = $(id); e.classList.toggle('go', !this.over && g.turn === side); e.querySelector('b').textContent = name; e.querySelector('small').textContent = this.drill ? (side === this.me ? '' : this.drill.name) : side === this.me ? this.X.S.rating : this.cfg.rival ? 1195 : this.o.rating; e.querySelector('span').innerHTML = this.drill ? '' : taken(g, side); const c = e.querySelector('time'); c.hidden = !this.clock; if (this.clock) c.textContent = f(this.clock[side === this.me ? 0 : 1]); }
+    for (const [id, side, name] of [['#sO', -this.me, this.drill ? this.set.name : this.cfg.rival || this.o.name], ['#sM', this.me, 'You']]) { const e = $(id); e.classList.toggle('go', !this.over && g.turn === side); e.querySelector('b').textContent = name; e.querySelector('small').textContent = this.drill ? (side === this.me ? '' : this.drill.name) : side === this.me ? this.X.S.rating : this.cfg.rival ? 1195 : this.o.rating; e.querySelector('span').innerHTML = this.drill ? '' : taken(g, side); const c = e.querySelector('time'); c.hidden = !this.clock; if (this.clock) c.textContent = f(this.clock[side === this.me ? 0 : 1]); }
     $('#sO').classList.toggle('think', !mine && !this.over && !this.drill);
   }
   /** cfg: {id, mode:'coached'|'rated'|'online', side:1|-1, rival?} or {drill:n} */
   async start(cfg) {
-    const X = this.X; this.cfg = cfg; this.on = true; this.over = false; this.busy = true; this.sans = []; this.past = []; this.hintStep = 0; this.pass = new Set(); this.notes = []; this.offered = new Set(); this.saw = null; this.spoke = -99; this.owed = null; this.lesson = null; this.slips = 0; this.tally = { hints: 0, takebacks: 0, held: 0, rethought: 0, anyway: 0 }; if (cfg.resume) { const { hints, takebacks, held, rethought, anyway } = cfg.resume; this.tally = { hints, takebacks, held, rethought, anyway }; } this.gid = cfg.resume?.id || crypto.randomUUID(); this.t0 = cfg.resume?.at || Date.now(); this.note(); this.token = {}; const tk = this.token;
-    this.drill = cfg.prac ? this.practice(cfg.prac) : cfg.drill !== undefined ? DRILLS[cfg.drill] : null; const L = cfg.lesson && T.lessons.find(l => l.id === cfg.lesson); if (L) cfg.side = L.side; this.o = this.drill ? null : OPP.find(o => o.id === cfg.id); this.me = this.drill?.me || cfg.side || 1; this.game = new C.Game(this.drill?.fen); this.coached = cfg.mode === 'coached' || !!this.drill; for (const u of cfg.resume?.moves || []) { const m = this.game.moves().find(m => uci(m) === u); if (!m) break; this.sans.push(this.game.san(m)); this.past.push(m); this.game.play(m); }
+    const X = this.X; this.cfg = cfg; this.on = true; this.over = false; this.busy = true; this.sans = []; this.past = []; this.hintStep = 0; this.pass = new Set(); this.notes = []; this.offered = new Set(); this.saw = null; this.spoke = -99; this.owed = null; this.lesson = null; this.slips = 0; this.tally = { hints: 0, takebacks: 0, held: 0, rethought: 0, anyway: 0 }; if (cfg.resume) { const { hints, takebacks, held, rethought, anyway } = cfg.resume; this.tally = { hints, takebacks, held, rethought, anyway }; } this.gid = cfg.resume?.id || crypto.randomUUID(); const was = X.S.assist; this.tally.shown = was && was.id === this.gid ? was.shown : 0; if (was && was.id === this.gid) this.tally.takebacks = Math.max(this.tally.takebacks, was.back); this.t0 = cfg.resume?.at || Date.now(); this.note(); this.token = {}; const tk = this.token;
+    this.set = cfg.set || null; this.item = cfg.item || null; this.drill = cfg.item ? this.position(cfg.item) : null; const L = cfg.lesson && T.lessons.find(l => l.id === cfg.lesson); if (L) cfg.side = L.side; this.o = this.drill ? null : OPP.find(o => o.id === cfg.id); this.me = this.drill?.me || cfg.side || 1; this.game = new C.Game(this.drill?.fen); this.coached = cfg.mode === 'coached' || !!this.drill; for (const u of cfg.resume?.moves || []) { const m = this.game.moves().find(m => uci(m) === u); if (!m) break; this.sans.push(this.game.san(m)); this.past.push(m); this.game.play(m); }
     const at = this.drill ? PLACES[1] : this.o, base = this.drill ? at.h : at.h + .45; X.idle(this.drill ? 'grove' : this.o.id, false);
     this.board = new Board(X.scene, at.x, base, at.z, { cell: SCELL, rival: this.o?.col || '#4b3a86', theme: X.S.theme, flat: this.flat }); this.board.g.rotation.y = this.me < 0 ? Math.PI : 0; this.board.g.updateMatrixWorld(true);
     document.body.classList.add('inmatch'); document.body.classList.remove('free'); $('#match').hidden = false; $('#mO').style.setProperty('--acc', this.o?.col || COL.coach); $('#mO b').textContent = cfg.rival || this.o?.name || 'Think it through'; $('#mO span').textContent = this.drill ? this.drill.name : cfg.rival ? '1195, sample rival' : this.o.rating + (this.coached ? ', coached' : ', rated'); $('#log').replaceChildren(...this.sans.map((s, i) => this.entry(s, i)));
@@ -55,17 +55,70 @@ export class Match {
     X.cam.match(this.board, () => this.X.talking());
     if (this.o) { npcs[this.o.id].hop = 1; X.say(npcs[this.o.id].g, cfg.rival ? 'Sitting in for your rival. Good luck!' : this.o.hi, 3.4, 4.6); }
     this.board.set(this.game, true, this.me); await wait(X.flat() ? .75 : 1.7); if (tk !== this.token) return; this.busy = false; const p = this.past.at(-1); if (p) { this.board.mark([[p.from, '#ffd873'], [p.to, '#ffc233']]); return this.turn(); }
-    if (this.drill) return this.scan(); if (L) this.teach(L); if (this.coached && X.once('trem')) X.coach('Tap a piece, then a square. If a piece of yours starts to <b>shiver</b>, it can be taken for free. After each move I’ll say what it did.', [['Got it', () => this.turn()]]); else { this.turn(); const f = X.S.focus; if (this.coached && !L && f && !X.talking()) X.coach(`${f.text ? `Last time: ${f.text} ` : ''}<b>This game:</b> ${T.HABITS[f.skill].toLowerCase().replace(/^./, c => c.toUpperCase())}`, [], 9); }
+    if (this.drill) return this.begin(); if (L) this.teach(L); if (this.coached && X.once('trem')) X.coach('Tap a piece, then a square. If a piece of yours starts to <b>shiver</b>, it can be taken for free. After each move I’ll say what it did.', [['Got it', () => this.turn()]]); else { this.turn(); const f = X.S.focus; if (this.coached && !L && f && !X.talking()) X.coach(`${f.text ? `Last time: ${f.text} ` : ''}<b>This game:</b> ${T.HABITS[f.skill].toLowerCase().replace(/^./, c => c.toUpperCase())}`, [], 9); }
   }
-  /** A position from one of your own games, back for another try. */
-  practice(p) { return { name: 'From your game', skill: p.skill, fen: p.fen, me: p.me, find: [], max: 60, p, go: `Last time you played <b>${p.san}</b>. It ${p.why}. Find something better.` }; }
-  scan() { const d = this.drill; if (!d.scan) { this.step = 'go'; return this.X.coach(d.go, []); } this.need = new Set(d.find); this.step = 'scan'; this.X.coach(`<b>Scan.</b> ${d.scan}`, []); }
+  /** A position to work on, from the path, the daily three or one of your own games. */
+  position(it) {
+    const turn = new C.Game(it.fen).turn;
+    if (it.type === 'card') return { card: true, fen: it.fen, me: turn };
+    if (it.type === 'line') return { fen: it.fen, me: -turn, line: it.line, go: it.go, skill: it.skill };
+    if (it.type === 'safe') return { fen: it.fen, me: turn, find: [it.sq], scan: 'Something of yours can be taken for free. Tap it.', got: 'Yes, nothing defends it.', go: 'Now save it. More than one move may work.', max: 140, skill: it.skill };
+    const p = it.p; return { fen: p.fen, me: p.me, find: [], max: 70, skill: p.skill, go: it.no ? `Move ${it.no}. You played <b>${p.san}</b>. What would you play instead?` : `Last time you played <b>${p.san}</b>. It ${p.why}. Find something better.` };
+  }
+  /** Plays a list of positions, one after another. set: {name, items, on(item, clean), done(), doneText} */
+  run(set) { set.i = 0; if (this.on) this.close(true); this.start({ item: set.items[0], set }); }
+  advance() { const set = this.set; if (++set.i < set.items.length) { this.close(true); this.start({ item: set.items[set.i], set }); } else { this.close(); set.done(); } }
+  get head() { const set = this.set; return `<small class="k">${set.name}${set.items.length > 1 ? `, ${set.i + 1} of ${set.items.length}` : ''}</small>`; }
+  get onward() { const set = this.set; return set.i + 1 < set.items.length ? 'Next' : set.doneText || 'Done'; }
+  /** The position is on the board: show the lesson card, or play their move and hand it over. */
+  async begin() {
+    const d = this.drill, tk = this.token; this.ply = 0; this.missed = false; this.tipped = 0;
+    if (d.card) { this.busy = true; this.board.mark((this.item.marks || []).map(n => [C.sq(n), COL.coach])); return this.X.coach(`${this.head}${this.item.text}`, [[this.onward, () => this.advance()]]); }
+    if (d.line) { this.busy = true; await wait(.35); if (tk !== this.token) return; await this.follow(); if (tk !== this.token) return; this.busy = false; this.from = this.game.fen(); return this.prompt(d.go); }
+    this.from = this.game.fen(); this.scan();
+  }
+  /** The next move of the stored line, played for whichever side it belongs to. */
+  async follow() { const u = this.drill.line[this.ply++], m = this.game.moves().find(m => uci(m) === u); if (m) await this.play(m); }
+  scan() { const d = this.drill; if (!d.scan) { this.step = 'go'; return this.prompt(d.go); } this.need = new Set(d.find); this.step = 'scan'; this.X.coach(`${this.head}${d.scan}`, [['Show me', () => { this.missed = true; const s = C.sq([...this.need][0]); this.board.mark([...this.board.marks, [s, COL.coach]]); this.board.nudge(s, .4); this.scanned(s); }]]); }
+  scanned(s) { const d = this.drill; this.need.delete(C.name(s)); if (!this.need.size) { this.step = 'go'; this.prompt(`${d.got} ${d.go}`); } }
+  prompt(text) { this.asked = text; this.X.coach(`${this.head}${text}`, [[this.tipped ? 'Show me' : 'Hint', () => this.tip()]]); }
+  /** First the piece, then the move itself. Being shown the move means it comes back another day. */
+  async tip() {
+    if (this.busy || this.over) return; const tk = this.token, d = this.drill; let m;
+    if (d.line) m = this.game.moves().find(m => uci(m) === d.line[this.ply]); else { this.busy = true; const j = await ask('rank', { fen: this.game.fen(), ms: 500 }); if (tk !== this.token) return; this.busy = false; m = this.game.moves().find(x => j?.[0] && C.same(x, j[0].m)); }
+    if (!m) return; if (!this.tipped++) { this.board.mark([[m.from, COL.coach]]); this.board.nudge(m.from, .4); } else { this.missed = true; this.board.mark([[m.from, COL.coach], [m.to, COL.coach]]); this.board.showBeams([{ from: m.from, to: m.to, col: COL.coach }]); } this.prompt(this.asked);
+  }
+  /** A move in a puzzle: right, or back it goes. */
+  async solve(m) {
+    const X = this.X, g = this.game, d = this.drill, tk = this.token; X.hush(); this.board.showBeams([]);
+    let ok = uci(m) === d.line[this.ply]; if (!ok) { g.make(m); ok = g.status() === 'mate'; g.undo(); }
+    if (!ok) return this.refuse(m, 'Not that one. Look again: checks first, then captures, then threats.');
+    await this.play(m); if (tk !== this.token) return; this.ply++; this.tipped = 0;
+    if (this.ply < d.line.length && !g.status()) { Sound.coin(1); await wait(.45); if (tk !== this.token) return; await this.follow(); if (tk !== this.token) return; if (this.ply < d.line.length) { this.busy = false; return this.prompt('Good. They answered. Finish the job.'); } }
+    this.solved(m);
+  }
+  refuse(m, text) { const tk = this.token, s = this.board.men.get(m.from); this.missed = true; this.board.select(null); this.board.lift(m.from, m.to); wait(.3).then(() => { if (tk !== this.token) return; this.board.drop(); this.board.hop(s, this.board.at(m.from), .24, .2); this.busy = false; }); Sound.lose(); this.X.coach(`${this.head}${text}`, [['Try again', () => {}], ['Show me', () => { this.tipped = 1; this.tip(); }, 2]]); }
+  solved(m) {
+    const X = this.X, it = this.item, clean = !this.missed; this.over = true; this.busy = true; Sound.good(); const p = this.board.world(m.to, 1); X.puffs.emit(50, p.x, p.y, p.z, { col: ['#1fd6a0', '#ffc233', '#ffffff'], speed: 6, up: 7, life: 1.3, grav: -7 });
+    this.set.on(it, clean); const say = it.type === 'mine' && it.note ? `<span class="g">That holds up.</span> In the game: ${bold(it.note, it.moves || [])}` : clean ? '<span class="g">Solved.</span>' : 'There it is. This one will come back so you can find it yourself.';
+    X.coach(`${this.head}${say}`, [[this.onward, () => this.advance()]], 0, this.about(it));
+  }
+  /** What the AI coach is told about a finished position: the engine's choice from the start of it and why, never more. */
+  about(it) {
+    const fen = this.from, side = this.me, level = this.X.S.voice, played = [...this.sans];
+    return async () => {
+      const g = new C.Game(fen), [l] = await ask('lines', { fen, ms: 400, n: 1 }) || [], m = l && g.moves().find(x => C.same(x, l.m)), facts = [], moves = [...played, ...(it.moves || [])];
+      if (m) { const s = g.san(m), r = T.good(g, m, side, l, null, 1); moves.push(s); facts.push(`${s} is the engine's choice here${r[0] ? `: it ${r.slice(0, 2).map(x => x.text).join(' and ')}` : ''}.`); }
+      if (it.note) facts.push(`In the game the player chose ${it.p.san}. ${it.note}`); else facts.push(`This is a practice puzzle about: ${it.theme}. The moves on the board were ${played.join(', ')}.`);
+      return { fen, side, level, facts, moves, q: 'Explain why this is the right idea and how the player can spot it next time.' };
+    };
+  }
   turn() {
     if (this.over) return; const st = this.game.status(); if (st) return this.end(st); this.tick(); this.strips();
     if (this.game.turn === this.me) { this.busy = false; this.hintStep = 0; this.board.scared = new Set(this.coached ? this.game.loose(this.me) : []); if (this.coached) { app.on && stockfish.ready(this.game.fen()); this.mentor(); } } else { this.board.scared = new Set(); this.reply(); }
   }
   async reply() {
-    this.busy = true; const tk = this.token, g = this.game, fen = g.fen(), slip = { ada: 62, elena: 56, tomasz: 50, marco: 46, iris: 40 }[this.o.id]; const t0 = performance.now();
+    this.busy = true; const tk = this.token, g = this.game, fen = g.fen(), slip = { pip: 260, bea: 150, ada: 62, elena: 56, tomasz: 50, marco: 46, iris: 40 }[this.o.id]; const t0 = performance.now();
     const L = this.lesson, r = L?.l.reply(g, this.learnt(L.l).done); if (L && !r) this.graduate(); if (r) L.note = r.note;
     const known = r ? r.san : T.book(this.o.id, this.sans, g.turn), m = known && g.find(known) || await ask('pick', { fen, style: this.o.id, ms: 420, slip, start: C.START, moves: this.past.map(uci) }); if (L && L.read) await wait(L.read); await wait(Math.max(0, .6 - (performance.now() - t0) / 1000)); if (tk !== this.token || this.over) return;
     await this.play(g.moves().find(x => C.same(x, m)) || g.moves()[0]); if (tk === this.token) { if (this.coached && !this.lesson) this.watch(g, fen, m); this.turn(); }
@@ -91,7 +144,7 @@ export class Match {
   /** `man` is the square of the piece under the pointer and `sq` the square itself; on the 3D board they can differ. */
   choose(man, sq) {
     if (!this.on || this.busy || this.over) return; const g = this.game; let s = sq;
-    if (this.step === 'scan' && this.drill) { s = [man, sq].find(x => x !== null && this.need.has(C.name(x))) ?? man ?? sq; if (s === null) return; const n = C.name(s); if (this.need.has(n)) { this.need.delete(n); Sound.coin(this.drill.find.length - this.need.size); this.board.mark([...this.board.marks, [s, COL.coach]]); this.board.nudge(s, .4); if (!this.need.size) { this.step = 'go'; this.X.coach(`${this.drill.got} <b>Commit.</b> ${this.drill.go}`, []); } } else { this.board.nudge(s, .15); Sound.tap(); } return; }
+    if (this.step === 'scan' && this.drill) { s = [man, sq].find(x => x !== null && this.need.has(C.name(x))) ?? man ?? sq; if (s === null) return; const n = C.name(s); if (this.need.has(n)) { Sound.coin(1); this.board.mark([...this.board.marks, [s, COL.coach]]); this.board.nudge(s, .4); this.scanned(s); } else { this.board.nudge(s, .15); Sound.tap(); } return; }
     if (g.turn !== this.me) return; const legal = this.sel != null ? g.moves().filter(m => m.from === this.sel) : [], hit = legal.filter(m => m.to === sq), hit2 = legal.filter(m => m.to === man), mv = man !== null && hit2.length ? hit2 : hit;
     if (mv.length) return mv.length > 1 ? this.promote(mv) : this.attempt(mv[0]);
     s = man !== null && g.b[man] * this.me > 0 ? man : sq !== null && g.b[sq] * this.me > 0 ? sq : null; if (s === this.sel) s = null; this.sel = s; this.board.showBeams([]); this.board.select(s); if (s !== null) Sound.tap(); this.board.showMoves(s === null ? [] : g.moves().filter(m => m.from === s));
@@ -101,7 +154,7 @@ export class Match {
     this.X.sheet('Pick a new life', ['Queen', 'Rook', 'Bishop', 'Knight'].map((n, i) => [n, () => this.attempt(ms.find(m => m.promo === 5 - i))])); }
   async attempt(m) {
     const X = this.X, g = this.game, tk = this.token, fen = g.fen(); this.sel = null; this.busy = true; this.board.showMoves([]); if (!this.drill) X.hush();
-    if (this.drill) return this.commit(m); if (this.lesson && await this.study(m)) return; const key = g.keys.length + '-' + m.from + '-' + m.to;
+    if (this.drill) return this.drill.line ? this.solve(m) : this.commit(m); if (this.lesson && await this.study(m)) return; const key = g.keys.length + '-' + m.from + '-' + m.to;
     if (this.coached && !this.pass.has(key)) {
       const man = this.board.men.get(m.from); this.board.lift(m.from, m.to);
       const move = { from: m.from, to: m.to, promo: m.promo }, deep = ask('look', { fen, move, ms: 420 }), j = await ask('judge', { fen, move, ms: 380 }); this.ahead = { fen, m, deep }; if (tk !== this.token) return;
@@ -117,16 +170,15 @@ export class Match {
     if (v !== null) { const A = g.attackers(v, -us), D = g.attackers(v, us); beams = [...A.map(s => ({ from: s, to: v, col: COL.danger })), ...D.map(s => ({ from: s, to: v, col: COL.coach }))];
       text = lvl === 0 ? `Take another look at <b>${C.name(v)}</b> before you let go.` : lvl === 1 && !shown ? `Before you let go: how many <span class="d">${opp} pieces attack ${C.name(v)}</span>, and how many of yours <span class="g">defend it</span>?` : lvl === 1 ? `<span class="d">${plural(A.length, 'attacker')}</span> (${list(A.map(nm))}) and <span class="g">${plural(D.length, 'defender')}</span>. ${more}` : more;
     } else { if (r) beams = [{ from: r.from, to: r.to, col: COL.danger }]; text = lvl === 0 ? `Take another look before you let go. What can ${opp} do next?` : lvl === 1 && !shown ? `Before you let go: ${why?.kind === 'allowsMate' ? `what checks does ${opp} have after this?` : why?.kind === 'misses' ? 'is there a check or a capture you haven’t looked at?' : `what is ${opp}’s best answer to this?`}` : more; }
-    if (lvl === 2 && better) text += ` Stronger is <b>${better}</b>.`;
+    if (lvl === 2 && better) { text += ` Stronger is <b>${better}</b>.`; if (!shown) { this.tally.shown++; this.lean(); } }
     g.undo(); if (shown || lvl === 2) this.board.showBeams(beams);
     const drop = () => { this.board.showBeams([]); X.hush(); }, req = () => ({ fen: g.fen(), side: us, level: lvl, facts: [...(j.why || []).map(w => `${san} ${w.text}.`), !j.why?.length && `The engine rates ${san} as a clear mistake.`, rs && `After ${san}, ${opp}'s best reply is ${rs}.`, better && `A stronger move is ${better}.`, this.story().recall && `Earlier in the game: ${this.story().recall}`].filter(Boolean), moves: [san, rs, better, ...(j.why || []).flatMap(w => w.moves)].filter(Boolean), q: `Explain why ${san} is a mistake and how to spot this kind of problem before moving.` });
     X.orbTo(this.board.world(m.to, 1.9).add(new THREE.Vector3(1.7, 0, 0))); X.coach(text, [['Reconsider', () => { drop(); this.board.drop(); this.board.hop(man, this.board.at(m.from), .35, .5).then(() => { this.busy = false; this.turn(); if (!X.talking()) X.coach(this.nudge(j), [], 6); }); this.saves = (this.saves || 0) + 1; this.tally.rethought++; }], lvl === 1 && !shown && ['Show me', () => this.hold(m, j, key, man, true), 1], ['Play anyway', async () => { const tk = this.token, fen = g.fen(); drop(); this.tally.anyway++; this.pass.add(key); await this.play(m); if (tk !== this.token) return; this.owed = { reply: j.reply, n: this.past.length, san, rs }; this.reflect(fen, m); this.turn(); }, 2]], 0, (shown || lvl === 2) && req);
   }
   async commit(m) {
     const X = this.X, tk = this.token, g = this.game, j = await ask('judge', { fen: g.fen(), move: { from: m.from, to: m.to, promo: m.promo }, ms: 600 }); if (tk !== this.token) return;
-    if (j && j.loss <= this.drill.max) { await this.play(m); Sound.good(); const p = this.board.world(m.to, 1); X.puffs.emit(50, p.x, p.y, p.z, { col: ['#1fd6a0', '#ffc233', '#ffffff'], speed: 6, up: 7, life: 1.3, grav: -7 }); const n = this.cfg.drill, sk = this.drill.skill, pr = this.drill.p; if (pr) return this.kept(pr, sk); const first = !X.S.drills.includes(n); if (first) { X.S.drills.push(n); X.S.grow[sk] = (X.S.grow[sk] || 0) + 4; X.coins(15); } X.save(); this.over = true;
-      const next = DRILLS.findIndex((_, i) => !X.S.drills.includes(i)); X.coach(`<b>${this.sans[0]}</b> holds up.${first ? ` Your <b>${X.skills[sk].k}</b> tree just grew.` : ''}`, [next >= 0 ? ['Next position', () => { this.close(true); this.start({ drill: next }); }] : null, ['Back to the grove', () => { this.close(); X.growTree(sk); }, next >= 0 ? 1 : 0]]);
-    } else { if (this.drill.p) this.slips++; g.make(m); const r = j && g.moves().find(x => C.same(x, j.reply)), rs = r && g.san(r); g.undo(); this.board.select(null); const s = this.board.men.get(m.from); this.board.lift(m.from, m.to); wait(.3).then(() => { if (tk !== this.token) return; this.board.drop(); this.board.hop(s, this.board.at(m.from), .24, .2); }); Sound.lose(); X.coach(`<b>Check.</b> ${rs ? `After <b>${g.san(m)}</b>, ${rs} hurts.` : 'There’s something stronger.'} Try another move.`, []); this.busy = false; }
+    if (j && j.loss <= this.drill.max) { await this.play(m); if (tk === this.token) this.solved(m); }
+    else { g.make(m); const r = j && g.moves().find(x => C.same(x, j.reply)), rs = r && g.san(r); g.undo(); this.refuse(m, `${rs ? `After <b>${g.san(m)}</b>, ${rs} hurts.` : 'There’s something stronger.'} Try another move.`); }
   }
   // ---- the coach while you play ----
   get no() { return (this.past.length >> 1) + 1; }
@@ -187,8 +239,6 @@ export class Match {
   /** The costliest move of a coached game: the one thing to take away, and a position to practise. */
   takeaway() { const S = this.X.S, all = this.notes.filter(n => n && n.v.k === 'bad'), w = all.sort((a, b) => b.v.d - a.v.d)[0]; if (!w) return this.coached && this.past.length > 11 ? { good: true, text: 'No move of yours gave much away. Keep the same routine.' } : null; keep(S, w, this.me); return { text: `Move ${w.no}, ${bold(w.text, w.moves)}`, habit: w.habit, better: w.better && bold(w.better, w.moves), req: () => this.gist() }; }
   gist() { const l = this.notes.filter(Boolean), ev = l.filter(n => n.v.k === 'bad' || n.v.k === 'slip').slice(0, 6).map(n => `Move ${n.no}: ${n.text} ${n.better ? `Better was ${n.better}.` : ''}`), top = l.filter(n => n.v.k === 'top' && n.why && n.v.t !== 'Book').slice(0, 3).map(n => `Move ${n.no}, a strong move: ${n.text}`); return { kind: 'reflect', side: this.me, level: this.X.S.voice, facts: [`Result: ${{ 1: 'the player won', 0: 'a draw' }[this.X.S.last?.r] || 'the player lost'}.`, this.saves0 ? `The player rethought ${this.saves0} held moves.` : null, ...top, ...ev, ...(ev.length ? [] : ['The coach did not need to step in.'])].filter(Boolean), moves: l.flatMap(n => n.moves), q: 'Write the reflection.' }; }
-  /** A practice position solved: it comes back later, after longer and longer gaps. */
-  kept(p, sk) { const X = this.X, S = X.S, days = [1, 3, 7, 21]; X.coins(5); S.grow[sk] = (S.grow[sk] || 0) + 1; if (this.slips) p.step = 0; else p.step++; p.due = Date.now() + (days[p.step - 1] || 1) * 864e5; const gone = p.step > 4; if (gone) S.prac = S.prac.filter(x => x !== p); X.save(); this.over = true; const next = S.prac.find(x => x.due <= Date.now()), d = days[p.step - 1] || 1; X.coach(`<b>${this.sans[0]}</b> holds up. ${gone ? 'Five times right: this one is yours now.' : `I’ll bring it back in ${plural(d, 'day')}.`}`, [next && ['Next position', () => { this.close(true); this.start({ prac: next }); }], ['Back to the grove', () => { this.close(); X.growTree(sk); }, next ? 1 : 0]]); }
   /** Answers a question about the position with what the search and the board can show. */
   async answer(q) {
     const g = this.game, tk = this.token, fen = g.fen(), lines = await ask('lines', { fen, ms: 350, n: 3 }), now = this.story(), facts = [...now.facts], moves = [], legal = g.moves(), mine = g.turn === this.me; if (tk !== this.token) return null;
@@ -198,10 +248,13 @@ export class Match {
     const last = this.notes[this.past.length - 1] || this.notes[this.past.length]; if (last) { facts.push(`The player's last move was ${last.san} (${last.v.t}): ${last.text}`); moves.push(...last.moves); } const loose = [...T.hanging(g, this.me).keys()].map(s => `${NAMES[Math.abs(g.b[s])]} on ${C.name(s)}`); facts.push(loose.length ? `The player's pieces in danger right now: ${list(loose)}.` : 'None of the player’s pieces can be won right now.'); const prey = [...T.hanging(g, -this.me).keys()].map(s => `${NAMES[Math.abs(g.b[s])]} on ${C.name(s)}`); if (prey.length) facts.push(`Opponent pieces that can be won right now: ${list(prey)}.`);
     return { kind: 'ask', fen, side: this.me, level: this.X.S.voice, facts, moves, q: `The player asks: "${q.slice(0, 300)}"`, plain: { plan: p ? p.text : T.general(now), safe: loose.length ? `Your ${list(loose)} can be won right now. Deal with that first.` : `Nothing of yours is hanging.${prey.length ? ` Your opponent’s ${list(prey)} can be won, though.` : ''}`, last: last ? `${bold(last.text, last.moves)}${last.better ? ` Better was ${bold(last.better, last.moves)}.` : ''}` : 'Make a move and I’ll tell you what it did.' } };
   }
-  async hint() { if (this.busy || this.over || this.game.turn !== this.me) return; this.busy = true; const tk = this.token, j = await ask('rank', { fen: this.game.fen(), ms: 450 }); if (tk !== this.token) return; this.busy = false; const m = j?.[0]?.m; if (!m) return; if (!this.hintStep) { this.hintStep = 1; this.tally.hints++; this.board.mark([[m.from, COL.coach]]); this.board.nudge(m.from, .4); this.X.toast('This piece has the best idea. Tap Hint again to see it.'); } else { this.board.mark([[m.from, COL.coach], [m.to, COL.coach]]); this.board.showBeams([{ from: m.from, to: m.to, col: COL.coach }]); } Sound.coin(); }
+  async hint() { if (this.busy || this.over || this.game.turn !== this.me) return; this.busy = true; const tk = this.token, j = await ask('rank', { fen: this.game.fen(), ms: 450 }); if (tk !== this.token) return; this.busy = false; const m = j?.[0]?.m; if (!m) return; if (!this.hintStep) { this.hintStep = 1; this.tally.hints++; this.board.mark([[m.from, COL.coach]]); this.board.nudge(m.from, .4); this.X.toast('This piece has the best idea. Tap Hint again to see it.'); } else { if (this.hintStep === 1) { this.hintStep = 2; this.tally.shown++; this.lean(); } this.board.mark([[m.from, COL.coach], [m.to, COL.coach]]); this.board.showBeams([{ from: m.from, to: m.to, col: COL.coach }]); } Sound.coin(); }
+  /** How much help this game has had, kept so that leaving and coming back doesn't wipe it. */
+  lean() { this.X.S.assist = { id: this.gid, shown: this.tally.shown, back: this.tally.takebacks }; this.X.save(); }
+  get assisted() { return (this.tally.shown || 0) > 1 || this.tally.takebacks > 3; }
   undo1() { this.game.back(); this.past.pop(); this.sans.pop(); $('#log').lastChild?.remove(); }
   back() { if (this.busy || this.over) return; const n = this.game.turn === this.me ? 2 : 1; if (this.past.length < n) return; for (let i = 0; i < n; i++) this.undo1(); this.settle(); }
-  settle() { this.tally.takebacks++; this.record(); this.notes.length = Math.min(this.notes.length, this.past.length); this.owed = null; this.note(); this.X.hush(); this.sel = null; this.board.set(this.game); const p = this.past[this.past.length - 1]; if (p) this.board.mark([[p.from, '#ffd873'], [p.to, '#ffc233']]); Sound.hop2(); this.turn(); }
+  settle() { this.tally.takebacks++; this.lean(); this.record(); this.notes.length = Math.min(this.notes.length, this.past.length); this.owed = null; this.note(); this.X.hush(); this.sel = null; this.board.set(this.game); const p = this.past[this.past.length - 1]; if (p) this.board.mark([[p.from, '#ffd873'], [p.to, '#ffc233']]); Sound.hop2(); this.turn(); }
   tick() { if (!this.clock) return; const f = s => { s = Math.max(0, Math.ceil(s)); return `${s / 60 | 0}:${String(s % 60).padStart(2, '0')}`; }; $('#mC').textContent = `You ${f(this.clock[0])}  ·  ${f(this.clock[1])}`; }
   update(dt, t) { if (!this.on) return; this.board.update(dt, t); if (this.clock && !this.over && this.sans.length) { const i = this.game.turn === this.me ? 0 : 1; this.clock[i] -= dt; this.tk = (this.tk || 0) + dt; if (this.tk > .25) { this.tk = 0; this.tick(); this.strips(); } if (this.clock[i] <= 0) this.end('time'); } }
   async end(st, resigned) {
@@ -210,9 +263,15 @@ export class Match {
     const n = npcs[o.id]; n.hop = r < 0 ? 3 : 1; n.mad = r > 0 ? 1 : 0; X.say(n.g, r > 0 ? o.win : r < 0 ? o.loss : o.draw, 5, 4.6);
     if (r > 0) for (let i = 0; i < 5; i++) tween(.1, () => {}, ease.lin, i * .28).then(() => X.puffs.emit(34, o.x + (Math.random() - .5) * 9, o.h + 5 + Math.random() * 2, o.z + (Math.random() - .5) * 6, { col: ['#ffc233', '#ff5a4d', '#1fd6a0', '#4a8dff', '#ffffff'], speed: 5, up: 4, life: 1.8, grav: -5, size: .5 }));
     let d = 0; if (this.cfg.mode === 'rated') { const e = 1 / (1 + 10 ** ((o.rating - S.rating) / 400)); d = Math.round(24 * ((r + 1) / 2 - e)); S.rating += d; }
-    const firstWin = r > 0 && !this.cfg.rival && !S.beaten.includes(o.id); if (firstWin) S.beaten.push(o.id); const prize = r > 0 ? (this.coached ? 20 : 30) : 5; X.coins(prize); if (this.sans.length > 3) S.last = { sans: this.sans.slice(0, 400), who: this.cfg.rival || o.first, side: this.me, r, game: app.on && this.past.length > 5 ? this.gid : undefined }; const won = r * this.me; this.lesson = null; this.record(won > 0 ? '1-0' : won < 0 ? '0-1' : '1/2-1/2', resigned ? 'RESIGNATION' : ENDED[st]); const take = this.takeaway(); X.save();
+    const assisted = this.assisted, firstWin = r > 0 && !assisted && !this.cfg.rival && !S.beaten.includes(o.id); if (firstWin) S.beaten.push(o.id); const prize = r > 0 && !assisted ? (this.coached ? 20 : 30) : 5; X.coins(prize); if (this.sans.length > 3) S.last = { sans: this.sans.slice(0, 400), who: this.cfg.rival || o.first, side: this.me, r, game: app.on && this.past.length > 5 ? this.gid : undefined }; const won = r * this.me; this.lesson = null; this.record(won > 0 ? '1-0' : won < 0 ? '0-1' : '1/2-1/2', resigned ? 'RESIGNATION' : ENDED[st]); let take = this.takeaway(); if (assisted && take?.good) take = { good: true, text: 'The hints and takebacks did a lot of the work this time. Play one with fewer and see which moves you find yourself.' }; const passed = this.cfg.rival ? null : X.path.played({ r, mated: st === 'mate' && r > 0, assisted, rating: o.rating, ...this.proof() }); if (!this.coached && this.sans.length > 11 && S.last) X.path.harvest(S.last); X.save();
     await wait(2.6); if (tk !== this.token) return; const why = { mate: 'Checkmate', stalemate: 'Stalemate', fifty: 'Fifty quiet moves', threefold: 'Same position three times', material: 'Not enough pieces left', time: 'Out of time' }[st] || 'You resigned';
-    X.result({ r, why, d, o, prize, firstWin, saves: this.saves || 0, coached: this.coached, take, long: this.sans.length > 3, again: () => { const c = this.cfg; this.close(true); this.start(c); }, back: () => this.close(), review: () => { this.close(); X.toLane(); } }); this.saves0 = this.saves || 0; this.saves = 0;
+    X.result({ r, why, d, o, prize, firstWin, saves: this.saves || 0, coached: this.coached, assisted, passed, take, long: this.sans.length > 3, again: () => { const c = this.cfg; this.close(true); this.start(c); }, back: () => this.close(), review: () => { this.close(); X.path.review(S.last); } }); this.saves0 = this.saves || 0; this.saves = 0;
+  }
+  /** What the finished game shows about you: its length, pieces given away for nothing, and who has more left. */
+  proof() {
+    const value = [0, 1, 3, 3, 5, 9, 0], me = this.me; let gifts = 0;
+    for (let i = 0; i < this.past.length; i++) { const m = this.past[i], theirs = (i % 2 ? -1 : 1) !== me; if (theirs && m.cap && Math.abs(m.cap) > 1 && this.past[i + 1]?.to !== m.to) gifts++; }
+    return { moves: Math.ceil(this.past.length / 2), gifts, material: this.game.b.reduce((a, p, s) => s & 0x88 ? a : a + Math.sign(p) * value[Math.abs(p)] * me, 0) };
   }
   close(stay) { const X = this.X; this.token = {}; this.on = false; this.over = true; this.step = null; this.sel = null; this.note(); this.board.g.removeFromParent(); this.flat.promoOff(); X.idle(this.drill ? 'grove' : this.o.id, true); $('#match').hidden = true; X.hush(); if (!stay) { document.body.classList.remove('inmatch'); document.body.classList.add('free'); X.player.busy = false; X.cam.free(); X.refresh(); } }
 }

@@ -277,6 +277,7 @@ class WorldApi @Inject constructor(
             is AppResult.Err -> throw WorldRefusal(
                 when (answer.error) {
                     AppError.RateLimited -> "Too many questions at once. Try again in a minute."
+                    AppError.NotConfigured -> "Sign in to use the AI coach: open the Workshop, then Account."
                     AppError.Network -> "You’re offline. The built-in notes still work."
                     else -> "I couldn’t reach the AI coach. The note above still holds."
                 },

@@ -179,7 +179,7 @@ export class Lesson {
 }
 export const lessons = LESSONS.map(l => new Lesson(l)); export { spot };
 /** The rivals' opening books: a move from memory, or null once they have to think. */
-const TASTE = { ada: 'solid', elena: 'classical', tomasz: 'sharp', marco: 'sharp', iris: 'mixed' };
-export function book(id, sans, side) { const at = sans.length ? sans.join(' ') + ' ' : '', l = BOOK[TASTE[id]][side > 0 ? 'w' : 'b'].filter(x => (x[1] + ' ').startsWith(at) && x[1].split(' ').length > sans.length); let n = Math.random() * l.reduce((a, x) => a + x[0], 0); for (const x of l) if ((n -= x[0]) < 0) return x[1].split(' ')[sans.length]; return null; }
+const TASTE = { bea: 'classical', ada: 'solid', elena: 'classical', tomasz: 'sharp', marco: 'sharp', iris: 'mixed' };
+export function book(id, sans, side) { if (!TASTE[id]) return null; const at = sans.length ? sans.join(' ') + ' ' : '', l = BOOK[TASTE[id]][side > 0 ? 'w' : 'b'].filter(x => (x[1] + ' ').startsWith(at) && x[1].split(' ').length > sans.length); let n = Math.random() * l.reduce((a, x) => a + x[0], 0); for (const x of l) if ((n -= x[0]) < 0) return x[1].split(' ')[sans.length]; return null; }
 /** Is this position still in any opening line we know? */
 export const inBook = sans => sans.length < 13 && Object.values(BOOK).some(b => [...b.w, ...b.b].some(x => (x[1] + ' ').startsWith(sans.join(' ') + ' ')));

@@ -32,7 +32,7 @@ data class OnboardingUiState(
     val verificationSent: Boolean = false,
 ) {
     val seedEstimate: Int? get() = experience?.let { RatingSeed.estimate(it, onlineRating.toIntOrNull()) }
-    val firstOpponent: Opponent get() = Opponents.ada
+    val firstOpponent: Opponent get() = Opponents.nearest(seedEstimate ?: 650)
     val canContinue: Boolean get() = step != OnboardingStep.EXPERIENCE || experience != null
 }
 

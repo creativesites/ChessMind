@@ -251,7 +251,7 @@ function buildPlaces(scene, plant, r) {
     b.cyl(3.5, 3.8, .7, '#f3e3c7', 0, .35, 0, 48).torus(3.35, .24, '#fff6e2', 0, .74, 0).cyl(1.2, 1.5, 1.7, '#f3e3c7', 0, .9, 0, 32).torus(1.2, .16, '#ffc233', 0, 1.75, 0);
     for (let i = 0; i < 5; i++) { const a = -Math.PI / 2 + (i - 2) * .5, fx = Math.cos(a) * 11.6, fz = Math.sin(a) * 11.6; flag(b, fx, 0, fz, 0, 4.4); }
     for (const a of [.55, 2.6]) { const bx = Math.cos(a) * 8, bz = Math.sin(a) * 8; b.box(2.4, .22, .8, '#c98a5a', bx, .62, bz, -a + Math.PI / 2, .08).box(.2, .6, .7, '#5b4a86', bx - .8 * Math.sin(a), .3, bz + .8 * Math.cos(a), -a, .05).box(.2, .6, .7, '#5b4a86', bx + .8 * Math.sin(a), .3, bz - .8 * Math.cos(a), -a, .05); }
-    put(scene, b.mesh(), x, z, h); OPP.forEach((o, i) => { const a = -Math.PI / 2 + (i - 2) * .5; banner(scene, x + Math.cos(a) * 11.6, h + 3.8, z + Math.sin(a) * 11.6, o.col); });
+    put(scene, b.mesh(), x, z, h); OPP.forEach((o, i) => { const a = -Math.PI / 2 + (i - (OPP.length - 1) / 2) * .36; banner(scene, x + Math.cos(a) * 11.6, h + 3.8, z + Math.sin(a) * 11.6, o.col); });
     const qn = put(scene, new THREE.Mesh(pieceGeo(5, '#ffcf52', { seg: 48 }), MAT.gold), x, z, h + 1.7, 0, 3.1); qn.castShadow = true;
     const w = new THREE.Mesh(new THREE.CircleGeometry(3.3, 40).rotateX(-Math.PI / 2), new THREE.MeshStandardMaterial({ color: '#4fd8e8', roughness: .1, emissive: '#1a8fb0', emissiveIntensity: .35 })); put(scene, w, x, z, h + .66);
     colliders.push({ x, z, r: 3.8, top: h + 1 }); world.fountain = new THREE.Vector3(x, h + 1.8, z);
@@ -288,7 +288,7 @@ function buildPlaces(scene, plant, r) {
     b.add(new THREE.TorusGeometry(3.5, .55, 12, 32, Math.PI), c, 0, 8.2, -.3).geo(pieceGeo(5, '#ffcf52', { seg: 40 }), 0, 11.7, -.3, 0, 2.6);
     put(scene, b.mesh(), x, z - 2, h); colliders.push({ x: x - 3.5, z: z - 2.3, r: 1 }, { x: x + 3.5, z: z - 2.3, r: 1 });
     const veil = new THREE.Mesh(new THREE.PlaneGeometry(6, 8.6), new THREE.ShaderMaterial({ transparent: true, side: THREE.DoubleSide, depthWrite: false, uniforms: { uTime: U.time, k: { value: 0 } }, vertexShader: 'varying vec2 u; void main(){u=uv;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}', fragmentShader: 'varying vec2 u; uniform float uTime,k; void main(){ vec2 p=u; float s=sin(p.x*16.+uTime*1.4)*.5+sin(p.x*37.-uTime*2.1+p.y*5.)*.5; float a=(.22+.2*s)*(1.-p.y*.45)*smoothstep(0.,.08,p.x)*smoothstep(1.,.92,p.x)*smoothstep(1.,.75,p.y); gl_FragColor=vec4(mix(vec3(1.,.86,.5),vec3(1.,.97,.8),s*.5+.5),a*(.7+k)); \n#include <colorspace_fragment>\n}' })); put(scene, veil, x, z - 2.3, h + 6); world.veil = veil.material.uniforms.k;
-    world.gateLamps = OPP.map((o, i) => { const a = Math.PI * (.12 + i * .19), m = new THREE.Mesh(new THREE.SphereGeometry(.42, 20, 14), new THREE.MeshStandardMaterial({ color: '#7c7596', emissive: o.col, emissiveIntensity: 0, roughness: .25 })); return put(scene, m, x - Math.cos(a) * 3.5, z - 1.7, h + 8.2 + Math.sin(a) * 3.5); });
+    world.gateLamps = OPP.map((o, i) => { const a = Math.PI * (.12 + i * .76 / (OPP.length - 1)), m = new THREE.Mesh(new THREE.SphereGeometry(.42, 20, 14), new THREE.MeshStandardMaterial({ color: '#7c7596', emissive: o.col, emissiveIntensity: 0, roughness: .25 })); return put(scene, m, x - Math.cos(a) * 3.5, z - 1.7, h + 8.2 + Math.sin(a) * 3.5); });
   }
   { // Stepping stones to Memory Lane
     const b = new Builder(); for (const [sx, sz] of [[0, 32.5], [.5, 30.4], [-.4, 28.3], [.3, 26.1], [0, 23.9], [0, -20.5], [-.4, -18.3], [.4, -16.1], [-.2, -13.9], [.1, -11.8]]) { b.cyl(1.05, .85, 2.4, '#e9dcc6', sx, -.55, sz, 18); platforms.push({ x: sx, z: sz, r: 1.1, top: .65 }); } scene.add(b.mesh());
@@ -305,6 +305,8 @@ function buildArenas(scene, plant, r) {
     const n = npcs[o.id] = { o, g: new THREE.Group(), t: Math.random() * 9, hop: 0, mood: 0 }, m = piece(o.piece, o.col, { mood: o.id === 'marco' ? 1 : o.id === 'ada' || o.id === 'elena' ? 2 : 0, seg: 48, trim: '#ffcf52' });
     n.body = m; n.g.add(m); n.g.position.set(x, h + .45, z - 7.7); n.home = n.g.position.clone(); n.g.scale.setScalar(3.3); scene.add(n.g); colliders.push({ x, z: z - 7.7, r: 1.35 });
     const acc = new Builder();
+    if (o.id === 'pip') acc.torus(.19, .045, '#ffc233', 0, .46, 0).sph(.07, '#ffffff', .12, .92, .08, 1, 1).sph(.035, '#ffc233', .12, .94, .15, 1, 1);
+    if (o.id === 'bea') acc.torus(.2, .05, '#ff7a2e', 0, .31, 0).cyl(.16, .18, .04, '#8a5a2b', 0, 1.02, 0).cyl(.09, .11, .1, '#8a5a2b', 0, 1.08, 0);
     if (o.id === 'ada') acc.torus(.24, .055, '#ff6b5c', 0, .27, 0).box(.1, .24, .05, '#ff6b5c', .16, .2, .2, .5, .02).box(.62, .08, .62, '#f4ffff', 0, .74, 0, 0, .04);
     if (o.id === 'elena') acc.add(new THREE.TorusGeometry(.055, .009, 8, 20), '#ffcf52', .07, .62, .19).torus(.2, .035, '#ffffff', 0, .47, 0).sph(.05, '#ff9cc4', .1, .82, .06, 1, 1).sph(.05, '#ffd0e4', .02, .84, .09, 1, 1);
     if (o.id === 'tomasz') acc.torus(.17, .05, '#e5484d', 0, .31, 0).add(new THREE.CylinderGeometry(.24, .26, .03, 24), '#e8c16a', 0, .86, -.02, 0, -.12).cyl(.12, .14, .12, '#e8c16a', 0, .92, -.02).torus(.135, .02, '#e5484d', 0, .885, -.02);
@@ -313,6 +315,9 @@ function buildArenas(scene, plant, r) {
     const am = acc.mesh(MAT.shiny); n.g.add(am);
   }
   const O = id => OPP.find(o => o.id === id);
+  // The two gentle rivals: a ring of flowers behind Pip, and Bea's flags on the hill.
+  { const o = O('pip'), b = new Builder(); for (let i = 0; i < 16; i++) { const a = Math.PI * (.95 + i * .0737), x = o.x + Math.cos(a) * 8.6, z = o.z + Math.sin(a) * 8.6; b.cyl(.07, .09, 1.1, '#3f9a3a', x, o.h + .55, z).sph(.42, i % 2 ? '#ffffff' : '#ff9fc0', x, o.h + 1.2, z, 1, 1).sph(.17, '#ffc233', x, o.h + 1.5, z, 1, 1); } put(scene, b.mesh(), 0, 0, 0); }
+  { const o = O('bea'), b = new Builder(); for (const [dx, dz] of [[-8, -4], [-4, -8], [4, -8], [8, -4]]) b.cyl(.12, .16, 4.2, '#8a5a2b', o.x + dx, o.h + 2.1, o.z + dz).box(1.5, .8, .08, o.col, o.x + dx + .8, o.h + 3.8, o.z + dz).sph(.22, '#ffc233', o.x + dx, o.h + 4.3, o.z + dz, 1, 1); put(scene, b.mesh(), 0, 0, 0); }
   { const o = O('ada'), b = new Builder(), c = '#d3e4ea', c2 = '#b4cdd8'; // a ring of towers and walls, open to the south
     ring(o, 6, 14.5, (x, z, a, i) => { const h = i === 2 || i === 3 ? 9.5 : 6.5; b.cyl(1.7, 1.9, h, c, x, o.h + h / 2 - .5, z, 24).cyl(2.15, 1.7, .8, c, x, o.h + h - .3, z, 24); for (let k = 0; k < 7; k++) b.box(.85, .8, .5, c, x + Math.sin(k * .897) * 1.85, o.h + h + .4, z + Math.cos(k * .897) * 1.85, k * .897, .06); b.cone(1.7, 2.4, i % 2 ? '#2fbf8f' : '#279c86', x, o.h + h + 1.4, z, 24).cone(.9, 1.15, '#ffffff', x, o.h + h + 2.1, z, 24); colliders.push({ x, z, r: 2.1 }); });
     ring(o, 6, 14.5, (x, z, a, i) => { if (i === 5) return; const a2 = a + 3.78 / 10, L = 9.2; const wx = o.x + Math.cos(a2) * 13.7, wz = o.z + Math.sin(a2) * 13.7; b.box(1.1, 4.4, L, c2, wx, o.h + 1.7, wz, -a2, .12); for (let k = -2; k < 3; k++) b.box(1.2, .8, .9, c, wx - Math.sin(a2) * k * 1.8, o.h + 4.2, wz + Math.cos(a2) * k * 1.8, -a2, .06); for (let k = -2; k < 3; k++) colliders.push({ x: wx - Math.sin(a2) * k * 1.8, z: wz + Math.cos(a2) * k * 1.8, r: 1 }); });

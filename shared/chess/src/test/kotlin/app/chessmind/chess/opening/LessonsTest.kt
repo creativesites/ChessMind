@@ -102,7 +102,8 @@ class LessonsTest {
 
     @Test
     fun `opponents play real openings, each to their own taste`() {
-        for (bot in BotConfig.all) {
+        // Pip is a beginner and has no book: the first moves are as homemade as the rest.
+        for (bot in BotConfig.all.filter { it != BotConfig.beginner }) {
             val firsts = (0 until 40).map { BotBook.choose(Position.START, bot.id, Random(it)) }
             assertTrue(firsts.all { it != null && it in Position.START.legalMoves() })
             assertTrue(firsts.toSet().size >= 2, bot.id)

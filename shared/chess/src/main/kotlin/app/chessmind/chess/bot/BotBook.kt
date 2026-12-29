@@ -52,7 +52,7 @@ object BotBook {
         ),
     )
 
-    private val TASTE = mapOf("ada" to "solid", "elena" to "classical", "tomasz" to "sharp", "marco" to "sharp", "iris" to "mixed")
+    private val TASTE = mapOf("bea" to "classical", "ada" to "solid", "elena" to "classical", "tomasz" to "sharp", "marco" to "sharp", "iris" to "mixed")
 
     private class Entry(val position: Position, val moves: LinkedHashMap<Move, Int> = LinkedHashMap())
 

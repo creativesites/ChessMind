@@ -7,6 +7,12 @@ export const sqName = (x, z) => file(x) + rank(z);
 export const COL = { ink: '#2a1a4a', ivory: '#fff6e2', gold: '#ffc233', coach: '#1fd6a0', danger: '#ff5a4d' };
 
 export const OPP = [
+  { id: 'pip', name: 'Pip Sallow', first: 'Pip', rating: 500, title: 'The Beginner', piece: 1, col: '#ff7fae', place: 'Daisy Patch', x: -30, z: 30, h: 2.2, r: 10, tint: ['#b8e986', '#a6dd74'],
+    about: 'Learning, like you. Grabs what looks shiny and often forgets what is behind.', traits: [4, 2, 2, 2],
+    hi: 'Hi! I’m new too. I only drop my pieces sometimes.', win: 'You got me! Show me how you did that?', loss: 'I won? I actually won!', draw: 'Nobody won. We both learned something.' },
+  { id: 'bea', name: 'Bea Marlow', first: 'Bea', rating: 800, title: 'The Explorer', piece: 2, col: '#22b8d0', place: 'Lookout Hill', x: 36, z: 28, h: 3, r: 10, tint: ['#9fe0c4', '#8ad4b6'],
+    about: 'Brings pieces out fast and goes looking for checks. Sometimes leaves one behind.', traits: [6, 4, 3, 3],
+    hi: 'I’ve been everywhere on this board. Twice.', win: 'Good game. I went exploring a bit too far.', loss: 'Found one! Check your pieces next time.', draw: 'All square. Another go?' },
   { id: 'ada', name: 'Ada Lindqvist', first: 'Ada', rating: 1100, title: 'The Defender', piece: 4, col: '#2fbf8f', place: 'Frostkeep', x: -60, z: -58, h: 7, r: 17, tint: ['#cfe6ea', '#c4e4e6'],
     about: 'Builds fortresses and waits for you to overreach. Patience beats her; hurry and she counterattacks.', traits: [3, 5, 9, 8],
     hi: 'Welcome to my keep. The door is open. The walls are not.', win: 'You found a way through. Well played.', loss: 'Patience wins. You almost had it.', draw: 'Neither of us cracked. I respect that.' },
@@ -47,11 +53,6 @@ export const SKILLS = [
   { k: 'Time use', v: 80, d: 'Spending time where the position needs it.', t: [1, 0, 0, 1, 0, 0, 0, 0, 0, 1, 0, 0], u: 'games lost on time' },
 ];
 
-export const DRILLS = [
-  { name: 'The loose bishop', skill: 1, fen: 'r1bqkbnr/1ppp1ppp/p1n5/1B2p3/4P3/5N2/PPPP1PPP/RNBQK2R w KQkq - 0 1', scan: 'Something of yours is under attack and nothing protects it. Tap it.', find: ['b5'], got: 'Yes. The a6 pawn attacks your bishop, and nothing defends it.', go: 'Now save it. More than one move works.', max: 140 },
-  { name: 'Two birds', skill: 0, fen: 'r3k2r/ppp2ppp/2n3q1/2bNp3/4P3/3P1N2/PPP2PPP/R1BQ1RK1 w kq - 0 1', scan: 'One knight jump hits two big pieces at once. Tap both of them.', find: ['e8', 'a8'], got: 'That’s a fork: the king has to move, and the rook can’t.', go: 'Play the knight jump that does it.', max: 90 },
-  { name: 'No way out', skill: 4, fen: '6k1/5ppp/8/8/8/8/5PPP/3R2K1 w - - 0 1', scan: 'One king is shut in by its own pawns. Tap it.', find: ['g8'], got: 'Right. It has no square to run to if a check lands on that rank.', go: 'Finish the game in one move.', max: 40 },
-];
 
 // Until you finish a game of your own, Memory Lane replays Morphy's Opera Game (Paris, 1858).
 export const OPERA = 'e4 e5 Nf3 d6 d4 Bg4 dxe5 Bxf3 Qxf3 dxe5 Bc4 Nf6 Qb3 Qe7 Nc3 c6 Bg5 b5 Nxb5 cxb5 Bxb5+ Nbd7 O-O-O Rd8 Rxd7 Rxd7 Rd1 Qe6 Bxd7+ Nxd7 Qb8+ Nxb8 Rd8#'.split(' ');

@@ -3,7 +3,8 @@ package app.chessmind.ai
 /** Prompts for the coach. The rules keep the model to the facts it is given (the LLM explains; it never calculates). */
 object CoachPrompts {
     private const val VOICE = "You are the coach in ChessMind, a chess app for improving players rated about 600 to 1600 " +
-        "(most are 1000 to 1300). You speak to the player as \"you\": warm, plain and direct, never condescending."
+        "(most are 1000 to 1300). You speak to the player as \"you\": warm, plain and direct, never condescending." +
+        " Match your words to the player's rating: under 900, use everyday words, name pieces and squares, and explain any chess term you use."
 
     private const val RULES = "Rules: Use only the facts you are given; they come from the Stockfish engine and the board. " +
         "Do not analyse the position yourself and do not invent threats, plans or variations. Mention only moves from the " +

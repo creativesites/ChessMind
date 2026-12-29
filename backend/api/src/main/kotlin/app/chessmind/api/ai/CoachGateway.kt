@@ -125,8 +125,8 @@ class CoachGateway(private val models: ModelClient, private val config: AiConfig
     private fun sha256(s: String) = MessageDigest.getInstance("SHA-256").digest(s.toByteArray()).joinToString("") { "%02x".format(it) }
 
     private enum class Task(val version: String, val deadline: Duration, val maxTokens: Int, val maxChars: Int) {
-        EXPLAIN("v1", Duration.ofSeconds(12), 2_048, 480),
-        REFLECT("v1", Duration.ofSeconds(45), 4_096, 900);
+        EXPLAIN("v2", Duration.ofSeconds(12), 2_048, 480),
+        REFLECT("v2", Duration.ofSeconds(45), 4_096, 900);
 
         val system: String by lazy {
             val path = "/prompts/${name.lowercase()}/$version.md"
