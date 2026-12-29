@@ -143,6 +143,7 @@ fun MatchScreen(
         onView = viewModel::toggleBoardStyle,
         onConfirm = viewModel::confirmMove,
         onCancelConfirm = viewModel::cancelConfirm,
+        onPlan = viewModel::plan,
     )
 }
 
@@ -168,6 +169,7 @@ fun MatchContent(
     onView: () -> Unit = {},
     onConfirm: () -> Unit = {},
     onCancelConfirm: () -> Unit = {},
+    onPlan: () -> Unit = {},
 ) {
     var menu by rememberSaveable { mutableStateOf(false) }
     var moves by rememberSaveable { mutableStateOf(false) }
@@ -194,7 +196,7 @@ fun MatchContent(
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                 GlassIconButton(CmIcons.ChevronDown, "Leave match (saved)", onLeave)
                 Spacer(Modifier.weight(1f))
-                LevelPill("Coached · ${s.coachLevel.label}")
+                LevelPill(s.opening?.let { "Learning · ${it.lesson.name}" } ?: "Coached · ${s.coachLevel.label}")
                 Spacer(Modifier.weight(1f))
                 GlassIconButton(CmIcons.More, "Game menu", { menu = true })
             }
@@ -285,9 +287,9 @@ fun MatchContent(
                 } else ActionBar(
                     onTakeBack = onTakeBack,
                     onHint = onHint,
+                    onPlan = onPlan,
                     viewLabel = if (in3d) "2D" else "3D",
                     onView = { if (can3d) onView() else onSay("The 3D stage can’t run on this device, so you’re on the 2D board.") },
-                    onMoves = { moves = true },
                 )
                 Spacer(Modifier.height(6.dp))
             }
@@ -309,6 +311,7 @@ fun MatchContent(
                 canClaimDraw = s.canClaimDraw,
                 onDraw = { menu = false; onOfferDraw() },
                 onClaim = { menu = false; onClaimDraw() },
+                onMoves = { menu = false; moves = true },
                 onFlip = { menu = false; onFlip() },
                 onResign = { menu = false; confirmResign = true },
                 onClose = { menu = false },
@@ -457,15 +460,15 @@ private fun ConfirmBar(san: String, onConfirm: () -> Unit, onCancel: () -> Unit)
 }
 
 @Composable
-private fun ActionBar(onTakeBack: () -> Unit, onHint: () -> Unit, viewLabel: String, onView: () -> Unit, onMoves: () -> Unit) {
+private fun ActionBar(onTakeBack: () -> Unit, onHint: () -> Unit, onPlan: () -> Unit, viewLabel: String, onView: () -> Unit) {
     val shape = RoundedCornerShape(22.dp)
     Row(
         Modifier.fillMaxWidth().height(64.dp).clip(shape).background(CmColors.Glass).border(1.dp, CmColors.Line, shape),
     ) {
         ActionButton("Takeback", CmIcons.Takeback, onTakeBack)
         ActionButton("Hint", null, onHint) { CoachOrb(20.dp, animate = false) }
+        ActionButton("Plan", CmIcons.Target, onPlan, description = "What’s my plan?")
         ActionButton(viewLabel, CmIcons.Layers, onView, description = "Switch to the $viewLabel board")
-        ActionButton("Moves", CmIcons.Moves, onMoves)
     }
 }
 
@@ -495,7 +498,7 @@ private fun androidx.compose.foundation.layout.RowScope.ActionButton(
 @Composable
 private fun CoachPanelView(panel: CoachPanel, onAct: (CoachAct) -> Unit, modifier: Modifier = Modifier) {
     val shape = RoundedCornerShape(28.dp)
-    val alarm = panel.kicker == "Held move" || panel.kicker == "That cost you"
+    val alarm = panel.kicker == "Held move" || panel.kicker == "That cost you" || panel.kicker == "Not this one"
     Column(
         Modifier
             .navigationBarsPadding()
@@ -657,6 +660,7 @@ private fun BoxScope.MoreMenu(
     canClaimDraw: Boolean,
     onDraw: () -> Unit,
     onClaim: () -> Unit,
+    onMoves: () -> Unit,
     onFlip: () -> Unit,
     onResign: () -> Unit,
     onClose: () -> Unit,
@@ -667,6 +671,7 @@ private fun BoxScope.MoreMenu(
         radius = 28.dp,
         padding = androidx.compose.foundation.layout.PaddingValues(10.dp),
     ) {
+        MenuRow(CmIcons.Moves, "Moves so far", onMoves)
         if (canClaimDraw) MenuRow(CmIcons.Draw, "Claim a draw", onClaim)
         MenuRow(CmIcons.Draw, "Offer a draw", onDraw)
         MenuRow(CmIcons.Flip, "Flip board", onFlip)
@@ -808,6 +813,13 @@ private fun Versus(s: MatchUiState, accent: Color) {
                 style = CmType.Label.copy(fontSize = 12.5.sp),
                 modifier = Modifier.alpha(x.value),
             )
+            val aim = s.opening?.let { "Opening lesson: ${it.lesson.name}" } ?: s.focus?.let { "Your focus: ${it.label}. ${it.reminder}" }
+            aim?.let {
+                Text(
+                    it, style = CmType.Small.copy(color = CmColors.EmeraldText), textAlign = TextAlign.Center,
+                    modifier = Modifier.padding(horizontal = 40.dp).alpha(x.value),
+                )
+            }
         }
     }
 }

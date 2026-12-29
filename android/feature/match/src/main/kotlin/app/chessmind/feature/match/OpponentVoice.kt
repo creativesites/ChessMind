@@ -10,6 +10,16 @@ internal object OpponentVoice {
             "You defended well early. Next time I’m coming for your king sooner.",
             "A draw? I had you on the ropes. Again.",
         ),
+        "pip" to Triple(
+            "You got me! Show me how you did that?",
+            "I won? I actually won!",
+            "Nobody won. We both learned something.",
+        ),
+        "bea" to Triple(
+            "Good game. I went exploring a bit too far.",
+            "Found one! Check your pieces next time.",
+            "All square. Another go?",
+        ),
         "ada" to Triple(
             "You found a way through. Well played.",
             "Patience wins. You almost had it.",

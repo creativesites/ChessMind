@@ -22,6 +22,16 @@ data class Opponent(
 }
 
 object Opponents {
+    val pip = Opponent(
+        id = "pip", name = "Pip Sallow", rating = 500, style = "The Beginner",
+        description = "Learning, like you. Grabs what looks shiny and often forgets what is behind.",
+        accent = 0xFFFF9FC0, traits = listOf(4, 2, 2, 2), noticed = null,
+    )
+    val bea = Opponent(
+        id = "bea", name = "Bea Marlow", rating = 800, style = "The Explorer",
+        description = "Brings pieces out fast and goes looking for checks. Sometimes leaves one behind.",
+        accent = 0xFF5FD3E6, traits = listOf(6, 4, 3, 3), noticed = null,
+    )
     val ada = Opponent(
         id = "ada", name = "Ada Lindqvist", rating = 1100, style = "The Defender",
         description = "Builds fortresses and waits for you to overreach. Patience beats her; hurry and she counterattacks.",
@@ -49,7 +59,7 @@ object Opponents {
     )
 
     /** Ordered by rating, as in the Play gallery. */
-    val all: List<Opponent> = listOf(ada, elena, tomasz, marco, iris)
+    val all: List<Opponent> = listOf(pip, bea, ada, elena, tomasz, marco, iris)
 
     fun byId(id: String): Opponent? = all.firstOrNull { it.id == id }
 

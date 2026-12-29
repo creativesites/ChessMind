@@ -12,20 +12,37 @@ import app.chessmind.chess.Game
 import app.chessmind.chess.GameResult
 import app.chessmind.chess.GameStatus
 import app.chessmind.chess.Move
+import app.chessmind.chess.Position
 import app.chessmind.chess.San
 import app.chessmind.chess.Side
 import app.chessmind.chess.Squares
+import app.chessmind.chess.bot.BotBook
 import app.chessmind.chess.bot.BotConfig
 import app.chessmind.chess.bot.Candidate
 import app.chessmind.chess.coach.CriticalMoment
 import app.chessmind.chess.coach.HeldMoveDetector
 import app.chessmind.chess.coach.Hold
+import app.chessmind.chess.coach.HoldReason
 import app.chessmind.chess.coach.Threats
+import app.chessmind.chess.explain.GameStory
+import app.chessmind.chess.explain.Plan
+import app.chessmind.chess.explain.Plans
+import app.chessmind.chess.explain.Reasons
+import app.chessmind.chess.explain.Turn
+import app.chessmind.chess.explain.Voice
+import app.chessmind.chess.opening.LessonStep
+import app.chessmind.chess.opening.Lessons
+import app.chessmind.chess.opening.OpeningLesson
+import app.chessmind.chess.opening.Openings
 import app.chessmind.chess.bot.BotPolicy
 import app.chessmind.chess.bot.SearchLimits
 import app.chessmind.data.GameRecord
 import app.chessmind.data.GameRecord.Outcome
+import app.chessmind.data.CoachMemory
+import app.chessmind.data.GameFocus
 import app.chessmind.data.GameRepository
+import app.chessmind.data.LessonProgress
+import app.chessmind.data.LessonStore
 import app.chessmind.data.Termination
 import app.chessmind.datastore.UserPreferencesRepository
 import app.chessmind.engine.EngineAnalysis
@@ -45,6 +62,7 @@ import app.chessmind.board.BoardArrow
 import app.chessmind.board.BoardCallout
 import app.chessmind.board.SquareMark
 import kotlinx.coroutines.Deferred
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.async
 import kotlinx.coroutines.delay
@@ -63,7 +81,13 @@ data class ClockUi(val whiteMs: Long, val blackMs: Long, val running: Side?) {
 }
 
 /** What a coach panel button does. */
-enum class CoachAct { EXPLAIN, REVEAL, DISMISS, RECONSIDER, SHOW_ME, PLAY_ANYWAY, TAKE_BACK, PLAY_ON, THINK, NOT_NOW, NEXT, CHECK, PLAY_PICK, START_OVER }
+enum class CoachAct {
+    EXPLAIN, REVEAL, DISMISS, RECONSIDER, SHOW_ME, PLAY_ANYWAY, TAKE_BACK, PLAY_ON, THINK, NOT_NOW, NEXT, CHECK, PLAY_PICK, START_OVER,
+    /** Opening lessons. */
+    TEACH_ME, JUST_PLAY, LESSON_HELP, LESSON_RETRY, LESSON_LEAVE, LESSON_WATCH,
+    /** Game plan. */
+    PLAN_SHOW,
+}
 
 data class CoachButton(val act: CoachAct, val label: String, val primary: Boolean = false, val quiet: Boolean = false)
 
@@ -141,6 +165,14 @@ data class MatchUiState(
     /** With "Confirm moves" on: the move waiting for the player to confirm it. */
     val confirming: Move? = null,
     val think: ThinkThrough? = null,
+    /** The opening lesson being played. */
+    val opening: LessonRun? = null,
+    /** The plan the coach is asking about or has shown. */
+    val plan: Plan? = null,
+    /** What the player is working on, from earlier games. */
+    val focus: GameFocus? = null,
+    /** The one thing to take from this game, once its review is ready. */
+    val finding: String? = null,
     val hints: Int = 0,
     val takebacks: Int = 0,
     val heldMoves: Int = 0,
@@ -155,18 +187,18 @@ data class MatchUiState(
     val prefs: UserPreferences = UserPreferences(),
 ) {
     val isPlayersTurn: Boolean get() = phase == MatchPhase.PLAYING && game.sideToMove == playerSide && !thinking && outcome == null &&
-        checking == null && held == null
+        checking == null && held == null && opening?.tried == null
     /** The board takes moves: real ones, or candidates in the Think it through Candidates step. */
     val boardMovable: Boolean get() = isPlayersTurn && (think == null || (think.step == ThinkStep.CANDIDATES && think.picks.size < 2))
     /** "Tap the piece that's in danger" (Scan step). */
     val scanTappable: Boolean get() = think?.step == ThinkStep.SCAN && think.threat != null && !think.scanSolved
     /** The piece hovering over its target while a move is checked or held. */
-    val pendingMove: Move? get() = held?.hold?.move ?: checking ?: confirming
-    val coachBusy: Boolean get() = held != null || think != null || checking != null
+    val pendingMove: Move? get() = held?.hold?.move ?: checking ?: opening?.tried ?: confirming
+    val coachBusy: Boolean get() = held != null || think != null || checking != null || opening?.tried != null
     val canTakeBack: Boolean get() = phase == MatchPhase.PLAYING && outcome == null && game.moves.any() && !coachBusy &&
         (thinking || game.plyCount >= 2 || (playerSide == Side.WHITE && game.plyCount >= 1))
     /** "One thing from this game". */
-    val lesson: String get() = CoachCopy.lesson(reconsidered, playedAnyway, thinkThroughs)
+    val lesson: String get() = finding ?: CoachCopy.lesson(reconsidered, playedAnyway, thinkThroughs)
     val canClaimDraw: Boolean get() = isPlayersTurn && (game.canClaimThreefold || game.canClaimFiftyMoves)
 
     data class Message(val id: Long, val text: String)
@@ -181,6 +213,8 @@ class MatchViewModel @Inject constructor(
     private val auth: AuthRepository,
     private val env: MatchEnvironment,
     private val ai: AiCoach,
+    private val lessons: LessonStore,
+    private val memory: CoachMemory,
 ) : ViewModel() {
 
     private val route = MatchRoute(
@@ -190,6 +224,7 @@ class MatchViewModel @Inject constructor(
         incrementSeconds = savedState.get<Int>("incrementSeconds") ?: TimeControl.DEFAULT.incrementSeconds,
         side = savedState.get<String>("side") ?: SideChoice.WHITE.name,
         resumeId = savedState.get<String>("resumeId"),
+        lessonId = savedState.get<String>("lessonId"),
     )
 
     private val _state = MutableStateFlow(MatchUiState())
@@ -218,23 +253,41 @@ class MatchViewModel @Inject constructor(
     private val coachLog = mutableListOf<String>()
     private val coachLogMoves = mutableSetOf<String>()
     private var clockJob: Job? = null
+    private var findingJob: Job? = null
+    /** Each game offers a lesson at most once. */
+    private var lessonOffered = false
+    private var offeredLesson: OpeningLesson? = null
+    /** The lesson that has just ended (and how many moves needed help), to be summed up on the player's next turn. */
+    private var handover: Pair<OpeningLesson, Int>? = null
+    /** The lesson summed up last ("What do I watch for?"). */
+    private var taught: OpeningLesson? = null
+    /** Until when the player is still reading what their lesson move did. */
+    private var readUntil = 0L
+    private var lastStory: GameStory? = null
+    /** A change in the game the coach hasn't spoken about yet, and when it happened. */
+    private var pendingTurn: Pair<Turn, Int>? = null
+    private var lastPlanPly = -100
     private var lastTick = 0L
     private var lastDrawOfferPly = -100
     private var messageId = 0L
 
     init {
-        viewModelScope.launch { start(resume = route.resumeId) }
+        viewModelScope.launch { start(resume = route.resumeId, lessonId = route.lessonId) }
+        // The opening tables load once; doing it now keeps the first moves smooth.
+        viewModelScope.launch(Dispatchers.Default) { Openings.isBook(Position.START) }
     }
 
     // ---- Lifecycle --------------------------------------------------------------------------------------------------
 
-    private suspend fun start(resume: String?) {
+    private suspend fun start(resume: String?, lessonId: String? = null) {
         val prefs = preferences.preferences.first()
         val user = auth.currentUser.value
         val saved = resume?.let { games.get(it) }?.takeIf { !it.isFinished }
         val tc = if (saved != null) TimeControl(saved.baseMinutes, saved.incrementSeconds) else TimeControl(route.baseMinutes, route.incrementSeconds)
+        val lesson = Lessons.byId(if (saved != null) saved.lesson else lessonId)
         val side = when {
             saved != null -> saved.side
+            lesson != null -> lesson.side
             route.side == SideChoice.BLACK.name -> Side.BLACK
             route.side == SideChoice.RANDOM.name -> if (random.nextBoolean()) Side.WHITE else Side.BLACK
             else -> Side.WHITE
@@ -263,7 +316,11 @@ class MatchViewModel @Inject constructor(
             playedAnyway = saved?.playedAnyway ?: 0,
             thinkThroughs = saved?.thinkThroughs ?: 0,
             prefs = prefs,
+            opening = lesson?.let { LessonRun(it, emptySet()) },
         )
+        lesson?.let { l -> lessons.progress.first()[l.id]?.let { p -> _state.update { it.copy(opening = LessonRun(l, p.finished)) } } }
+        lastStory = GameStory.of(game, side)
+        viewModelScope.launch { memory.focus()?.let { f -> _state.update { it.copy(focus = f) } } }
         if (saved == null) delay(VERSUS_MS)
         runCatching { engine.newGame() }
         _state.update { it.copy(phase = MatchPhase.PLAYING) }
@@ -284,6 +341,14 @@ class MatchViewModel @Inject constructor(
         explainable = null
         coachLog.clear()
         coachLogMoves.clear()
+        findingJob?.cancel()
+        lessonOffered = false
+        offeredLesson = null
+        handover = null
+        readUntil = 0
+        lastStory = null
+        pendingTurn = null
+        lastPlanPly = -100
         viewModelScope.launch { start(resume = null) }
     }
 
@@ -297,6 +362,7 @@ class MatchViewModel @Inject constructor(
         coachJob?.cancel()
         aiJob?.cancel()
         clockJob?.cancel()
+        findingJob?.cancel()
     }
 
     // ---- Moves ------------------------------------------------------------------------------------------------------
@@ -317,9 +383,16 @@ class MatchViewModel @Inject constructor(
         hintJob?.cancel()
         coachJob?.cancel()
         val game = s.game
+        s.opening?.let { run ->
+            val step = run.lesson.step(game.position)
+            if (step != null) {
+                if (move == step.move) lessonMove(run, step) else lessonDetour(run, step, move)
+                return
+            }
+        }
         val before = prefetched(game)
         // Most moves are fine and go straight through; only a move the engine hasn't already cleared is checked.
-        if (before != null && quickClear(before, move, s.coachLevel)) {
+        if (before != null && quickClear(before, move, holdAt(s))) {
             commit(move)
             return
         }
@@ -327,28 +400,40 @@ class MatchViewModel @Inject constructor(
         coachJob = viewModelScope.launch {
             val hold = try {
                 val candidates = (before ?: prefetchFor(game).await()?.candidates).orEmpty().filter { it.move in game.position.legalMoves() }
-                if (candidates.isEmpty() || quickClear(candidates, move, s.coachLevel)) {
+                if (candidates.isEmpty() || quickClear(candidates, move, holdAt(s))) {
                     null
                 } else {
                     val after = engine.analyse(game.play(move), CHECK).best
-                    HeldMoveDetector.assess(game.position, move, candidates, after, threshold(s.coachLevel), lastHoldPly?.let { game.plyCount - it })
+                    HeldMoveDetector.assess(game.position, move, candidates, after, holdAt(s), null)
                 }
             } catch (_: EngineUnavailableException) {
                 null // The coach can't check without the engine; the move simply goes through.
             }
             if (_state.value.game !== game || _state.value.checking != move) return@launch
             _state.update { it.copy(checking = null) }
-            if (hold == null) commit(move) else holdMove(game, hold)
+            // Pausing on every slip would nag: soon after the last pause, only a blunder stops the game. Others get a note.
+            val soon = lastHoldPly?.let { game.plyCount - it < HeldMoveDetector.COOLDOWN_PLIES } == true
+            when {
+                hold == null -> commit(move)
+                soon && hold.lossCp < HeldMoveDetector.ALWAYS_HOLD_CP && hold.reason !is HoldReason.AllowsMate -> {
+                    commit(move)
+                    if (s.coachLevel != CoachLevel.SUBTLE) CoachCopy.passing(San.of(game.position, move), hold)?.let(::say)
+                }
+                else -> holdMove(game, hold)
+            }
         }
     }
 
     /** The move is the engine's choice, or one of its candidates within the level's threshold. */
-    private fun quickClear(candidates: List<Candidate>, move: Move, level: CoachLevel): Boolean {
+    private fun quickClear(candidates: List<Candidate>, move: Move, thresholdCp: Int): Boolean {
         val best = candidates.maxByOrNull { it.score } ?: return true
         if (best.move == move) return true
         val known = candidates.firstOrNull { it.move == move } ?: return false
-        return best.score.centipawns - known.score.centipawns < threshold(level)
+        return best.score.centipawns - known.score.centipawns < thresholdCp
     }
+
+    /** The loss that holds a move. When the player is working on not giving things away, smaller slips count too. */
+    private fun holdAt(s: MatchUiState): Int = threshold(s.coachLevel) * (if (s.focus?.watchful == true) 3 else 4) / 4
 
     /** Plays the player's move and hands over to the bot. */
     private fun commit(move: Move) {
@@ -370,7 +455,7 @@ class MatchViewModel @Inject constructor(
                 held = HeldMove(hold, san, shown),
                 heldMoves = it.heldMoves + 1,
                 coach = CoachCopy.heldPanel(game.position, hold, level, shown).let { p ->
-                    if (shown) explainable(p, AiFacts.held(game.position, hold, level)) else p
+                    if (shown) explainable(p, AiFacts.held(game.position, hold, level, story = lastStory)) else p
                 },
                 overlay = if (shown) CoachCopy.heldOverlay(game.position, hold) else CoachOverlay(),
             )
@@ -387,7 +472,7 @@ class MatchViewModel @Inject constructor(
                 held = h.copy(shown = true),
                 coach = explainable(
                     CoachCopy.heldPanel(s.game.position, h.hold, s.coachLevel, shown = true),
-                    AiFacts.held(s.game.position, h.hold, s.coachLevel),
+                    AiFacts.held(s.game.position, h.hold, s.coachLevel, story = lastStory),
                 ),
                 overlay = CoachCopy.heldOverlay(s.game.position, h.hold),
             )
@@ -404,7 +489,7 @@ class MatchViewModel @Inject constructor(
                 held = null,
                 reconsidered = it.reconsidered + 1,
                 overlay = CoachOverlay(),
-                coach = CoachCopy.goodCall(s.game.position, h.hold, s.game.plyCount),
+                coach = CoachCopy.goodCall(s.game.position, h.hold, s.game.plyCount, lastStory?.recall),
             )
         }
         persist()
@@ -428,18 +513,211 @@ class MatchViewModel @Inject constructor(
         val game = s.game
         val pending = prefetchFor(game)
         coachJob?.cancel()
+        if (onLessonTurn(s)) return
         coachJob = viewModelScope.launch {
             val analysis = pending.await() ?: return@launch
+            if (_state.value.game !== game) return@launch
+            val story = GameStory.of(game, s.playerSide)
+            GameStory.turn(lastStory, story)?.let { pendingTurn = it to game.plyCount }
+            lastStory = story
             val now = _state.value
-            if (now.game !== game || !now.isPlayersTurn || now.coach != null || now.think != null) return@launch
-            if (now.coachLevel == CoachLevel.SUBTLE || thinkOffers >= MAX_THINK_OFFERS) return@launch
-            if (game.plyCount - lastThinkOfferPly < THINK_SPACING_PLIES) return@launch
+            if (!now.isPlayersTurn || now.coach != null || now.think != null || now.coachLevel == CoachLevel.SUBTLE) return@launch
             val candidates = analysis.candidates.filter { it.move in game.position.legalMoves() }
-            if (!CriticalMoment.isCritical(game.position, candidates)) return@launch
-            thinkOffers++
-            lastThinkOfferPly = game.plyCount
-            _state.update { it.copy(coach = CoachCopy.offer) }
+            if (thinkOffers < MAX_THINK_OFFERS && game.plyCount - lastThinkOfferPly >= THINK_SPACING_PLIES && CriticalMoment.isCritical(game.position, candidates)) {
+                thinkOffers++
+                lastThinkOfferPly = game.plyCount
+                _state.update { it.copy(coach = CoachCopy.offer) }
+                return@launch
+            }
+            speakOfPlan(game, story, candidates)
         }
+    }
+
+    // ---- Opening lessons ------------------------------------------------------------------------------------------------
+
+    /** Lesson business at the start of the player's turn; true when the lesson has the floor. */
+    private fun onLessonTurn(s: MatchUiState): Boolean {
+        val run = s.opening
+        val step = run?.lesson?.step(s.game.position)
+        if (run != null && step != null) {
+            askLesson(run.copy(tried = null, help = if (run.knows(s.game)) LessonHelp.MEMORY else LessonHelp.QUESTION))
+            return true
+        }
+        if (run != null) _state.update { it.copy(opening = null) }
+        handover?.let { (lesson, slips) ->
+            handover = null
+            taught = lesson
+            lastStory = GameStory.of(s.game, s.playerSide)
+            lastPlanPly = s.game.plyCount // the handover is the plan for now
+            _state.update { it.copy(coach = LessonCopy.handover(lesson, slips, castled = lastStory?.castled != null), overlay = CoachOverlay()) }
+            return true
+        }
+        if (lessonOffered || s.game.startPosition != Position.START) return false
+        val lesson = Lessons.recognise(s.game, s.playerSide) ?: return false
+        lessonOffered = true
+        coachJob = viewModelScope.launch {
+            val progress = lessons.progress.first()[lesson.id] ?: LessonProgress()
+            if (progress.declined >= MAX_DECLINED || _state.value.game !== s.game || _state.value.coach != null) return@launch
+            offeredLesson = lesson
+            _state.update { it.copy(coach = LessonCopy.offer(lesson, opponent.firstName, progress.runs)) }
+        }
+        return true
+    }
+
+    private fun askLesson(run: LessonRun) {
+        val game = _state.value.game
+        val step = run.lesson.step(game.position) ?: return
+        _state.update { it.copy(opening = run, coach = LessonCopy.question(run, game, step), overlay = LessonCopy.overlay(run.help, step)) }
+    }
+
+    private fun teachMe() {
+        val lesson = offeredLesson ?: return
+        offeredLesson = null
+        viewModelScope.launch {
+            runCatching { lessons.update(lesson.id) { it.copy(declined = 0) } }
+            val finished = lessons.progress.first()[lesson.id]?.finished.orEmpty()
+            val s = _state.value
+            if (!s.isPlayersTurn || lesson.step(s.game.position) == null) return@launch
+            askLesson(LessonRun(lesson, finished).let { if (it.knows(s.game)) it.copy(help = LessonHelp.MEMORY) else it })
+            persist()
+        }
+    }
+
+    /** "Just play": turns an offer down, or ends the lesson here. The game goes on with the usual coaching. */
+    private fun justPlay() {
+        val offered = offeredLesson
+        offeredLesson = null
+        lastTick = env.elapsedMs()
+        _state.update { it.copy(opening = null, coach = null, overlay = CoachOverlay()) }
+        if (offered != null) viewModelScope.launch { runCatching { lessons.update(offered.id) { it.copy(declined = it.declined + 1) } } } else persist()
+    }
+
+    /** One more step of help: the question, the piece, then the move. */
+    private fun lessonHelp() {
+        val run = _state.value.opening ?: return
+        if (run.tried != null || run.help == LessonHelp.MOVE) return
+        val next = LessonHelp.entries[run.help.ordinal + 1]
+        askLesson(run.copy(help = next, slips = run.slips + if (next == LessonHelp.PIECE) 1 else 0))
+    }
+
+    private fun lessonMove(run: LessonRun, step: LessonStep) {
+        applyMove(step.move)
+        val game = _state.value.game
+        val done = run.lesson.replies(game.position).isEmpty()
+        if (done) {
+            handover = run.lesson to run.slips
+            val path = OpeningLesson.path(game)
+            viewModelScope.launch { runCatching { lessons.update(run.lesson.id) { it.copy(finished = it.finished + path, runs = it.runs + 1) } } }
+        }
+        val panel = LessonCopy.played(run, step)
+        readUntil = env.elapsedMs() + READ_BASE_MS + panel.text.length * READ_CHAR_MS
+        _state.update { it.copy(opening = if (done) null else run, coach = panel) }
+        persist()
+        if (_state.value.outcome == null) requestBotMove()
+    }
+
+    /** Another move than the lesson's: say what's different about it, and let the player choose. */
+    private fun lessonDetour(run: LessonRun, step: LessonStep, move: Move) {
+        val game = _state.value.game
+        _state.update { it.copy(checking = move, coach = null, overlay = CoachOverlay()) }
+        coachJob = viewModelScope.launch {
+            var checked = false
+            val hold = try {
+                if (run.lesson.detour(game.position, move) != null) null else {
+                    val before = prefetchFor(game).await()?.candidates.orEmpty().filter { it.move in game.position.legalMoves() }
+                    checked = before.isNotEmpty()
+                    if (before.isEmpty() || quickClear(before, move, LESSON_HOLD_CP)) null
+                    else HeldMoveDetector.assess(game.position, move, before, engine.analyse(game.play(move), CHECK).best, LESSON_HOLD_CP, null)
+                }
+            } catch (_: EngineUnavailableException) {
+                checked = false
+                null
+            }
+            if (_state.value.game !== game || _state.value.checking != move) return@launch
+            _state.update {
+                it.copy(checking = null, opening = run.copy(tried = move, slips = run.slips + 1), coach = LessonCopy.detour(run, game.position, move, step, hold, checked))
+            }
+        }
+    }
+
+    private fun watchFor() {
+        val lesson = taught ?: return
+        _state.update { it.copy(coach = LessonCopy.watchFor(lesson)) }
+    }
+
+    private fun lessonRetry() {
+        val run = _state.value.opening ?: return
+        askLesson(run.copy(tried = null, help = maxOf(run.help, LessonHelp.QUESTION)))
+    }
+
+    private fun lessonLeave() {
+        val move = _state.value.opening?.tried ?: return
+        lastTick = env.elapsedMs()
+        _state.update { it.copy(opening = null, coach = null, overlay = CoachOverlay()) }
+        commit(move)
+        say("We’ve left the lesson. I’ll coach you as usual from here.")
+    }
+
+    // ---- Game plan --------------------------------------------------------------------------------------------------------
+
+    /** When the game has changed, the coach says what it means and asks for a plan; about once in ten moves of the game. */
+    private fun speakOfPlan(game: Game, story: GameStory, candidates: List<Candidate>) {
+        val (turn, since) = pendingTurn ?: return
+        if (game.plyCount - since > TURN_STALE_PLIES) {
+            pendingTurn = null
+            return
+        }
+        if (game.plyCount - lastPlanPly < PLAN_SPACING_PLIES) return
+        val plan = Plans.of(game.position, candidates).firstOrNull()
+        // Without a plan the engine agrees with, only the start of an ending is worth a word.
+        if (plan == null && turn != Turn.ENDGAME) return
+        pendingTurn = null
+        lastPlanPly = game.plyCount
+        if (plan == null) _state.update { it.copy(coach = PlanCopy.general(story, turn)) }
+        else tellPlan(plan, story, turn, shown = _state.value.coachLevel == CoachLevel.DIRECT)
+    }
+
+    private fun tellPlan(plan: Plan, story: GameStory, turn: Turn?, shown: Boolean) {
+        val s = _state.value
+        val panel = PlanCopy.panel(plan, story, turn, shown)
+        val withMore = if (shown) explainable(panel, PlanCopy.facts(plan, story, s.game.position, s.coachLevel)) else panel
+        _state.update { it.copy(plan = plan, coach = withMore, overlay = if (shown) PlanCopy.overlay(plan) else CoachOverlay(), hintFrom = null, hintMove = null, hintRevealed = false) }
+    }
+
+    /** "What's my plan?": always there to ask, whatever the coaching level. */
+    fun plan() {
+        val s = _state.value
+        if (s.coachBusy) {
+            say(if (s.held != null) "Decide on the held move first." else "One thing at a time: finish this first.")
+            return
+        }
+        if (!s.isPlayersTurn) {
+            say("Ask me when it’s your move.")
+            return
+        }
+        s.opening?.let {
+            say("Right now the plan is the opening. I’ll sum it up when we’re through.")
+            return
+        }
+        coachJob?.cancel()
+        coachJob = viewModelScope.launch {
+            val candidates = prefetchFor(s.game).await()?.candidates?.filter { it.move in s.game.position.legalMoves() }
+            if (_state.value.game !== s.game || _state.value.coachBusy) return@launch
+            if (candidates == null) {
+                say("Plans need the engine, which isn’t available right now.")
+                return@launch
+            }
+            val story = GameStory.of(s.game, s.playerSide)
+            lastPlanPly = s.game.plyCount
+            val plan = Plans.of(s.game.position, candidates).firstOrNull()
+            if (plan == null) _state.update { it.copy(coach = PlanCopy.general(story, null), overlay = CoachOverlay()) }
+            else tellPlan(plan, story, null, shown = s.coachLevel == CoachLevel.DIRECT)
+        }
+    }
+
+    private fun showPlan() {
+        val plan = _state.value.plan ?: return
+        tellPlan(plan, lastStory ?: GameStory.of(_state.value.game, _state.value.playerSide), null, shown = true)
     }
 
     fun thinkItThrough() {
@@ -589,6 +867,13 @@ class MatchViewModel @Inject constructor(
             CoachAct.START_OVER -> t?.let(::toCandidates)
             CoachAct.CHECK -> t?.let(::checkCandidates)
             CoachAct.PLAY_PICK -> t?.let(::playPick)
+            CoachAct.TEACH_ME -> teachMe()
+            CoachAct.JUST_PLAY -> justPlay()
+            CoachAct.LESSON_HELP -> lessonHelp()
+            CoachAct.LESSON_RETRY -> lessonRetry()
+            CoachAct.LESSON_LEAVE -> lessonLeave()
+            CoachAct.LESSON_WATCH -> watchFor()
+            CoachAct.PLAN_SHOW -> showPlan()
         }
     }
 
@@ -646,6 +931,16 @@ class MatchViewModel @Inject constructor(
         botJob = viewModelScope.launch {
             val before = _state.value.game
             val started = env.elapsedMs()
+            val fromMemory = bookMove(before)
+            if (fromMemory != null) {
+                val think = BotPolicy.thinkTimeMs(before.position, emptyList(), before.lastMove, random, _state.value.clock?.of(before.sideToMove))
+                delay((maxOf(started + think, readUntil) - env.elapsedMs()).coerceAtLeast(0))
+                if (_state.value.outcome != null || _state.value.game !== before) return@launch
+                _state.update { it.copy(thinking = false) }
+                applyMove(fromMemory)
+                if (_state.value.outcome == null) onPlayersTurn()
+                return@launch
+            }
             val analysis = try {
                 engine.analyse(before, bot.search)
             } catch (e: EngineUnavailableException) {
@@ -667,7 +962,7 @@ class MatchViewModel @Inject constructor(
             val choice = BotPolicy.choose(position, candidates, bot, random)
             val remaining = _state.value.clock?.of(position.sideToMove)
             val think = BotPolicy.thinkTimeMs(position, candidates, before.lastMove, random, remaining)
-            delay((think - (env.elapsedMs() - started)).coerceAtLeast(0))
+            delay((maxOf(started + think, readUntil) - env.elapsedMs()).coerceAtLeast(0))
             if (_state.value.outcome != null || _state.value.game !== before) return@launch
             _state.update { it.copy(thinking = false) }
             applyMove(choice.move)
@@ -683,6 +978,12 @@ class MatchViewModel @Inject constructor(
             }
             if (_state.value.outcome == null) onPlayersTurn()
         }
+    }
+
+    /** The opponent's move without thinking: the lesson's line while one is played, else its own openings. */
+    private fun bookMove(game: Game): Move? {
+        _state.value.opening?.let { run -> return run.lesson.nextReply(game, run.finished)?.move }
+        return if (game.startPosition == Position.START) BotBook.choose(game.position, opponent.id, random) else null
     }
 
     // ---- Clock ------------------------------------------------------------------------------------------------------
@@ -707,8 +1008,8 @@ class MatchViewModel @Inject constructor(
         val s = _state.value
         val c = s.clock ?: return
         if (s.phase != MatchPhase.PLAYING || s.outcome != null) return
-        // Coach time is free: the clock stops while a move is held or the player thinks it through.
-        val running = if (s.game.plyCount >= 2 && !s.coachBusy) s.game.sideToMove else null
+        // Coach time is free: the clock stops while a move is held, the player thinks it through or learns an opening.
+        val running = if (s.game.plyCount >= 2 && !s.coachBusy && s.opening == null) s.game.sideToMove else null
         if (running == null) {
             _state.update { it.copy(clock = c.copy(running = null)) }
             return
@@ -759,6 +1060,8 @@ class MatchViewModel @Inject constructor(
         }
         persist()
         reflect(result, termination, forPlayer)
+        findingJob?.cancel()
+        findingJob = viewModelScope.launch { memory.finding(gameId).collect { f -> _state.update { it.copy(finding = f) } } }
         viewModelScope.launch {
             delay(OVER_DELAY_MS)
             _state.update { it.copy(phase = MatchPhase.OVER) }
@@ -892,9 +1195,14 @@ class MatchViewModel @Inject constructor(
             s.game.sideToMove == s.playerSide -> 2
             else -> 1
         }.coerceAtMost(s.game.plyCount)
+        val ended = handover
+        handover = null
+        readUntil = 0
         _state.update {
             it.copy(
                 game = it.game.undo(plies),
+                // Taking back the lesson's last move takes the lesson back up.
+                opening = it.opening ?: ended?.let { (lesson, slips) -> LessonRun(lesson, emptySet(), slips = slips) },
                 sans = it.sans.dropLast(plies),
                 thinking = false,
                 coach = null, overlay = CoachOverlay(), hintFrom = null, hintMove = null, hintRevealed = false,
@@ -912,6 +1220,10 @@ class MatchViewModel @Inject constructor(
         val s = _state.value
         if (s.coachBusy) {
             say(if (s.held != null) "Decide on the held move first." else "You’re already thinking it through.")
+            return
+        }
+        if (s.opening != null && s.isPlayersTurn) {
+            lessonHelp()
             return
         }
         if (!s.isPlayersTurn || s.hintFrom != null) return
@@ -951,16 +1263,15 @@ class MatchViewModel @Inject constructor(
         val s = _state.value
         val m = s.hintMove ?: return
         val pos = s.game.position
-        val after = pos.play(m)
-        val captured = pos.capturedPiece(m)
-        val why = when {
-            after.legalMoves().isEmpty() && after.isInCheck() -> "It’s checkmate."
-            captured != null -> "It takes the ${captured.type.name.lowercase()}."
-            after.isInCheck() -> "It gives check."
-            m.promotion != null -> "It promotes."
-            else -> "It improves your position."
+        val line = prefetched(s.game)?.firstOrNull { it.move == m }
+        val why = Reasons.good(pos, m, Voice(s.playerSide), line)
+        val san = San.of(pos, m)
+        val text = when (why.size) {
+            0 -> "**$san** is the engine’s choice. There’s no single reason to point at: it keeps everything in order."
+            1 -> "**$san** ${why[0].text}."
+            else -> "**$san** ${why[0].text}. It also ${why[1].text}."
         }
-        val panel = explainable(CoachPanel("Hint", "**${San.of(pos, m)}**. $why"), AiFacts.hint(pos, m, s.coachLevel))
+        val panel = explainable(CoachPanel("Hint", text), AiFacts.hint(pos, m, s.coachLevel, why.take(3)))
         _state.update { it.copy(coach = panel, hintRevealed = true) }
     }
 
@@ -1019,6 +1330,7 @@ class MatchViewModel @Inject constructor(
             playedAnyway = s.playedAnyway,
             thinkThroughs = s.thinkThroughs,
             botVersion = bot.version,
+            lesson = s.opening?.lesson?.id,
         )
         viewModelScope.launch { runCatching { games.save(record) } }
     }
@@ -1047,5 +1359,18 @@ class MatchViewModel @Inject constructor(
         const val MAX_THINK_OFFERS = 3
         const val THINK_SPACING_PLIES = 10
         const val MIN_PLIES_TO_REFLECT = 10
+
+        /** After turning a lesson down this often it's only offered in the pre-game sheet and the Coach tab. */
+        const val MAX_DECLINED = 2
+        /** In a lesson, a move losing this much is called a mistake rather than another road. */
+        const val LESSON_HOLD_CP = 100
+        /** Time to read what a lesson move did before the opponent answers. */
+        const val READ_BASE_MS = 1_500L
+        const val READ_CHAR_MS = 28L
+
+        /** Between two plans the coach brings up by itself. */
+        const val PLAN_SPACING_PLIES = 10
+        /** A change this old is no longer news. */
+        const val TURN_STALE_PLIES = 12
     }
 }

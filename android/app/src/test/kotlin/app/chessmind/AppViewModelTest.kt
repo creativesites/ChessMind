@@ -28,6 +28,26 @@ class AppViewModelTest {
     }
 
     @Test
+    fun theIslandAsksTheOnboardingQuestionItself() {
+        val auth = FakeAuthRepository().apply { setUser(userFor("dana@example.com")) }
+        val vm = AppViewModel(auth, FakeUserPreferencesRepository())
+        vm.worldAvailable.value = true
+        assertEquals(AppState.Main, vm.state.value)
+        // Without the island somebody else has to ask.
+        vm.worldFailed()
+        assertEquals(AppState.Onboarding, vm.state.value)
+    }
+
+    @Test
+    fun signingInLaterFinishesTheUsualOnboarding() {
+        val auth = FakeAuthRepository()
+        val vm = AppViewModel(auth, FakeUserPreferencesRepository())
+        vm.worldAvailable.value = true
+        auth.setUser(auth.userFor("dana@example.com"))
+        assertEquals(AppState.Onboarding, vm.state.value)
+    }
+
+    @Test
     fun signingOutReturnsToOnboarding() {
         val auth = FakeAuthRepository().apply { setUser(userFor("dana@example.com")) }
         val vm = AppViewModel(auth, FakeUserPreferencesRepository(UserPreferences(onboardingComplete = true)))

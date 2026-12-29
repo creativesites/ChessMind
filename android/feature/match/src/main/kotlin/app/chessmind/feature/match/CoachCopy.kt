@@ -55,8 +55,8 @@ object CoachCopy {
                     }
                     is HoldReason.AllowsMate -> replySan?.let { "After **$it**, $opp has mate in ${r.mateIn}." }
                         ?: "$opp gets a forced mate after this."
-                    is HoldReason.Worse -> (replySan?.let { "**$it** is a strong answer. " }.orEmpty()) +
-                        "This move gives away about ${pawns(hold.lossCp)}."
+                    is HoldReason.Worse -> why(san, hold) ?: ((replySan?.let { "**$it** is a strong answer. " }.orEmpty()) +
+                        "This move gives away about ${pawns(hold.lossCp)}.")
                 }
             }
             CoachLevel.DIRECT -> when (val r = hold.reason) {
@@ -72,8 +72,9 @@ object CoachCopy {
                 }
                 is HoldReason.AllowsMate -> (replySan?.let { "**$san** lets $opp mate: after **$it** it’s mate in ${r.mateIn}." }
                     ?: "**$san** lets $opp force mate.") + stronger
-                is HoldReason.Worse -> (replySan?.let { "**$san** runs into **$it**" } ?: "**$san**") +
-                    ", which costs you about ${pawns(hold.lossCp)}.$stronger"
+                is HoldReason.Worse -> (
+                    why(san, hold) ?: ((replySan?.let { "**$san** runs into **$it**" } ?: "**$san**") + ", which costs you about ${pawns(hold.lossCp)}.")
+                    ) + stronger
             }
         }
         val actions = buildList {
@@ -83,6 +84,9 @@ object CoachCopy {
         }
         return CoachPanel(kicker = "Held move", text = text, actions = actions)
     }
+
+    /** The main reason a held move is bad, from the board and the engine's line; null when none was found. */
+    private fun why(san: String, hold: Hold): String? = hold.why.firstOrNull()?.let { "**$san** ${it.text}." }
 
     /** "Show me": who attacks and who defends, drawn on the board (prototype `.beam` + `.lab`). */
     fun heldOverlay(position: Position, hold: Hold): CoachOverlay {
@@ -107,7 +111,7 @@ object CoachCopy {
     }
 
     /** After "Reconsider": a nudge toward a better plan, never the move itself. */
-    fun goodCall(position: Position, hold: Hold, plyCount: Int): CoachPanel {
+    fun goodCall(position: Position, hold: Hold, plyCount: Int, recall: String? = null): CoachPanel {
         val text = if (hold.reason is HoldReason.AllowsMate) {
             "Look for a move that keeps your king safe. Check every check first."
         } else {
@@ -118,8 +122,11 @@ object CoachCopy {
                 else -> "Your ${naturalJoin(home)} are still at home. Which one wants to join the game?"
             }
         }
-        return CoachPanel(kicker = "Good call", text = text)
+        return CoachPanel(kicker = "Good call", text = listOfNotNull(text, recall).joinToString(" "))
     }
+
+    /** A slip too soon after the last pause to stop the game for: a note in passing. */
+    fun passing(san: String, hold: Hold): String? = hold.why.firstOrNull()?.let { "Careful: $san ${it.text}." }
 
     /** The bot cashed in on a move the player played through (prototype "That cost you"). */
     fun thatCostYou(opponentName: String, before: Position, botMove: Move, risky: Hold, player: Side): CoachPanel? {

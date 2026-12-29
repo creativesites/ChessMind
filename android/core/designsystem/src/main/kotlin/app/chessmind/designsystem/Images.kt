@@ -10,6 +10,8 @@ import app.chessmind.core.designsystem.R
 object CmImages {
     @DrawableRes
     fun portrait(opponentId: String): Int = when (opponentId) {
+        "pip" -> R.drawable.portrait_pip
+        "bea" -> R.drawable.portrait_bea
         "ada" -> R.drawable.portrait_ada
         "elena" -> R.drawable.portrait_elena
         "tomasz" -> R.drawable.portrait_tomasz

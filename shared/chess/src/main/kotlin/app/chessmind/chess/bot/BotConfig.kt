@@ -50,6 +50,21 @@ data class BotConfig(
         private val SEARCH = SearchLimits(multiPv = 8, depth = 10, movetimeMs = 700)
 
         /** The five launch personalities. Version 0 = uncalibrated starting values. */
+        // The two gentle ones see less far and choose among many more moves, so they give things away as beginners do.
+        val beginner = BotConfig(
+            id = "pip", version = 0, targetRating = 500,
+            temperatureCp = 320.0, openingTemperatureCp = 170.0, blunderCapCp = 900, blunderChance = 0.2,
+            missMateInOneChance = 0.6,
+            style = BotStyle(forcing = 0.4, originality = 0.5),
+            styleWeightCp = 60.0, search = SearchLimits(multiPv = 24, depth = 4, movetimeMs = 350),
+        )
+        val explorer = BotConfig(
+            id = "bea", version = 0, targetRating = 800,
+            temperatureCp = 250.0, openingTemperatureCp = 120.0, blunderCapCp = 800, blunderChance = 0.17,
+            missMateInOneChance = 0.5,
+            style = BotStyle(aggression = 0.4, originality = 0.3),
+            styleWeightCp = 45.0, search = SearchLimits(multiPv = 20, depth = 5, movetimeMs = 400),
+        )
         val defender = BotConfig(
             id = "ada", version = 0, targetRating = 1100,
             temperatureCp = 115.0, openingTemperatureCp = 40.0, blunderCapCp = 460, blunderChance = 0.05,
@@ -86,7 +101,7 @@ data class BotConfig(
             styleWeightCp = 35.0, search = SEARCH,
         )
 
-        val all: List<BotConfig> = listOf(defender, strategist, tactician, aggressor, creative)
+        val all: List<BotConfig> = listOf(beginner, explorer, defender, strategist, tactician, aggressor, creative)
 
         fun byId(id: String): BotConfig? = all.firstOrNull { it.id == id }
     }

@@ -38,4 +38,7 @@ dependencies {
     testImplementation("io.ktor:ktor-client-content-negotiation:$ktor")
 }
 
+// Prompts are reviewed like code and live outside the source tree (docs/AI_PROVIDER_ARCHITECTURE.md §5).
+sourceSets.main { resources.srcDir("../ai") }
+
 tasks.test { useJUnitPlatform() }

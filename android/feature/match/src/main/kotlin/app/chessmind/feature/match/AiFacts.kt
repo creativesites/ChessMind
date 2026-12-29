@@ -7,6 +7,8 @@ import app.chessmind.chess.San
 import app.chessmind.chess.Squares
 import app.chessmind.chess.coach.Hold
 import app.chessmind.chess.coach.HoldReason
+import app.chessmind.chess.explain.GameStory
+import app.chessmind.chess.explain.Reason
 import app.chessmind.model.CoachLevel
 
 /**
@@ -16,7 +18,7 @@ import app.chessmind.model.CoachLevel
 object AiFacts {
 
     /** Why a held move is a mistake (Show me / Direct / "That cost you"). */
-    fun held(position: Position, hold: Hold, level: CoachLevel, playedAnyway: Move? = null): ExplainRequest {
+    fun held(position: Position, hold: Hold, level: CoachLevel, playedAnyway: Move? = null, story: GameStory? = null): ExplainRequest {
         val me = CoachCopy.sideName(position.sideToMove)
         val opp = CoachCopy.sideName(position.sideToMove.opposite)
         val san = San.of(position, hold.move)
@@ -43,7 +45,9 @@ object AiFacts {
                     else "The engine rates $san as a clear mistake.",
                 )
             }
+            hold.why.forEach { add("$san ${it.text}.") }
             better?.let { add("A stronger move is $it.") }
+            story?.recall?.let { add("Earlier in the game: $it") }
             if (playedAnyway != null) add("The player played $san anyway, and $opp answered ${San.of(after, playedAnyway)}.")
         }
         return ExplainRequest(
@@ -52,12 +56,12 @@ object AiFacts {
             level = level.label,
             question = "Explain why $san is a mistake and how to spot this kind of problem before moving.",
             facts = facts,
-            moves = setOfNotNull(san, reply, better, playedAnyway?.let { San.of(after, it) }),
+            moves = setOfNotNull(san, reply, better, playedAnyway?.let { San.of(after, it) }) + hold.why.flatMap { it.moves },
         )
     }
 
     /** The engine's move behind a revealed hint. */
-    fun hint(position: Position, move: Move, level: CoachLevel): ExplainRequest {
+    fun hint(position: Position, move: Move, level: CoachLevel, why: List<Reason> = emptyList()): ExplainRequest {
         val me = CoachCopy.sideName(position.sideToMove)
         val san = San.of(position, move)
         val piece = position.pieceAt(move.from)
@@ -68,10 +72,11 @@ object AiFacts {
             position.capturedPiece(move)?.let { add("It captures the ${CoachCopy.name(it)}.") }
             if (after.isCheckmate) add("It is checkmate.") else if (after.isInCheck()) add("It gives check.")
             if (move.promotion != null) add("It promotes the pawn.")
+            why.forEach { add("$san ${it.text}.") }
         }
         return ExplainRequest(
             position.toFen(), me, level.label,
-            "Explain what $san does, in words the player can reuse to find moves like it.", facts, setOf(san),
+            "Explain what $san does, in words the player can reuse to find moves like it.", facts, setOf(san) + why.flatMap { it.moves },
         )
     }
 

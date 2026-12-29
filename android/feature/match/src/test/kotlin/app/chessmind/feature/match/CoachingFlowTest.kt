@@ -35,6 +35,8 @@ class CoachingFlowTest {
 
     private val engine = FakeEngineGateway()
     private val games = FakeGameRepository()
+    private val lessons = app.chessmind.testing.FakeLessonStore()
+    private val memory = app.chessmind.testing.FakeCoachMemory()
     private val prefs = FakeUserPreferencesRepository(UserPreferences(onboardingComplete = true, seedRating = 1180))
     private var ai = app.chessmind.testing.FakeAiCoach()
 
@@ -63,7 +65,7 @@ class CoachingFlowTest {
             override fun newId() = "unused"
         }
         val args = mapOf<String, Any?>("opponentId" to "marco", "baseMinutes" to 0, "incrementSeconds" to 0, "side" to "WHITE", "resumeId" to "g")
-        return MatchViewModel(SavedStateHandle(args), engine, games, prefs, FakeAuthRepository(), env, ai).also { runCurrent() }
+        return MatchViewModel(SavedStateHandle(args), engine, games, prefs, FakeAuthRepository(), env, ai, lessons, memory).also { runCurrent() }
     }
 
     private val MatchUiState.panel: CoachPanel get() = coach!!

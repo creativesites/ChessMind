@@ -37,6 +37,7 @@ object CmIcons {
     val More = icon("more", "M5 12h.01M12 12h.01M19 12h.01", stroke = 3.2f)
     val Takeback = icon("takeback", "M9 14 4 9l5-5", "M4 9h11a5 5 0 0 1 0 10h-3")
     val Layers = icon("layers", "M12 3 3 8l9 5 9-5zM3 16l9 5 9-5M3 12l9 5 9-5")
+    val Target = icon("target", "M12 3a9 9 0 1 0 0 18a9 9 0 1 0 0-18", "M12 8a4 4 0 1 0 0 8a4 4 0 1 0 0-8")
     val Moves = icon("moves", "M4 7h16M4 12h16M4 17h10")
     val Draw = icon("draw", "M7 11h10M7 15h10", "M12 3a9 9 0 1 0 0 18a9 9 0 1 0 0-18")
     val Flip = icon("flip", "M20 11a8 8 0 0 0-14.9-3M4 4v4h4M4 13a8 8 0 0 0 14.9 3M20 20v-4h-4")

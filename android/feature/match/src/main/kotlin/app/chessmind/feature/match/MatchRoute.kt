@@ -13,6 +13,8 @@ data class MatchRoute(
     /** WHITE, BLACK or RANDOM. */
     val side: String = "WHITE",
     val resumeId: String? = null,
+    /** An opening lesson to start with. */
+    val lessonId: String? = null,
 ) {
     companion object {
         fun from(setup: MatchSetup) = MatchRoute(
@@ -21,6 +23,7 @@ data class MatchRoute(
             baseMinutes = setup.timeControl.baseMinutes,
             incrementSeconds = setup.timeControl.incrementSeconds,
             side = setup.side.name,
+            lessonId = setup.lessonId,
         )
 
         fun resume(opponentId: String, gameId: String) = MatchRoute(opponentId = opponentId, resumeId = gameId)

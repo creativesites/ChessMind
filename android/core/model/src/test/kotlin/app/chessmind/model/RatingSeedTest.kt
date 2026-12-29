@@ -21,7 +21,7 @@ class RatingSeedTest {
 
     @Test
     fun `nearest opponent`() {
-        assertEquals("ada", Opponents.nearest(650).id)
+        assertEquals("pip", Opponents.nearest(650).id)
         assertEquals("tomasz", Opponents.nearest(1184).id)
         assertEquals("iris", Opponents.nearest(1450).id)
     }

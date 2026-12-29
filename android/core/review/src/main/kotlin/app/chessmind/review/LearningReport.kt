@@ -74,7 +74,7 @@ object LearningReports {
     }
 
     fun thinkingError(skill: Skill): String = when (skill) {
-        Skill.TACTICS -> "Choosing a quiet move before checking the forcing ones: checks, captures and threats."
+        Skill.TACTICS -> "Playing before looking at the forcing moves, yours and your opponent's: checks, captures and threats."
         Skill.PIECE_SAFETY -> "Moving a piece without asking what it was guarding, or what the opponent can take afterwards."
         Skill.OPENING -> "Spending opening moves on something other than development, the centre and castling."
         Skill.KING_SAFETY -> "Not asking what your opponent threatens against your king before you play."
@@ -84,7 +84,7 @@ object LearningReports {
         Skill.TIME_USE -> "Spending too long early, then rushing the moves that mattered."
     }
 
-    private fun focus(skill: Skill?): String = when (skill) {
+    internal fun focus(skill: Skill?): String = when (skill) {
         null -> "Keep the same routine: before each move, look at your opponent's threats, then your forcing moves."
         Skill.TACTICS -> "Next game: before every quiet move, list your checks and captures first."
         Skill.PIECE_SAFETY -> "Next game: before you let go of a piece, count who attacks and who defends its new square."

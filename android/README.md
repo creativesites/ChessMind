@@ -15,6 +15,7 @@ core/datastore          UserPreferencesRepository (DataStore)
 core/auth               AuthRepository: Firebase, or a local test stand-in on debug builds without Firebase config
 core/testing            Fakes for unit tests
 feature/*               onboarding, auth, home, play (gallery + pre-game), match, coach, history (games + replay), settings
+feature/world           The island: the playable 3D world, first screen of the app (see below)
 ../shared/chess         Rules library (included build), shared with the backend
 ```
 
@@ -42,6 +43,16 @@ NNUE net, checking its SHA-256. It cross-compiles `libstockfish.so` for arm64-v8
   `STOCKFISH_NNUE` before `./gradlew :core:engine:testDebugUnitTest`. CI does this.
 - The net is about 98 MB, so the debug APK is about 119 MB. Before release it moves to a Play Asset Delivery pack
   (CHESS_ENGINE_ARCHITECTURE.md §3).
+
+### The island
+
+`feature/world` shows the page in [`../world`](../world/README.md) in a WebView. The page is packaged as assets and has
+no network access: `WorldHost` answers every request itself, and only the packaged page gets the message port to
+`WorldApi`, which serves Stockfish, the bots, saved games, reviews, settings and the AI coach.
+
+The island stays loaded, asleep, behind the classic screens, and the dock's first tab leads back to it. The classic
+screens are the whole app when the phone's WebView is older than 92, when the page keeps crashing, or when the player
+picks them after a slow start.
 
 ### 3D board
 

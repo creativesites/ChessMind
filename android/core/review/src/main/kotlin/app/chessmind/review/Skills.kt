@@ -65,7 +65,7 @@ object Skills {
         return when {
             m.kind == MomentKind.GOOD_HABIT -> Skill.OPENING
             m.playedFacts.any { it is Fact.AllowsMate } -> Skill.KING_SAFETY
-            m.betterFacts.any { it is Fact.Fork || it is Fact.Mates || it is Fact.Check || it is Fact.Captures } -> Skill.TACTICS
+            m.betterFacts.any { it.isForcing } || m.playedFacts.any { it is Fact.AllowsFork } -> Skill.TACTICS
             m.playedFacts.any { it is Fact.LosesPiece } -> Skill.PIECE_SAFETY
             GameReviewer.phase(position, m.ply) == Phase.OPENING -> Skill.OPENING
             GameReviewer.phase(position, m.ply) == Phase.ENDGAME -> Skill.ENDGAME

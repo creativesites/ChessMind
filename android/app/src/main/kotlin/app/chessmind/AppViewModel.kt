@@ -6,7 +6,9 @@ import app.chessmind.auth.AuthRepository
 import app.chessmind.board.BoardSettings
 import app.chessmind.datastore.UserPreferencesRepository
 import app.chessmind.model.CameraView
+import app.chessmind.feature.world.World
 import dagger.hilt.android.lifecycle.HiltViewModel
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
@@ -36,8 +38,17 @@ class AppViewModel @Inject constructor(auth: AuthRepository, private val prefs: 
     val moveSounds: StateFlow<Boolean> = prefs.preferences.map { it.moveSounds }
         .stateIn(viewModelScope, SharingStarted.Eagerly, true)
 
+    /** False when this phone can't run the island; the classic screens are the whole app then. */
+    val worldAvailable = MutableStateFlow(World.supported)
 
-    val state: StateFlow<AppState> = combine(auth.currentUser, prefs.preferences) { user, p ->
-        if (user != null && p.onboardingComplete) AppState.Main else AppState.Onboarding
+    fun worldFailed() { worldAvailable.value = false }
+
+    /** Signed in when the app opened. The island then asks the onboarding question itself, so there's nothing in between. */
+    private var openedSignedIn: Boolean? = null
+
+    val state: StateFlow<AppState> = combine(auth.currentUser, prefs.preferences, worldAvailable) { user, p, world ->
+        val known = openedSignedIn ?: (user != null).also { openedSignedIn = it }
+        if (user == null) openedSignedIn = false
+        if (user != null && (p.onboardingComplete || (known && world))) AppState.Main else AppState.Onboarding
     }.stateIn(viewModelScope, SharingStarted.Eagerly, AppState.Loading)
 }
